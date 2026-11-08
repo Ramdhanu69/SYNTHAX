@@ -12,6 +12,8 @@ Goal: settle the open questions and create a working environment.
 - [ ] Set up the Python 3.10+ environment: PyBullet, Gymnasium, NumPy, PyTorch, Stable-Baselines3, pytest.
 - [ ] Set up the repository layout (below), a CI test run, and a fixed random seed convention.
 
+**Status (2026-11-08): leftovers drafted, none closed.** `docs/seeds.md` (seed convention) is written. `docs/evaluation.md` is a DRAFT awaiting owner approval. `.github/workflows/ci.yml` is written but has not yet run on GitHub. The reference-robot choice (differential drive) is still the owner's decision.
+
 **Exit:** `pytest` runs and the environment installs cleanly on a fresh machine.
 
 ## Phase 1: Engine core (Weeks 1-2)
