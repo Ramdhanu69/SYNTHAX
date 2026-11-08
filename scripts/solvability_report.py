@@ -1,0 +1,113 @@
+"""Run the scripted oracle on a range of level seeds and write a solvability report.
+
+Success criterion: the oracle solves at least 99% of nominal levels in physics.
+Tune on development seeds 0 to 999; report on held-out seeds 10000 to 10999:
+
+    python scripts/solvability_report.py --seeds 1000 --start-seed 10000 --out docs/solvability.md
+
+Exits with status 1 if the oracle success rate is below 99%.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import platform
+import statistics
+import sys
+import time
+from importlib.metadata import version
+
+from synthax.env import EnvConfig, SynthaxEnv
+from synthax.oracle import OraclePolicy
+
+THRESHOLD = 0.99
+
+
+def run(seeds: range) -> list[dict]:
+    env = SynthaxEnv()
+    oracle = OraclePolicy(env)
+    results = []
+    for seed in seeds:
+        obs, info = env.reset(seed=seed, options={"level_seed": seed})
+        total = 0.0
+        terminated = truncated = False
+        while not (terminated or truncated):
+            obs, reward, terminated, truncated, info = env.step(oracle(obs))
+            total += reward
+        if info["success"]:
+            outcome = "success"
+        elif oracle.path is None:
+            outcome = "no route"
+        elif info["collided"]:
+            outcome = "collision"
+        else:
+            outcome = "timeout"
+        results.append({"seed": seed, "outcome": outcome, "steps": info["episode_steps"], "return": total})
+    env.close()
+    return results
+
+
+def report(results: list[dict], seeds: range, seconds: float, command: str) -> tuple[str, float]:
+    n = len(results)
+    solved = [r for r in results if r["outcome"] == "success"]
+    rate = len(solved) / n
+    count = {k: sum(r["outcome"] == k for r in results) for k in ("collision", "timeout", "no route")}
+    if solved:
+        median_steps = statistics.median(r["steps"] for r in solved)
+        steps_text = f"{median_steps:g} ({median_steps / EnvConfig().control_hz:.1f} s simulated)"
+        return_text = f"{statistics.mean(r['return'] for r in solved):.2f}"
+    else:
+        steps_text = return_text = "n/a"
+    failed = [f"{r['seed']} ({r['outcome']})" for r in results if r["outcome"] != "success"]
+    versions = ", ".join(f"{pkg} {version(pkg)}" for pkg in ("pybullet", "gymnasium", "numpy"))
+    lines = [
+        "# Solvability report",
+        "",
+        f"Generated {datetime.date.today().isoformat()} by `{command}`.",
+        "Default `EnvConfig` and `RobotParams`, force-based actuation.",
+        "",
+        "| Measure | Value |",
+        "| --- | --- |",
+        f"| Levels tested | {n} (seeds {seeds.start} to {seeds.stop - 1}) |",
+        f"| Planned route | {(n - count['no route']) / n:.1%} |",
+        f"| **Oracle solved in physics** | **{rate:.1%}** (threshold {THRESHOLD:.0%}: "
+        f"{'PASS' if rate >= THRESHOLD else 'FAIL'}) |",
+        f"| Failures: collision | {count['collision']} |",
+        f"| Failures: timeout | {count['timeout']} |",
+        f"| Failures: no route | {count['no route']} |",
+        f"| Median steps to goal | {steps_text} |",
+        f"| Mean return, solved episodes | {return_text} |",
+        f"| Wall-clock time | {seconds:.1f} s |",
+        f"| Machine | {platform.processor() or platform.machine()}, {os.cpu_count()} logical CPUs, "
+        f"{platform.platform()} |",
+        f"| Software | Python {platform.python_version()}, {versions} |",
+        "",
+        "Failed seeds: " + (", ".join(failed) if failed else "none") + ".",
+        "",
+    ]
+    return "\n".join(lines), rate
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--seeds", type=int, default=1000, help="number of level seeds")
+    parser.add_argument("--start-seed", type=int, default=10000, help="first level seed")
+    parser.add_argument("--out", default="docs/solvability.md", help="Markdown report path")
+    args = parser.parse_args()
+
+    seeds = range(args.start_seed, args.start_seed + args.seeds)
+    start = time.perf_counter()
+    results = run(seeds)
+    seconds = time.perf_counter() - start
+    command = f"python scripts/solvability_report.py --seeds {args.seeds} --start-seed {args.start_seed} --out {args.out}"
+    text, rate = report(results, seeds, seconds, command)
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(text)
+    sys.exit(0 if rate >= THRESHOLD else 1)
+
+
+if __name__ == "__main__":
+    main()
