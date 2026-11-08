@@ -7,6 +7,7 @@ from gymnasium.utils.env_checker import check_env
 
 import synthax  # noqa: F401  (registers Synthax-v0)
 from synthax.env import EnvConfig, SynthaxEnv
+from synthax.oracle import OraclePolicy
 
 
 @pytest.fixture
@@ -120,6 +121,19 @@ def test_observations_stay_inside_space(env):
         if terminated or truncated:
             obs, _ = env.reset()
             assert env.observation_space.contains(obs)
+
+
+@pytest.mark.parametrize("level_seed", [0, 1, 2])
+def test_oracle_reaches_the_goal(env, level_seed):
+    oracle = OraclePolicy(env)
+    obs, _ = env.reset(seed=0, options={"level_seed": level_seed})
+    total = 0.0
+    terminated = truncated = False
+    while not (terminated or truncated):
+        obs, reward, terminated, truncated, info = env.step(oracle(obs))
+        total += reward
+    assert info["success"] and not info["collided"]
+    assert total > 0
 
 
 def test_physics_must_be_whole_multiple_of_control_rate():
