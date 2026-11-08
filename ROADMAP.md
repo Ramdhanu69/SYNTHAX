@@ -1,0 +1,110 @@
+# SYNTHAX Roadmap
+
+Eight weeks, one or two people. Each phase ends with something that runs and can be
+tested. Dates are relative to the start (Week 0 = project kickoff).
+
+## Phase 0: Definitions and setup (Week 0, about 3 days)
+
+Goal: settle the open questions and create a working environment.
+
+- [ ] Define D/R/E and the scores in `docs/evaluation.md` (see the open definitions in the synopsis).
+- [ ] Choose the reference task: a single drone-like body or a differential-drive robot. Recommendation: start with a differential-drive robot, which is simpler and has fewer unstable modes. Move to a drone only after the engine is validated.
+- [ ] Set up the Python 3.10+ environment: PyBullet, Gymnasium, NumPy, PyTorch, Stable-Baselines3, pytest.
+- [ ] Set up the repository layout (below), a CI test run, and a fixed random seed convention.
+
+**Exit:** `pytest` runs and the environment installs cleanly on a fresh machine.
+
+## Phase 1: Engine core (Weeks 1-2)
+
+Goal: a headless PyBullet world that can be stepped deterministically.
+
+**Status (2026-11-02): code and tests complete. 12 tests pass. Throughput recorded.**
+
+- [x] Wrap PyBullet's `DIRECT` (headless) connection in a `World` class with explicit start, step and reset. (`src/synthax/engine/world.py`)
+- [x] Load the ground plane, walls and the robot body. *Deviation:* the robot is a primitive box driven by commanded planar velocity, not a wheeled URDF. Wheel and motor dynamics move to Phase 3 with the actuator model.
+- [x] Add a raycast sensor (LiDAR-style) with configurable beams and range.
+- [x] Deterministic level generator: a seed produces the same layout every time.
+- [x] Measure throughput for the reference scene. Recorded in `docs/benchmarks.md`: 49,736 steps/s physics only, 10,956 steps/s with a 16-beam raycast, on a 2-vCPU cloud sandbox. Re-check on a laptop before the target is marked met.
+
+**Exit:** a scripted controller drives the robot through a generated corridor, and the same seed reproduces the same trajectory. *Remaining:* the scripted-controller demo through a generated corridor (planned for Phase 2 with the oracle).
+
+## Phase 2: Gymnasium bridge and oracle (Week 3)
+
+Goal: a standard RL environment, and a scripted policy that proves the levels are solvable.
+
+- [ ] `SynthaxEnv(gymnasium.Env)`: action space (wheel velocities), observation space (LiDAR, proprioception), reward (progress toward goal minus collision and time penalties).
+- [ ] Episode termination rules: goal reached, collision, timeout.
+- [ ] Scripted oracle controller (for example, a pure-pursuit path follower).
+- [ ] Solvability check: the oracle must solve more than 99% of nominal levels.
+
+**Exit:** `gymnasium.utils.env_checker.check_env` passes, and the solvability report is generated.
+
+## Phase 3: Domain randomization (Weeks 4-5)
+
+Goal: parameters that change per episode, under explicit bounds.
+
+- [ ] Parameter registry: each entry has a name, a sampling distribution, bounds, and a unit. Physical entries: mass, friction, wheel radius. Actuator entries: command delay (in ms) and backlash. Sensor entries: LiDAR noise standard deviation and dropout rate.
+- [ ] Sampler that draws one set of parameters per episode and records it in the episode info (for reproducibility).
+- [ ] Validity guard: reject combinations that produce unstable physics, and log the rejections.
+- [ ] Actuator model (delay line and backlash) and sensor model (noise and dropout), applied inside the environment step.
+
+**Exit:** the same seed yields the same parameter sequence, and a sweep over the registry produces no NaN states.
+
+## Phase 4: Baseline training (Week 6)
+
+Goal: a reference policy trained on fixed parameters.
+
+- [ ] Training script using Stable-Baselines3 PPO with fixed parameters (Model A).
+- [ ] Save checkpoints, logs (TensorBoard), and the config used for each run.
+- [ ] Confirm Model A learns the nominal task (success rate target set in Phase 0).
+
+**Exit:** Model A reaches its target success rate on nominal levels, with its config saved.
+
+## Phase 5: Robustness training and evaluation (Weeks 7-8)
+
+Goal: the comparison that defines the project.
+
+- [ ] Train Model B with domain randomization (same algorithm, same budget as Model A).
+- [ ] Implement the D/R/E evaluation matrix and the Reality Gap Score as defined in Phase 0.
+- [ ] Build the held-out reality proxy (HRP) world: effects absent from the training registry, such as an unmodeled wind force or motor vibration.
+- [ ] Run multiple seeds for both models and test for statistical significance.
+- [ ] Generate the report card (terminal output plus a JSON and Markdown file).
+
+**Exit:** the report shows Model B's Reality Gap Score compared with Model A's, with the test result and seed count.
+
+## Stretch goals (after Week 8)
+
+- ADR controller that widens ranges automatically from recent returns (scheduled for the "next iteration" in the synopsis; it can start in Phase 3 if time allows).
+- Sim-to-real demonstration on a physical differential-drive robot.
+
+## Repository layout
+
+```
+synthax/
+├── pyproject.toml
+├── README.md
+├── ROADMAP.md
+├── SYNOPSIS.md
+├── docs/
+│   ├── evaluation.md        # D/R/E definitions (Phase 0)
+│   └── benchmarks.md        # throughput records (Phase 1)
+├── src/synthax/
+│   ├── engine/              # PyBullet world, level generator
+│   ├── sensors/             # raycast, noise, dropout
+│   ├── actuators/           # delay, backlash
+│   ├── randomization/       # parameter registry, sampler, validity guard
+│   ├── env/                 # Gymnasium bridge, reward, termination
+│   ├── eval/                # D/R/E matrix, scores, report
+│   └── cli.py
+├── tests/
+└── scripts/                 # training and evaluation entry points
+```
+
+## Risks to track
+
+| Risk | Early signal | Response |
+| --- | --- | --- |
+| Throughput below 1,000 steps/s | Phase 1 benchmark | Reduce sensor beams, lower physics substeps, or relax the target with a recorded reason |
+| Model B fails to learn | Low reward after the Phase 4 budget | Narrow the registry ranges; reduce randomization in early training |
+| Metrics are not reproducible | Different results on the same seed | Pin seeds at every source of randomness; log versions |
+| Scope creep | New features added before Phase 3 | Review the non-goals in the synopsis before adding anything |
