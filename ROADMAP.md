@@ -24,7 +24,7 @@ Goal: a headless PyBullet world that can be stepped deterministically.
 - [x] Load the ground plane, walls and the robot body. *Deviation:* the robot is a primitive box driven by commanded planar velocity, not a wheeled URDF. Wheel and motor dynamics move to Phase 3 with the actuator model.
 - [x] Add a raycast sensor (LiDAR-style) with configurable beams and range.
 - [x] Deterministic level generator: a seed produces the same layout every time.
-- [x] Measure throughput for the reference scene. Recorded in `docs/benchmarks.md`: 49,736 steps/s physics only, 10,956 steps/s with a 16-beam raycast, on a 2-vCPU cloud sandbox. Re-check on a laptop before the target is marked met.
+- [x] Measure throughput for the reference scene. Recorded in `docs/benchmarks.md`: 49,736 steps/s physics only, 10,956 steps/s with a 16-beam raycast, on a 2-vCPU cloud sandbox. Re-checked on 2026-11-08 on a laptop (Ryzen 5 5600H): 39,261 and 9,542 steps/s; see `docs/benchmarks.md`.
 
 **Exit:** a scripted controller drives the robot through a generated corridor, and the same seed reproduces the same trajectory. *Remaining:* the scripted-controller demo through a generated corridor (planned for Phase 2 with the oracle).
 
@@ -32,12 +32,16 @@ Goal: a headless PyBullet world that can be stepped deterministically.
 
 Goal: a standard RL environment, and a scripted policy that proves the levels are solvable.
 
-- [ ] `SynthaxEnv(gymnasium.Env)`: action space (wheel velocities), observation space (LiDAR, proprioception), reward (progress toward goal minus collision and time penalties).
-- [ ] Episode termination rules: goal reached, collision, timeout.
+**Status (2026-11-08): environment and generator solvability done, 32 tests pass. The oracle, force-based actuation and the 99% oracle gate are not done.**
+
+- [x] `SynthaxEnv(gymnasium.Env)`: action space (wheel velocities), observation space (LiDAR, proprioception), reward (progress toward goal minus collision and time penalties). (`src/synthax/env/`, registered as `Synthax-v0`)
+- [x] Episode termination rules: goal reached, collision, timeout.
+- [x] Level generator guarantees a route on a shared occupancy grid (`ensure_solvable`). This proves a route exists, not that a robot can drive it.
+- [ ] Force-based actuation so mass and friction affect motion (today's `drive()` ignores both). `SynthaxEnv._actuate` is the swap point.
 - [ ] Scripted oracle controller (for example, a pure-pursuit path follower).
 - [ ] Solvability check: the oracle must solve more than 99% of nominal levels.
 
-**Exit:** `gymnasium.utils.env_checker.check_env` passes, and the solvability report is generated.
+**Exit:** `gymnasium.utils.env_checker.check_env` passes (done, no warnings), and the solvability report is generated (not done).
 
 ## Phase 3: Domain randomization (Weeks 4-5)
 
