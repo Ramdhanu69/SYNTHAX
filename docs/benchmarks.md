@@ -31,3 +31,32 @@ python scripts/benchmark.py --steps 20000
 - Raycasting costs about 4.5x the physics step with 16 beams. Keep this in mind
   when adding beams or raising the sensor rate.
 - The benchmark resets the scene every 500 steps. The reset cost is included.
+
+## 2026-11-08, Phase 2 (environment)
+
+| Item | Value |
+| --- | --- |
+| Machine | HP Victus 15-fb0xxx laptop, AMD Ryzen 5 5600H (6 cores / 12 threads), 16 GB RAM, Windows 11 |
+| Python | 3.11.18 |
+| Packages | pybullet 3.25 (conda-forge build), gymnasium 1.3.0, numpy 2.4.6 |
+| Scene | Generated level, seed 0; the environment uses 240 Hz physics, 30 Hz control, 16 beams |
+
+| Configuration | Rate |
+| --- | ---: |
+| Physics only (kinematic `drive`) | 39,261 steps/s |
+| Physics + 16-beam raycast every step | 9,542 steps/s |
+| `SynthaxEnv`, random actions | 3,106 env steps/s |
+| `SynthaxEnv`, same run in physics steps (x8) | 24,847 physics steps/s |
+
+**Notes**
+
+- This is a laptop, so it covers the "standard laptop CPU" wording of success
+  criterion 1. All figures are far above 1,000 steps/s. Power mode (plugged in
+  or on battery) was not recorded.
+- The environment figure includes episode resets (level generation, route
+  check, scene rebuild). In a 3,000-step run, random actions timed out at 900
+  steps each (3 episodes), resets took about 12 ms each, and they were about
+  4% of the time. Stepping alone ran at 3,114 env steps/s.
+- The environment casts one ray batch per control step, not per physics step,
+  which is why its physics-step rate is higher than the 16-beam figure above.
+- Reproduce with `python scripts/benchmark.py --steps 20000 --env-steps 3000`.

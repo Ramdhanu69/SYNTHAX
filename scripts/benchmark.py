@@ -12,7 +12,10 @@ import argparse
 import platform
 import time
 
+import numpy as np
+
 from synthax.engine import World, generate_level
+from synthax.env import EnvConfig, SynthaxEnv
 
 RESET_EVERY = 500  # steps; keeps the robot from getting stuck against walls
 
@@ -38,9 +41,29 @@ def measure(steps: int, beams: int, seed: int) -> float:
     return steps / elapsed
 
 
+def measure_env(env_steps: int, seed: int) -> float:
+    """Environment steps per second with random actions; resets on episode end (cost included)."""
+    env = SynthaxEnv()
+    rng = np.random.default_rng(seed)
+    env.reset(seed=seed)
+    for _ in range(100):  # warm-up
+        env.step(rng.uniform(-1, 1, 2).astype(np.float32))
+    env.reset(seed=seed)
+
+    start = time.perf_counter()
+    for _ in range(env_steps):
+        _, _, terminated, truncated, _ = env.step(rng.uniform(-1, 1, 2).astype(np.float32))
+        if terminated or truncated:
+            env.reset()
+    elapsed = time.perf_counter() - start
+    env.close()
+    return env_steps / elapsed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=20000)
+    parser.add_argument("--env-steps", type=int, default=3000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -50,6 +73,11 @@ def main() -> None:
         label = "physics only" if beams == 0 else f"physics + {beams}-beam raycast"
         rate = measure(args.steps, beams, args.seed)
         print(f"{label:<32} {rate:>10,.0f} steps/s")
+
+    env_rate = measure_env(args.env_steps, args.seed)
+    substeps = EnvConfig().substeps
+    print(f"{'environment (random actions)':<32} {env_rate:>10,.0f} env steps/s")
+    print(f"{'  = physics steps':<32} {env_rate * substeps:>10,.0f} physics steps/s (x{substeps})")
 
 
 if __name__ == "__main__":
