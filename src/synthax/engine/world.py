@@ -141,6 +141,12 @@ class World:
         yaw = p.getEulerFromQuaternion(orientation)[2]
         return Pose2D(x=position[0], y=position[1], yaw=yaw)
 
+    def robot_velocity(self) -> tuple[float, float]:
+        """Forward speed (m/s) and yaw rate (rad/s), measured in the robot frame."""
+        linear, angular = p.getBaseVelocity(self._require_robot(), physicsClientId=self.client_id)
+        yaw = self.robot_pose().yaw
+        return linear[0] * math.cos(yaw) + linear[1] * math.sin(yaw), angular[2]
+
     def touching_walls(self) -> bool:
         """True if the robot is in contact with any wall or obstacle."""
         robot = self._require_robot()
