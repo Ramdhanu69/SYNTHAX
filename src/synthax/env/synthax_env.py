@@ -168,11 +168,10 @@ class SynthaxEnv(gym.Env):
     def _actuate(self, speed: float, yaw_rate: float) -> None:
         """Send one velocity command to the robot; called once per physics step.
 
-        Single point where commands reach the physics, so a force-based
-        actuation model can replace the kinematic ``drive`` without touching
-        anything else.
+        Single point where commands reach the physics. Uses the force-based
+        ``World.drive_force``, so mass and friction affect motion.
         """
-        self.world.drive(speed, yaw_rate)
+        self.world.drive_force(speed, yaw_rate)
 
     def _goal_distance(self) -> float:
         pose = self.world.robot_pose()

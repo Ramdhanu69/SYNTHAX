@@ -1,9 +1,12 @@
 """Headless PyBullet world: static geometry, one planar robot, and raycasts.
 
-Scope of this version (Phase 1):
-- The robot is a single rigid box driven by a commanded planar velocity
-  (forward speed and yaw rate). Wheel and motor dynamics are not modelled yet;
-  actuator delay arrives in Phase 3.
+Scope of this version:
+- The robot is a single rigid box commanded by forward speed and yaw rate,
+  either kinematically (``drive``, ignores mass and friction) or through forces
+  (``drive_force``). Wheels are not modelled as bodies; actuator delay arrives
+  in Phase 3.
+- The ground is frictionless. In force mode the tyre forces of
+  ``drive_force`` stand in for ground friction.
 - Rays are cast from the robot centre outward and report distance from that
   centre, clipped to ``max_range``.
 """
@@ -11,6 +14,7 @@ Scope of this version (Phase 1):
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from types import TracebackType
 
 import numpy as np
@@ -24,6 +28,25 @@ ROBOT_HALF_EXTENTS = (0.2, 0.15, 0.05)  # length, width, height (half-extents)
 ROBOT_MASS = 1.0
 ROBOT_FRICTION = 0.8
 _RAY_CLEARANCE = 0.01
+# Force-mode drive. The gains are fixed, so the controller does not know the mass.
+MAX_DRIVE_FORCE = 10.0  # N, both motors together
+SPEED_GAIN = 10.0  # N per m/s of forward-speed error
+YAW_GAIN = 0.5  # N m per rad/s of yaw-rate error
+HALF_TRACK = ROBOT_HALF_EXTENTS[1]  # m, wheel to centre line
+
+
+@dataclass(frozen=True)
+class RobotParams:
+    """Physical properties of the robot; Phase 3 randomizes these."""
+
+    mass: float = ROBOT_MASS  # kg
+    lateral_friction: float = ROBOT_FRICTION  # tyre grip coefficient; also robot-wall contacts
+
+    def __post_init__(self) -> None:
+        if self.mass <= 0.0:
+            raise ValueError("mass must be positive")
+        if self.lateral_friction < 0.0:
+            raise ValueError("lateral_friction must be non-negative")
 
 
 class World:
@@ -42,6 +65,7 @@ class World:
         self._wall_ids: set[int] = set()
         self._robot_id: int | None = None
         self._level: Level | None = None
+        self._robot_params = RobotParams()
         self._reset_scene()
 
     # ------------------------------------------------------------------ setup
@@ -58,23 +82,25 @@ class World:
         p.setGravity(0.0, 0.0, self.gravity, physicsClientId=cid)
         p.setTimeStep(self.timestep, physicsClientId=cid)
         ground = p.createCollisionShape(p.GEOM_PLANE, physicsClientId=cid)
-        p.createMultiBody(0.0, ground, physicsClientId=cid)
+        ground_id = p.createMultiBody(0.0, ground, physicsClientId=cid)
+        p.changeDynamics(ground_id, -1, lateralFriction=0.0, physicsClientId=cid)
         self._wall_ids = set()
         self._robot_id = None
 
-    def load(self, level: Level) -> None:
+    def load(self, level: Level, robot: RobotParams = RobotParams()) -> None:
         """Replace the current scene with ``level`` and place the robot at its start."""
         self._reset_scene()
         self._level = level
+        self._robot_params = robot
         for box in level.walls:
             self._add_static_box(box)
         self._spawn_robot(level.start)
 
     def reset(self) -> None:
-        """Rebuild the currently loaded level, returning the robot to its start."""
+        """Rebuild the currently loaded level and robot, returning the robot to its start."""
         if self._level is None:
             raise RuntimeError("no level loaded; call load() first")
-        self.load(self._level)
+        self.load(self._level, self._robot_params)
 
     def _add_static_box(self, box: Box) -> None:
         cid = self.client_id
@@ -97,22 +123,23 @@ class World:
         shape = p.createCollisionShape(p.GEOM_BOX, halfExtents=[hx, hy, hz], physicsClientId=cid)
         orientation = p.getQuaternionFromEuler([0.0, 0.0, pose.yaw])
         body = p.createMultiBody(
-            baseMass=ROBOT_MASS,
+            baseMass=self._robot_params.mass,
             baseCollisionShapeIndex=shape,
             basePosition=[pose.x, pose.y, hz],
             baseOrientation=orientation,
             physicsClientId=cid,
         )
-        p.changeDynamics(body, -1, lateralFriction=ROBOT_FRICTION, physicsClientId=cid)
+        p.changeDynamics(body, -1, lateralFriction=self._robot_params.lateral_friction, physicsClientId=cid)
         self._robot_id = body
 
     # ------------------------------------------------------------- simulation
 
     def drive(self, speed: float, turn_rate: float) -> None:
-        """Command the robot's planar velocity for the next physics step.
+        """Kinematic mode: set the robot's planar velocity for the next physics step.
 
         ``speed`` is forward velocity in m/s and ``turn_rate`` is yaw rate in
-        rad/s. The command is re-applied on every call, so call it once per step.
+        rad/s. The velocity is overwritten directly, so mass and friction have
+        no effect. The command is re-applied on every call, so call it once per step.
         """
         robot = self._require_robot()
         cid = self.client_id
@@ -124,6 +151,41 @@ class World:
             angularVelocity=[0.0, 0.0, turn_rate],
             physicsClientId=cid,
         )
+
+    def drive_force(self, speed: float, turn_rate: float) -> None:
+        """Force mode: track a forward speed (m/s) and yaw rate (rad/s) with tyre forces.
+
+        A proportional controller asks for a forward force, capped at
+        ``MAX_DRIVE_FORCE``, and a yaw torque, capped at the same force times
+        ``HALF_TRACK``. The tyres also push sideways to cancel side-slip. Forward
+        and sideways force together cannot exceed the grip
+        ``lateral_friction * mass * g``, and the torque cannot exceed grip times
+        ``HALF_TRACK``. Heavier robots therefore accelerate more slowly, and on low
+        friction the robot drifts in turns and brakes slowly. PyBullet clears
+        external forces after every physics step, so call this once per step.
+        """
+        robot = self._require_robot()
+        cid = self.client_id
+        position, orientation = p.getBasePositionAndOrientation(robot, physicsClientId=cid)
+        yaw = p.getEulerFromQuaternion(orientation)[2]
+        (vx, vy, _), (_, _, yaw_rate) = p.getBaseVelocity(robot, physicsClientId=cid)
+        cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+        forward = vx * cos_yaw + vy * sin_yaw
+        sideways = -vx * sin_yaw + vy * cos_yaw
+
+        params = self._robot_params
+        grip = params.lateral_friction * params.mass * -self.gravity
+        f_forward = _clip(SPEED_GAIN * (speed - forward), MAX_DRIVE_FORCE)
+        f_side = -params.mass * sideways / self.timestep  # stops all side-slip if grip allows
+        total = math.hypot(f_forward, f_side)
+        if total > grip:
+            f_forward *= grip / total
+            f_side *= grip / total
+        torque = _clip(YAW_GAIN * (turn_rate - yaw_rate), min(MAX_DRIVE_FORCE, grip) * HALF_TRACK)
+
+        force = [f_forward * cos_yaw - f_side * sin_yaw, f_forward * sin_yaw + f_side * cos_yaw, 0.0]
+        p.applyExternalForce(robot, -1, force, position, p.WORLD_FRAME, physicsClientId=cid)
+        p.applyExternalTorque(robot, -1, [0.0, 0.0, torque], p.WORLD_FRAME, physicsClientId=cid)
 
     def step(self, n: int = 1) -> None:
         """Advance the physics by ``n`` steps of ``timestep`` seconds."""
@@ -214,3 +276,7 @@ class World:
         tb: TracebackType | None,
     ) -> None:
         self.close()
+
+
+def _clip(value: float, limit: float) -> float:
+    return max(-limit, min(limit, value))
