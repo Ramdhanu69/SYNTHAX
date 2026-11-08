@@ -12,9 +12,11 @@ laptop CPU with no GPU.
 Phase 1 (engine core) is done: headless PyBullet world, seeded level generation,
 planar robot control, raycast sensing, and tests.
 
-Phase 2 (Gymnasium bridge) is partly done: the `Synthax-v0` environment and
-guaranteed-solvable levels exist. The scripted oracle and the 99% solvability
-report are not built yet. See [ROADMAP.md](ROADMAP.md).
+Phase 2 (Gymnasium bridge) is done: the `Synthax-v0` environment with
+force-based actuation (mass and friction affect motion), guaranteed-solvable
+levels, and a scripted oracle that solved 100% of held-out levels in physics
+([docs/solvability.md](docs/solvability.md); regenerate with
+`python scripts/solvability_report.py`). See [ROADMAP.md](ROADMAP.md).
 
 ## Setup
 

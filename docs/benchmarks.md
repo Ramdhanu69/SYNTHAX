@@ -60,3 +60,26 @@ python scripts/benchmark.py --steps 20000
 - The environment casts one ray batch per control step, not per physics step,
   which is why its physics-step rate is higher than the 16-beam figure above.
 - Reproduce with `python scripts/benchmark.py --steps 20000 --env-steps 3000`.
+
+## 2026-11-08, Phase 2 (force-based actuation)
+
+Same laptop, Python and packages as the entry above. `SynthaxEnv` now drives the
+robot with `World.drive_force` (tyre forces) instead of the kinematic `drive`.
+
+| Configuration | Rate |
+| --- | ---: |
+| Physics only (kinematic `drive`) | 36,901 steps/s |
+| Physics + 16-beam raycast every step | 9,132 steps/s |
+| `SynthaxEnv`, random actions | 2,662 env steps/s |
+| `SynthaxEnv`, same run in physics steps (x8) | 21,292 physics steps/s |
+
+**Notes**
+
+- The first two rows still use the kinematic `drive`, so their code path did
+  not change; the 4 to 6% drop against the previous entry is run-to-run
+  variation or machine state.
+- The environment dropped from 3,106 to 2,662 env steps/s (14%). `drive_force`
+  reads the pose and velocity and applies a force and a torque on each of the
+  8 physics substeps. Still far above 1,000 physics steps/s.
+- The oracle run in `docs/solvability.md` (1,000 episodes, about 290 steps each,
+  with planning) took 159 s.

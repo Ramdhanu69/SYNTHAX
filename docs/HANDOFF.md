@@ -1,8 +1,8 @@
-# Handoff: Phase 2, written 2026-11-08
+# Handoff: Phase 2, updated 2026-11-08
 
-Branch `phase-2-env`. Written by Sonnet 5.5 at the owner's request, doing only the
-easier parts of `docs/NEXT_STAGE_PROMPT.md`. The hard parts (A1, A4, A5) are for a
-stronger model.
+Branch `phase-2-env`. The first part (A2, A3, A6, A7, B1 to B3) was done by Sonnet 5.5; the
+skipped items A1, A4 and A5 were then done by Opus 5.5. **Phase 2 is complete.** Nothing is
+pushed; there is no PR.
 
 ## Done
 
@@ -11,22 +11,17 @@ stronger model.
 | Setup | `41bd343` | Moved `NEXT_STAGE_PROMPT.md` into `docs/`; `.tools/` is git-ignored |
 | A3 | `b543d1c` | `engine/grid.py` (occupancy grid, A*), `ensure_solvable`, obstacle warning, hash regression |
 | A2 | `e8fafc3` | `env/` package, `SynthaxEnv`, `EnvConfig`, `Synthax-v0`, `World.robot_velocity()` |
-| A6 tests | `dcf7449` | `tests/test_env.py` (9 tests); `tests/test_solvability.py` came with A3 (11 tests) |
-| A6 bench | `49ab067` | `scripts/benchmark.py` env steps/s and physics steps/s; entry in `docs/benchmarks.md` |
-| A7 | `1a11f73` | README, ROADMAP, `docs/PROGRESS.md` (did not exist; created) |
+| A6 tests | `dcf7449` | `tests/test_env.py`, `tests/test_solvability.py` |
+| A6 bench | `49ab067` | `scripts/benchmark.py` env steps/s and physics steps/s |
+| A7 | `1a11f73` | README, ROADMAP, `docs/PROGRESS.md` |
 | B1 | `289d91f` | `.github/workflows/ci.yml` (**not run on GitHub**; YAML parsed locally only) |
 | B2, B3 | `8b76a52` | `docs/seeds.md`; `docs/evaluation.md` headed DRAFT, no evaluation code |
+| A1 | `e1b9f0f` | `RobotParams`, `World.load(level, robot)`, `World.drive_force`, env uses it; `tests/test_actuation.py` (6 tests) |
+| A4 | `55de37b` | `src/synthax/oracle/` (`plan_path`, `OraclePolicy`); oracle test in `tests/test_env.py` (3 seeds) |
+| A5 | `390aead` | `scripts/solvability_report.py`, `docs/solvability.md` |
+| Docs | the commit adding this version of the file | benchmarks entry, ROADMAP, README status, PROGRESS, this file |
 
-The commit that adds this file follows `8b76a52`.
-
-## Skipped (by instruction, not stubbed)
-
-- **A1** force-based actuation, `RobotParams`, mass/friction acceptance tests, stability sweep.
-- **A4** oracle (`src/synthax/oracle/`: A* planner use, path smoothing, pure pursuit, `OraclePolicy`).
-- **A5** `scripts/solvability_report.py` and the 99% gate on held-out seeds 10000 to 10999.
-- The oracle test in `tests/test_env.py` and the mass/friction tests (they depend on the above).
-
-Nothing is BLOCKED. No item failed three times.
+Nothing is BLOCKED or stubbed. No item failed three times.
 
 ## Decisions
 
@@ -55,11 +50,9 @@ Nothing is BLOCKED. No item failed three times.
 | 21, 22 | previous action (left, right); zeros after reset |
 
 **Reward** per control step: `1.0 * (previous goal distance - current)`, `- 0.01`,
-`- 10.0` on collision, `+ 10.0` on success. Rationale: a goal-reaching episode gains about
-8 to 9 m of progress, so its return should be clearly positive. **The oracle return is an
-estimate (about +14 for ~340 steps), not measured**, because there is no oracle yet. Measured
-collision episode: straight-ahead drive on level seed 1826701614 hit a wall after 104 steps,
-return -7.73.
+`- 10.0` on collision, `+ 10.0` on success. **Measured** (force actuation): oracle return
++15.05 on average over the 1000 held-out episodes (median 291 steps); straight-ahead drive on
+level seed 1826701614 hits a wall after 105 steps, return -7.76.
 
 **Termination**: `terminated` on success or any wall contact (checked after every physics
 substep; the step ends early on contact). `truncated` only when not terminated and steps
@@ -70,46 +63,69 @@ reach 900. A collision on the same step as reaching the goal counts as a collisi
 `World.load` rebuilds the scene with `resetSimulation` (no reconnect). `info` has
 `level_seed, success, collided, distance_to_goal, episode_steps` on `reset` and `step`.
 
-**The A1 seam**: `SynthaxEnv._actuate(speed, yaw_rate)` is the only place a command reaches
-physics. It is called once per physics substep (8 times per `step`), because `drive()` must be
-re-applied each step and force-based commands must be too. Today it calls `World.drive()`.
+**Force-based actuation (A1)**, `src/synthax/engine/world.py`
 
-**Grid and solvability** (`engine/grid.py`, `engine/levels.py`)
+- `RobotParams(mass=1.0, lateral_friction=0.8)`, frozen, rejects mass <= 0 or friction < 0.
+  `World.load(level, robot=RobotParams())`; `World.reset()` keeps the params. The env does not
+  take `RobotParams` yet (Phase 3 sampler will decide how: `EnvConfig` field or `reset` option).
+- **The ground is now frictionless** and `drive_force` models the tyres. Reason: the robot is a
+  box sliding on the ground, and Bullet friction is isotropic, so a force-driven box drags its
+  belly. Friction would fight forward motion at `mu m g` (effective mu 0.4 = 0.8 x ground 0.5)
+  and a fixed-gain controller could not hold the commanded speed; 5 kg at mu 1.5 would barely
+  move. This is cheap to reverse: it is one `changeDynamics` call and one method.
+- `drive_force(speed, turn_rate)`, called once per physics step (from `SynthaxEnv._actuate`):
+  forward force `SPEED_GAIN * error` (10 N per m/s) capped at `MAX_DRIVE_FORCE` 10 N; a sideways
+  force that cancels side-slip (`-m v_side / dt`); forward and sideways together scaled into the
+  friction circle `lateral_friction * mass * g`; yaw torque `YAW_GAIN * error` (0.5 N m per rad/s)
+  capped at `min(10 N, grip) * HALF_TRACK` (0.15 m). Gains are fixed, so the controller does not
+  know the mass. Simplification: the torque has its own grip cap and does not share the friction
+  circle with the forces.
+- `lateral_friction` also applies to robot-wall contacts (Bullet multiplies it by the wall's 0.5).
+- `drive()` is unchanged in code and documented as kinematic (ignores mass and friction). Its
+  result changed slightly because the ground friction is gone (not re-measured; the 1 m test
+  still passes with its 0.1 m tolerance).
 
-- Cell size 0.1 m. Walls inflated by 0.30 m = robot circumscribed radius 0.25 (hypot(0.2, 0.15))
-  + `SAFETY_MARGIN` 0.05. The margin is my choice; the prompt said "about 0.25 plus a margin".
-- A*: 8-connected, no diagonal moves when either side cell is blocked (no corner cutting).
-- `generate_level(..., ensure_solvable=True)`: first draw is identical to the Phase 1 generator;
-  if no route, redraw from the same `rng`, up to `MAX_SOLVABLE_REDRAWS = 100`, then `ValueError`
-  ("reduce n_obstacles or enlarge arena_size"). `UserWarning` if fewer obstacles were placed
-  than requested (only for the returned level).
-- `tests/layout_hashes.json` holds SHA-256 prefixes of `repr(generate_level(s))` for seeds 0 to
-  99, **recorded from the Phase 1 code before it was changed**. Changing `SAFETY_MARGIN` or
-  `GRID_RESOLUTION` can make some of these seeds unsolvable and change them; if the hash test
-  then fails, that is why. Do not re-record without deciding it is acceptable.
+**Oracle (A4)**, `src/synthax/oracle/policy.py`
+
+- `plan_path(level)`: tries wall inflations 0.50, 0.40, 0.30 m and uses the widest with a route
+  (0.30 equals the generator's, so a solvable level always gets a route). Path is the A* cells
+  with the exact start and goal at the ends, line-of-sight shortcut on the same grid, then points
+  every 5 cm.
+- `OraclePolicy(env, lookahead=0.6, slowdown=0.5)`: replans when `env.unwrapped.level` changes
+  (identity check, so every `reset` replans). Tracks progress monotonically along the path
+  (search window 1 m ahead). Pure pursuit: curvature `2 sin(alpha) / distance`, speed
+  `1.0 / (1 + 0.5 |curvature|)`, turn on the spot at half max yaw rate when the target is more
+  than 90 degrees off. Wheel speeds are scaled together when saturated, keeping the curvature.
+  Returns zeros if there is no route.
+- **No tuning was needed**: the first version solved 1000 of 1000 development seeds 0 to 999,
+  then 1000 of 1000 held-out seeds. The held-out seeds were run once, after development.
+
+**Grid and solvability** (`engine/grid.py`, `engine/levels.py`), unchanged from the first part
+
+- Cell size 0.1 m. Walls inflated by 0.30 m = robot circumscribed radius 0.25 + `SAFETY_MARGIN` 0.05.
+- A*: 8-connected, no corner cutting.
+- `generate_level(..., ensure_solvable=True)`: first draw identical to Phase 1; redraws from the
+  same `rng` up to 100 times, then `ValueError`. `UserWarning` if fewer obstacles were placed.
+- `tests/layout_hashes.json` holds hashes for seeds 0 to 99, recorded from the Phase 1 code. Do not
+  re-record without deciding it is acceptable.
 
 ## Measured numbers
 
-Machine: HP Victus 15-fb0xxx, Ryzen 5 5600H, 16 GB, Windows 11, Python 3.11.18, pybullet 3.25
+Machine: HP Victus 15-fb0xxx, Ryzen 5 5600H, 16 GB, Windows 11, Python 3.11.18, pybullet 3.2.5
 (conda-forge), gymnasium 1.3.0, numpy 2.4.6.
 
 | Measurement | Value |
 | --- | --- |
-| Tests | 32 pass in about 7.5 s (12 engine, 11 solvability, 9 env) |
-| `check_env` | passes with warnings as errors (via `gym.make`; see below) |
-| Physics only / with 16-beam ray each step | 39,261 / 9,542 steps/s |
-| `SynthaxEnv`, random actions | 3,106 env steps/s = 24,847 physics steps/s |
-| Env stepping only, resets excluded | 3,114 env steps/s; a reset takes about 12 ms (4% of time) |
-| Level generation plus route check | about 13 ms per level |
-| Unsolvable before `ensure_solvable`, seeds 0 to 999, defaults | 0 of 1000 on this grid |
-| Unsolvable raw, seeds 0 to 199 | 10 m/12 obstacles 4; 10 m/20 obstacles 66; 6 m/6 obstacles 39; 6 m/12 obstacles 50; 4 m arenas 0 |
-| `ensure_solvable` failures (ValueError), same sweep | 0 |
-| Fewer obstacles than requested, same sweep (of 200) | 10 m/20: 1; 6 m/6: 57; 6 m/12: 200; 4 m: 200 |
-| Mass effect today (kinematic `drive`), 1 s at 1 m/s | 1 kg and 10 kg both 0.98556 m |
-| Friction effect today | 0.05: 0.99878 m; 0.8: 0.98556 m (1.3%) |
-
-The mass and friction rows confirm the audit finding on this machine (the audit quoted 0.96947 m;
-the difference is likely PyBullet version or arena). **Oracle success rate: not measured.**
+| Tests | 41 pass in about 17 s (12 engine, 11 solvability, 12 env, 6 actuation); the stability sweep alone takes about 8 s |
+| `check_env` | passes with warnings as errors (via `gym.make`) |
+| **Oracle, held-out seeds 10000 to 10999** | **1000 / 1000 = 100.0%**, 0 collisions, 0 timeouts, 0 no-route; median 291 steps (9.7 s); 159 s wall-clock |
+| Oracle, development seeds 0 to 999 | 1000 / 1000, median 286 steps, 154 s |
+| Time to 90% of 1 m/s, friction 0.8 | 1 kg 0.237 s; 5 kg 1.300 s (5.5x; threshold 1.2x); 0.2 kg 0.117 s |
+| Stopping distance from 1 m/s, 1 kg | friction 0.8: 0.098 m; 0.05: 0.918 m (9.4x; threshold 1.1x) |
+| Mean side-slip, 1 m/s at 3 rad/s, 1 kg | friction 0.8: 0.012 m/s; 0.05: 0.31 m/s |
+| Stability sweep, 100 episodes, mass 0.2 to 5, friction 0.1 to 1.5 | no NaN, no escape, max tilt 0.36 degrees, 79 of 100 episodes pushed against a wall |
+| `SynthaxEnv`, random actions | 2,662 env steps/s = 21,292 physics steps/s (was 3,106 with kinematic drive) |
+| Physics only / with 16-beam ray each step (kinematic) | 36,901 / 9,132 steps/s |
 
 ## Commands
 
@@ -120,6 +136,7 @@ lacks the Windows SDK, so `pip install -e ".[dev]"` fails here):
 PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe
 $PY -m pytest -q
 $PY scripts/benchmark.py --steps 20000 --env-steps 3000
+$PY scripts/solvability_report.py --seeds 1000 --start-seed 10000 --out docs/solvability.md
 ```
 
 Rebuild the env: `.tools/Library/bin/micromamba.exe create -y -n .conda -c conda-forge python=3.11
@@ -129,40 +146,32 @@ git-ignored micromamba download; the env lives outside the repo, in `%APPDATA%\m
 
 ## Known issues
 
-- **`check_env` and the spec**: `check_env(SynthaxEnv())` on a directly built env warns that it
-  cannot test render modes without a spec. Through `gym.make("Synthax-v0")` it is clean.
-- **Rear LiDAR duplicate**: `World.raycast` uses `linspace(-fov/2, fov/2, n)`, so with a 360 degree
-  fov the first and last beams both point backwards (existing Phase 1 behaviour, left alone).
-- **Route is not the same as drivable**: the grid proves a route exists for a 0.30 m clearance. Some
-  routes pass through 0.6 m gaps. The oracle may need a larger `SAFETY_MARGIN` (see hash-test note).
-- **Kinematic drive pushes into walls**: `resetBaseVelocity` each step holds the commanded speed
-  against a wall until termination. With force-based actuation, contact behaviour will change.
-- **Level seeds drawn by the env cover 0 to 2^31 - 2**, so can overlap the reserved ranges in
-  `docs/seeds.md` by chance. Use `options["level_seed"]` for a strict split.
+- **The 99% gate does not discriminate at default settings**: 100% on both seed ranges. Default
+  levels (6 obstacles, 10 m) are easy. The report's exit-1 branch has not been exercised.
+- **Oracle not tested under non-default `RobotParams`**. Phase 3 will need that if the oracle
+  is used to check randomized episodes (low friction makes the robot drift in turns).
+- **Stability sweep uses held commands**, not a fresh random action each control step: 6 random
+  commands held 1 s each, then 4 s full speed ahead. Per-step random actions cancel out; in a
+  first try none of 100 episodes touched a wall, so the sweep tested nothing. The test now
+  asserts that at least 50 episodes touch a wall.
+- **Robot pushes into walls** with up to 10 N in force mode. Collisions end episodes, so this only
+  matters outside the env.
+- **`check_env` and the spec**: a directly built `SynthaxEnv()` warns about render modes without a
+  spec; through `gym.make("Synthax-v0")` it is clean.
+- **Rear LiDAR duplicate**: with a 360 degree fov the first and last beams both point backwards
+  (Phase 1 behaviour, left alone).
+- **Env level seeds cover 0 to 2^31 - 2**, so they can overlap the reserved ranges in
+  `docs/seeds.md`. Use `options["level_seed"]` for a strict split.
 - **No guard on `step()` after an episode has ended.**
 - **CI untested on GitHub**; PyBullet may compile slowly on Python 3.12.
 - **Line endings**: git warns about LF to CRLF on every commit (Windows `autocrlf`). Harmless.
-- `docs/PROGRESS.md` did not exist although the prompt says to read it; I created it.
 
 ## Next step (exact)
 
-1. Run `pytest` (expect 32 passed).
-2. **A1**: add frozen `RobotParams(mass, lateral_friction)` (defaults from `ROBOT_MASS = 1.0`,
-   `ROBOT_FRICTION = 0.8` in `engine/world.py`), `World.load(level, robot=RobotParams())`, and a
-   force/torque command method that tracks speed and yaw rate without `resetBaseVelocity` and
-   re-applies each physics step. Keep `drive()`. Then change only the body of
-   `SynthaxEnv._actuate` to use it. Add acceptance tests (mass 1 vs 5 kg changes time to 90% of
-   speed by at least 20%; friction 0.8 vs 0.05 changes a response by at least 10%; stability for
-   mass 0.2 to 5 kg and friction 0.1 to 1.5: 100 random episodes, no NaN, no escape, tilt under
-   5 degrees). Re-check that the 9 env tests still pass, especially the wall-collision one.
-3. **A4**: `src/synthax/oracle/` using `engine.grid.occupancy_grid` / `find_path`, pure pursuit
-   (lookahead about 0.6 m); `OraclePolicy` reads `env.unwrapped.level` and
-   `env.unwrapped.world.robot_pose()`. Add the oracle test to `tests/test_env.py`.
-4. **A5**: `scripts/solvability_report.py` on held-out seeds 10000 to 10999, exit non-zero below
-   99%, output `docs/solvability.md`. Tune on seeds 0 to 999 only. Record the measured oracle
-   return to replace my estimate in the reward rationale above.
-5. Re-run `scripts/benchmark.py` (force-based actuation will change throughput), tick ROADMAP
-   Phase 2, update `docs/PROGRESS.md` and this file.
-
-Owner decisions still open: keep the differential-drive reference robot; approve or edit the D/R/E
-definitions in `docs/evaluation.md`. Neither blocks A1, A4 or A5.
+1. Run `pytest` (expect 41 passed).
+2. Owner decisions, still open: keep the differential-drive reference robot; approve or edit the
+   D/R/E definitions in `docs/evaluation.md`; accept the frictionless-ground tyre model above.
+3. Push `phase-2-env` and check that CI runs on GitHub (B1 is unverified), then open a PR to `main`.
+4. Phase 3: parameter registry and sampler. `RobotParams` is the physical entry point; decide how
+   the env receives it per episode and record it in `info`. Consider denser levels for the
+   oracle gate so it measures something.
