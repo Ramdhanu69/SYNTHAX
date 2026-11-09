@@ -2,6 +2,40 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-09, Phase 3 (second stage)
+
+Done (not committed):
+
+- `gymnasium>=1.0` in `pyproject.toml` (the environment uses `np_random_seed`, Gymnasium 1.x only).
+- Validity guard (`src/synthax/randomization/guard.py`): analytic rules and an optional physics
+  probe; `ParamSampler.sample_valid` redraws, logs and counts rejections (`info["param_rejections"]`).
+- Delay line and backlash (`src/synthax/actuators/`), applied in `SynthaxEnv.step`. The Phase 2
+  golden hashes still match.
+- `scripts/solvability_report.py --params nominal|randomized --obstacles N`; oracle on held-out seeds
+  10000 to 10999: 100.0% (nominal, 6 obstacles), 100.0% (nominal, 12), 100.0% (randomized, k = 1, 6).
+- `scripts/corner_sweep.py`: 256 corners and 1000 random draws, all probed: 0 NaN, 0 rejected,
+  maximum tilt 0.26 degrees.
+- Benchmark: 2,452 env steps/s with randomization off, 2,348 on.
+- Tests: 93 pass (77 earlier, 15 guard and actuator, 1 report exit code).
+
+## 2026-11-09, Phase 3, first stage
+
+Done:
+
+- Phase 2 golden file (`tests/golden_phase2.json`, seeds 0 to 4, 300 steps each), recorded before
+  any change. Randomization off still matches it.
+- Registry and sampler (`src/synthax/randomization/`): seven entries, each with a nominal value,
+  training range, hard limits and `range_at(k)`. `DomainParams`, `ParamSampler`, `RandomizationConfig`.
+- Environment: `EnvConfig.randomization`, `reset(options={"params": ...})`, `info["domain_params"]`
+  and `info["param_rejections"]`. Separate level, parameter and noise streams (`docs/seeds.md`).
+- Mass and friction reach the physics through `RobotParams`; the real wheel radius changes the speed
+  while the action mapping and observation scaling stay nominal.
+- LiDAR noise and dropout (`src/synthax/sensors/lidar.py`), applied to the observation only.
+- Tests: 77 pass (41 earlier, 5 golden, 31 randomization).
+
+Not done (second stage): validity guard, delay and backlash models, oracle report options,
+benchmark with randomization, corner sweep.
+
 ## 2026-11-08, Phase 2 (finished)
 
 Done:

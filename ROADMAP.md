@@ -49,12 +49,14 @@ Goal: a standard RL environment, and a scripted policy that proves the levels ar
 
 Goal: parameters that change per episode, under explicit bounds.
 
-- [ ] Parameter registry: each entry has a name, a sampling distribution, bounds, and a unit. Physical entries: mass, friction, wheel radius. Actuator entries: command delay (in ms) and backlash. Sensor entries: LiDAR noise standard deviation and dropout rate.
-- [ ] Sampler that draws one set of parameters per episode and records it in the episode info (for reproducibility).
-- [ ] Validity guard: reject combinations that produce unstable physics, and log the rejections.
-- [ ] Actuator model (delay line and backlash) and sensor model (noise and dropout), applied inside the environment step.
+**Status (2026-11-09): done, not committed.** 93 tests pass. Corner sweep: no NaN, no rejected corner. Oracle on held-out seeds 10000 to 10999: 100.0% nominal (6 and 12 obstacles) and 100.0% randomized at k = 1. See `docs/HANDOFF.md`.
 
-**Exit:** the same seed yields the same parameter sequence, and a sweep over the registry produces no NaN states.
+- [x] Parameter registry: each entry has a name, a sampling distribution, bounds, and a unit. Physical entries: mass, friction, wheel radius. Actuator entries: command delay and backlash. Sensor entries: LiDAR noise standard deviation and dropout rate. (`src/synthax/randomization/registry.py`; each entry also has a nominal value, a training range and hard limits, and the ranges scale with `k`. *Deviation:* delay is in control steps of 33.3 ms, not ms.)
+- [x] Sampler that draws one set of parameters per episode and records it in the episode info (for reproducibility). (`ParamSampler`, `info["domain_params"]`; `reset(options={"params": ...})` forces a set.)
+- [x] Validity guard: reject combinations that produce unstable physics, and log the rejections. (`src/synthax/randomization/guard.py`: analytic rules plus an optional 2 s physics probe; the sampler redraws up to `max_redraws`, logs each rejection and counts them in `info["param_rejections"]`. Tested with a registry reaching 200 kg and friction 0.001; the default registry gave 0 rejections in 1000 probed draws.)
+- [x] Actuator model (delay line and backlash) and sensor model (noise and dropout), applied inside the environment step. (`src/synthax/actuators/`, `src/synthax/sensors/`; order: action, delay, backlash, real wheel radius, force actuation.)
+
+**Exit:** the same seed yields the same parameter sequence (measured: 50 episodes, `tests/test_randomization.py`), and a sweep over the registry produces no NaN states (measured: `scripts/corner_sweep.py`, 128 corners at the training range and 128 at the hard limits, each probed; 0 NaN, maximum tilt 0.26 degrees).
 
 ## Phase 4: Baseline training (Week 6)
 

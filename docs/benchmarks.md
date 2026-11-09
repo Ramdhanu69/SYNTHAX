@@ -83,3 +83,24 @@ robot with `World.drive_force` (tyre forces) instead of the kinematic `drive`.
   8 physics substeps. Still far above 1,000 physics steps/s.
 - The oracle run in `docs/solvability.md` (1,000 episodes, about 290 steps each,
   with planning) took 159 s.
+
+## 2026-11-09, Phase 3 (domain randomization)
+
+Same laptop, Python and packages as the Phase 2 entries. The environment now applies the
+delay line, backlash and LiDAR models; with randomization off they are pass-through.
+
+| Configuration | Rate |
+| --- | ---: |
+| Physics only (kinematic `drive`) | 27,049 steps/s |
+| Physics + 16-beam raycast every step | 6,500 steps/s |
+| `SynthaxEnv`, random actions, randomization off | 2,452 env steps/s (19,620 physics steps/s) |
+| `SynthaxEnv`, random actions, randomization on (k = 1, analytic guard only) | 2,348 env steps/s (18,781 physics steps/s) |
+
+**Notes**
+
+- One run of `python scripts/benchmark.py --steps 20000 --env-steps 3000`. The first two rows
+  use unchanged code and are 27% and 29% below the previous entry, so the machine was slower
+  in this run (power mode not recorded); compare the on and off rows with each other, not
+  with earlier entries.
+- Randomization on costs about 4%. The physics probe (`RandomizationConfig(probe=True)`) is off
+  in this measurement; one probe takes about 0.09 s.

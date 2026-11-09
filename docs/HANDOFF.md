@@ -1,8 +1,171 @@
-# Handoff: Phase 2, updated 2026-11-08
+# Handoff: Phase 3, updated 2026-11-09
 
-Branch `phase-2-env`. The first part (A2, A3, A6, A7, B1 to B3) was done by Sonnet 5.5; the
-skipped items A1, A4 and A5 were then done by Opus 5.5. **Phase 2 is complete.** Nothing is
-pushed; there is no PR.
+Phase 2 was done in two parts (A2, A3, A6, A7, B1 to B3 first; A1, A4, A5 after).
+**Phase 2 is complete.** Nothing is pushed; there is no PR. Phase 3 is done but not committed:
+see the next section. The rest of this file describes Phase 2 and is still accurate except where the
+Phase 3 section says otherwise.
+
+## Phase 3 status (updated 2026-11-09)
+
+Both stages are **done and verified, and NOT committed** (the owner asked for no commits and no
+git command that changes anything; the index was left as found). First stage ("Stage S"): A, B, C,
+LiDAR noise and dropout, their tests, docs. Second stage ("Stage O"): the Gymnasium minimum, D, delay
+and backlash, their tests, G, the corner sweep, docs.
+
+### Done
+
+| Item | Where | Commit |
+| --- | --- | --- |
+| Phase 2 golden file, seeds 0 to 4, recorded before any change | `tests/golden_phase2.json`, `tests/test_golden_phase2.py` | `a42e81c` |
+| A. Registry (`ParamSpec`, `range_at(k)`, `default_registry()`) | `src/synthax/randomization/registry.py` | uncommitted |
+| B. `DomainParams`, `ParamSampler`, `RandomizationConfig`, env integration, streams | `randomization/sampler.py`, `env/synthax_env.py` | uncommitted |
+| C. Mass and friction through `RobotParams`; real wheel radius in the speed conversion | `env/synthax_env.py` | uncommitted |
+| E (sensor part). `corrupt_lidar`: Gaussian noise then dropout | `src/synthax/sensors/lidar.py` | uncommitted |
+| `gymnasium>=1.0` (was `>=0.29`; no upper limit) | `pyproject.toml`, the only place that states it (CI and the README install from it) | uncommitted |
+| D. Validity guard: `check(params, probe=False)`, `run_probe`, `probe_reason`; `ParamSampler.sample_valid` redraw loop with logging; `info["param_rejections"]` | `randomization/guard.py`, `randomization/sampler.py`, `env/synthax_env.py` | uncommitted |
+| E (actuator part). `DelayLine`, `Backlash`, applied in `SynthaxEnv.step` | `src/synthax/actuators/wheels.py`, `env/synthax_env.py` | uncommitted |
+| `World.robot_tilt()`, used by the probe | `engine/world.py` | uncommitted |
+| F tests: 31 first stage, 15 second stage (guard, delay, backlash), 1 report exit code | `tests/test_randomization.py`, `tests/test_solvability.py` | uncommitted |
+| G. `--params nominal` or `randomized`, `--obstacles N`; three oracle reports; benchmark on and off | `scripts/solvability_report.py`, `docs/solvability*.md`, `scripts/benchmark.py`, `docs/benchmarks.md` | uncommitted |
+| Corner sweep and 1000 probed draws | `scripts/corner_sweep.py` | uncommitted |
+| H. README, ROADMAP ticks, `docs/seeds.md`, PROGRESS, benchmarks, this file | docs | uncommitted |
+
+New files: `src/synthax/actuators/`, `src/synthax/randomization/guard.py`, `scripts/corner_sweep.py`,
+`docs/solvability_12_obstacles.md`, `docs/solvability_randomized.md`, plus the first-stage files.
+`PHASE3_PROMPT.md` and some first-stage files show as staged ("A"); neither stage staged them, and the
+index was left alone.
+
+### Not done
+
+- Nothing from the Phase 3 prompt is open except committing (the owner's call). The stop protocol's
+  "git status is clean" cannot hold without commits.
+- Nothing is BLOCKED; no item failed three times.
+
+### Decisions and values
+
+First stage (unchanged):
+
+- Registry values are exactly the table in the prompt; the one-line rationale per row is a comment
+  in `default_registry()`. `ParamSpec` has no `rationale` field.
+- `range_at(k)`: `k = 0` gives `(nominal, nominal)`, `k = 1` gives `(low, high)` exactly, other `k`
+  scale the distance from nominal (log space for loguniform), clip to the hard limits, and round
+  outward for int. Negative `k` raises.
+- `ParamSpec` rejects: values not ordered `hard_min <= low <= nominal <= high <= hard_max`, an unknown
+  `dist` or `kind`, loguniform with `hard_min <= 0`, an int with a fractional bound, and an int with
+  loguniform (not needed, so not supported).
+- `ParamSpec.sample` always draws the same number of values from the stream whatever `k` is.
+- `ParamSampler` requires the registry names to equal the `DomainParams` fields exactly. A custom
+  registry therefore changes ranges, not the set of parameters.
+- Delay is in control steps (33.3 ms), not milliseconds as the ROADMAP originally said; ROADMAP says so.
+- Streams (also in `docs/seeds.md`): level = `env.np_random` with the Phase 2 calls; parameters =
+  `default_rng(SeedSequence(env_seed).spawn(1)[0])`; noise = `default_rng(int(param_rng.integers(0, 2**63 - 1)))`,
+  drawn on every reset. The parameter generator is built at `reset(seed=...)`, or at the first reset;
+  it uses `self.np_random_seed` (Gymnasium 1.x, now the declared minimum).
+- `reset(options={"params": x})`: a `DomainParams` replaces everything; a dict overrides the named
+  fields of the sampled (or nominal) set and raises `TypeError` for an unknown name. Forced values are
+  **not** checked by the guard (Phase 5 may want values outside the hard limits). Forcing does not
+  shift the streams (tested).
+- With randomization off, the nominal set is used, with `wheel_radius` taken from `EnvConfig`. With
+  randomization on, the radius comes from the registry (absolute 0.045 to 0.055 m).
+- Action mapping and observation scaling keep the nominal constants; a 0.06 m radius gives 1.2 m/s
+  and the observed speed clips at 1.0 (tested).
+- LiDAR noise is applied to the observation only, including the reset observation. The oracle reads
+  the true state, so sensor noise does not affect it.
+- Golden test: 300 steps with `default_rng(seed)` actions, `reset()` on episode end, SHA-256 over
+  observation, reward and the five Phase 2 `info` keys. New `info` keys are not hashed. Do not re-record.
+
+Second stage:
+
+- **Guard, analytic rules** (`check`): every value finite; mass > 0; friction >= 0; radius > 0; delay a
+  whole number >= 0; backlash >= 0; noise std >= 0; dropout in [0, 1]. Plus two necessary conditions
+  for the probe's speed test: the steady speed after backlash, `(1 - backlash/2) * radius * max_wheel_speed`,
+  must be at least 0.5 m/s (this also rejects backlash >= 2), and the traction-limited acceleration
+  `min(10 N, mu m g) / m` times `(1 s - delay)` must reach 0.5 m/s (this rejects 200 kg and friction
+  0.001). Both use the **default** `EnvConfig` constants.
+- **Guard, probe** (`run_probe`, optional): a fresh `SynthaxEnv(EnvConfig(n_obstacles=0))`, level seed 0,
+  forced parameters, 30 control steps of action (1, 1) then 30 of (-1, 1), so it goes through the real
+  chain (delay, backlash, radius, force actuation). It rejects NaN in pose, velocity or tilt, tilt above
+  5 degrees, or a best forward speed (first second) or yaw rate (second second) below 50% of the
+  **commanded** value. Commanded means the nominal mapping (1.0 m/s, 6.667 rad/s), i.e. what the agent
+  asked for. Tilt is sampled once per control step. About 0.09 s per probe.
+- `check` and `run_probe` import `EnvConfig` and `SynthaxEnv` inside the function because the
+  environment imports the randomization package (a top-level import would be circular).
+- **Redraws**: `ParamSampler.sample_valid(k, max_redraws, probe)` returns `(params, rejections)`. Each
+  rejection is a `logging` WARNING on `synthax.randomization.sampler` with the reason and the parameter
+  dict. It raises `RuntimeError` when the first draw and all `max_redraws` redraws are rejected.
+  `sample(k)` is unchanged and unguarded. Rejected draws consume the parameter stream (documented in
+  `docs/seeds.md`); runs stay deterministic.
+- `RandomizationConfig` gained `probe: bool = False`. Off by default because it adds about 0.09 s per
+  reset; the env runs only the analytic rules unless it is set.
+- **Delay**: `DelayLine(n)` is a deque of `n` zero float32 actions, rebuilt at every reset; `n = 0`
+  returns the input unchanged. **Backlash**: `Backlash(w)` keeps `out` (zeros at reset) and returns
+  `clip(out_prev, in - w/2, in + w/2)`; `w = 0` returns exactly the input values. Order in `step`: clip
+  to [-1, 1], delay, backlash, times `max_wheel_speed`, real radius, `drive_force`. The observation's
+  previous action is the clipped action the agent issued (tested).
+- `solvability_report.py --params randomized` uses `RandomizationConfig()` (k = 1, analytic guard) with
+  environment seed = level seed per episode. The exit-1 threshold applies to every setting.
+- Corner sweep: corners are every combination of `(low, high)` (training) or `(hard_min, hard_max)`
+  (hard limits) over the 7 entries; each gets the analytic rules and the probe. The script exits 1 on any
+  NaN or rejected corner. **No hard limit needed narrowing.**
+
+### Measured numbers
+
+Machine as in "Measured numbers" below (Ryzen 5 5600H laptop, Python 3.11.18, pybullet 3.2.5,
+gymnasium 1.3.0, numpy 2.4.6).
+
+| Measurement | Value |
+| --- | --- |
+| Tests | **93 pass** in about 34 s (12 engine, 12 solvability, 12 env, 6 actuation, 5 golden, 46 randomization) |
+| Phase 2 golden match, randomization off, with delay and backlash in place | 5 of 5 seeds |
+| `check_env` with randomization on (via `gym.make`, warnings as errors) | passes |
+| Rejections, default registry, 1000 draws at k = 1, analytic rules (test) | 0 |
+| Rejections, default registry, 1000 draws at k = 1 (seed 0), with probe (`corner_sweep.py`) | 0; max tilt 0.24 degrees; weakest 0.867 of commanded speed, 0.864 of yaw rate |
+| Corner sweep, 128 corners at the training range, probed | 0 NaN, 0 rejected, max tilt 0.24 degrees, weakest 0.853 speed, 0.854 yaw |
+| Corner sweep, 128 corners at the hard limits, probed | 0 NaN, 0 rejected, max tilt 0.26 degrees, weakest 0.586 speed, 0.678 yaw (threshold 0.5) |
+| Bad registry (mass to 200 kg, friction to 0.001), 20 guarded draws | rejections > 0, one log record per rejection, accepted sets finite over 60 steps (test) |
+| **Oracle (a)** nominal, 6 obstacles, seeds 10000 to 10999 | **1000 / 1000 = 100.0%**, median 291 steps, mean return 15.05 (identical to Phase 2) |
+| **Oracle (b)** nominal, 12 obstacles (all 12 placed in every level) | **1000 / 1000 = 100.0%**, median 390 steps, mean return 14.08 |
+| **Oracle (c)** randomized at k = 1, 6 obstacles | **1000 / 1000 = 100.0%**, median 296 steps, mean return 15.00; no failures, so no failure mode |
+| Report with a zero-action oracle (test, 2 seeds) | exits 1, "FAIL", 2 timeouts |
+| `SynthaxEnv` random actions, 3000 steps, randomization off and on | 2,452 and 2,348 env steps/s (19,620 and 18,781 physics steps/s), about 4% cost |
+
+The three oracle runs and the corner sweep ran at the same time, so the reports' wall-clock times
+(224, 304, 237 s) are inflated; the success numbers are unaffected. The benchmark's physics-only row was
+27,049 steps/s against 36,901 in Phase 2 with unchanged code, so the machine was slower in that run;
+only the on/off comparison within the run is meaningful.
+
+### Known issues
+
+- **The 99% gate still does not discriminate**: 100% at 12 obstacles and 100% under randomization at
+  k = 1. It would need denser levels, a smaller arena or k > 1 to measure anything. Its exit-1 branch is
+  now covered by a test with a zero-action oracle.
+- **The guard uses the default `EnvConfig`**: an env with a different `max_wheel_speed`, `control_hz` or
+  `track_width` is checked against the default constants.
+- **Forced parameters are not guarded**, by design (see Decisions).
+- **Probe tilt is sampled per control step** (every 8 physics steps), so a spike inside one control step
+  would be missed.
+- **Hard-limit margin**: the weakest hard-limit corner reaches 0.586 of the commanded speed against the
+  0.5 threshold. Widening the hard limits of mass, friction, radius, backlash or delay will likely start
+  producing rejections.
+- `docs/NEXT_STAGE_PROMPT.md` (the Phase 2 prompt) names the tool it was written for; the Phase 3
+  definition of done says no AI or tool names in the repo. Not touched in either stage.
+- `PHASE3_PROMPT.md` sits in the repo root; its first lines say not to copy it into the repo.
+
+### Owner questions before Phase 4
+
+1. Make the 99% gate harder (more obstacles, smaller arena, or k > 1), or accept that it does not
+   discriminate?
+2. Should the env run the physics probe on every draw by default (about 0.09 s per reset)?
+3. Should Phase 5 evaluation worlds at k > 1 or forced parameters go through the guard?
+
+### Next step (exact)
+
+1. Run `pytest` (expect 93 passed).
+2. Review the uncommitted diff and commit it (suggested split: registry and sampler; guard; env
+   integration, actuators and sensors; scripts and reports; docs). `git status` should then be clean.
+3. Answer the owner questions above, then start Phase 4 (baseline training, Model A).
+
+Resume prompt: *Read docs/HANDOFF.md and ROADMAP.md. Run pytest first. Phase 3 is done; start Phase 4.*
 
 ## Done
 
@@ -66,8 +229,8 @@ reach 900. A collision on the same step as reaching the goal counts as a collisi
 **Force-based actuation (A1)**, `src/synthax/engine/world.py`
 
 - `RobotParams(mass=1.0, lateral_friction=0.8)`, frozen, rejects mass <= 0 or friction < 0.
-  `World.load(level, robot=RobotParams())`; `World.reset()` keeps the params. The env does not
-  take `RobotParams` yet (Phase 3 sampler will decide how: `EnvConfig` field or `reset` option).
+  `World.load(level, robot=RobotParams())`; `World.reset()` keeps the params. The env builds
+  `RobotParams` from the episode's `DomainParams` (Phase 3).
 - **The ground is now frictionless** and `drive_force` models the tyres. Reason: the robot is a
   box sliding on the ground, and Bullet friction is isotropic, so a force-driven box drags its
   belly. Friction would fight forward motion at `mu m g` (effective mu 0.4 = 0.8 x ground 0.5)
@@ -137,6 +300,9 @@ PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe
 $PY -m pytest -q
 $PY scripts/benchmark.py --steps 20000 --env-steps 3000
 $PY scripts/solvability_report.py --seeds 1000 --start-seed 10000 --out docs/solvability.md
+$PY scripts/solvability_report.py --seeds 1000 --start-seed 10000 --obstacles 12 --out docs/solvability_12_obstacles.md
+$PY scripts/solvability_report.py --seeds 1000 --start-seed 10000 --params randomized --out docs/solvability_randomized.md
+$PY scripts/corner_sweep.py --draws 1000
 ```
 
 Rebuild the env: `.tools/Library/bin/micromamba.exe create -y -n .conda -c conda-forge python=3.11
@@ -168,10 +334,6 @@ git-ignored micromamba download; the env lives outside the repo, in `%APPDATA%\m
 
 ## Next step (exact)
 
-1. Run `pytest` (expect 41 passed).
-2. Owner decisions, still open: keep the differential-drive reference robot; approve or edit the
-   D/R/E definitions in `docs/evaluation.md`; accept the frictionless-ground tyre model above.
-3. Push `phase-2-env` and check that CI runs on GitHub (B1 is unverified), then open a PR to `main`.
-4. Phase 3: parameter registry and sampler. `RobotParams` is the physical entry point; decide how
-   the env receives it per episode and record it in `info`. Consider denser levels for the
-   oracle gate so it measures something.
+See "Next step (exact)" in the Phase 3 status section at the top. Owner decisions from Phase 2
+(differential-drive robot, D/R/E definitions, frictionless-ground tyre model) were settled in the
+Phase 3 prompt, except that D/R/E stays a draft. B1 (CI on GitHub) is still unverified.

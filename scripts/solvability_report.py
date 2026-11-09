@@ -5,6 +5,8 @@ Tune on development seeds 0 to 999; report on held-out seeds 10000 to 10999:
 
     python scripts/solvability_report.py --seeds 1000 --start-seed 10000 --out docs/solvability.md
 
+``--params randomized`` draws domain parameters per episode at ``k = 1`` (environment
+seed = level seed); ``--obstacles N`` sets the obstacle count.
 Exits with status 1 if the oracle success rate is below 99%.
 """
 
@@ -21,12 +23,13 @@ from importlib.metadata import version
 
 from synthax.env import EnvConfig, SynthaxEnv
 from synthax.oracle import OraclePolicy
+from synthax.randomization import RandomizationConfig
 
 THRESHOLD = 0.99
 
 
-def run(seeds: range) -> list[dict]:
-    env = SynthaxEnv()
+def run(seeds: range, config: EnvConfig) -> list[dict]:
+    env = SynthaxEnv(config)
     oracle = OraclePolicy(env)
     results = []
     for seed in seeds:
@@ -44,12 +47,20 @@ def run(seeds: range) -> list[dict]:
             outcome = "collision"
         else:
             outcome = "timeout"
-        results.append({"seed": seed, "outcome": outcome, "steps": info["episode_steps"], "return": total})
+        results.append(
+            {
+                "seed": seed,
+                "outcome": outcome,
+                "steps": info["episode_steps"],
+                "return": total,
+                "params": info["domain_params"],
+            }
+        )
     env.close()
     return results
 
 
-def report(results: list[dict], seeds: range, seconds: float, command: str) -> tuple[str, float]:
+def report(results: list[dict], seeds: range, seconds: float, command: str, setting: str) -> tuple[str, float]:
     n = len(results)
     solved = [r for r in results if r["outcome"] == "success"]
     rate = len(solved) / n
@@ -66,7 +77,7 @@ def report(results: list[dict], seeds: range, seconds: float, command: str) -> t
         "# Solvability report",
         "",
         f"Generated {datetime.date.today().isoformat()} by `{command}`.",
-        "Default `EnvConfig` and `RobotParams`, force-based actuation.",
+        f"{setting}, force-based actuation.",
         "",
         "| Measure | Value |",
         "| --- | --- |",
@@ -95,14 +106,25 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=1000, help="number of level seeds")
     parser.add_argument("--start-seed", type=int, default=10000, help="first level seed")
     parser.add_argument("--out", default="docs/solvability.md", help="Markdown report path")
+    parser.add_argument("--params", choices=("nominal", "randomized"), default="nominal")
+    parser.add_argument("--obstacles", type=int, default=EnvConfig().n_obstacles)
     args = parser.parse_args()
 
+    randomization = RandomizationConfig() if args.params == "randomized" else None
+    config = EnvConfig(n_obstacles=args.obstacles, randomization=randomization)
+    setting = (
+        f"{args.obstacles} obstacles, "
+        + ("domain parameters randomized at k = 1 (default registry)" if randomization else "nominal domain parameters")
+    )
     seeds = range(args.start_seed, args.start_seed + args.seeds)
     start = time.perf_counter()
-    results = run(seeds)
+    results = run(seeds, config)
     seconds = time.perf_counter() - start
-    command = f"python scripts/solvability_report.py --seeds {args.seeds} --start-seed {args.start_seed} --out {args.out}"
-    text, rate = report(results, seeds, seconds, command)
+    command = (
+        f"python scripts/solvability_report.py --seeds {args.seeds} --start-seed {args.start_seed} "
+        f"--params {args.params} --obstacles {args.obstacles} --out {args.out}"
+    )
+    text, rate = report(results, seeds, seconds, command, setting)
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(text)
     print(text)

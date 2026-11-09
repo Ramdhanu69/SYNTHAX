@@ -8,6 +8,26 @@ Three different seeds exist. Do not reuse one number for more than one of them.
 | **Environment seed** | The environment's own random generator (`env.np_random`). When no `level_seed` option is given, the next level seed is drawn from it, so the same environment seed gives the same sequence of levels. | `env.reset(seed=n)` |
 | **Training seed** | The learning algorithm: network initialisation, action sampling, minibatch order. | The training library's `seed` argument (Phase 4 onward) |
 
+## Random streams inside the environment
+
+`reset(seed=n)` creates the streams below from the one environment seed; `reset()` without
+a seed continues them. Each has its own generator, so using one never moves another.
+
+| Stream | Generator | What it draws |
+| --- | --- | --- |
+| Level | `env.np_random` (Gymnasium's generator for seed `n`) | The next level seed, when no `level_seed` option is given. Exactly the Phase 2 call, one `integers` per reset. |
+| Parameters | `np.random.default_rng(SeedSequence(n).spawn(1)[0])` | Per reset: the `DomainParams` (only if `EnvConfig.randomization` is set; one full set per draw, including every draw the validity guard rejects), then one integer, the noise seed. |
+| Sensor noise | `np.random.default_rng(noise seed)`, new every episode | LiDAR noise and dropout, one draw per beam per observation, only for effects whose parameter is above zero. |
+
+Consequences:
+
+- The level sequence for an environment seed is the same with randomization on or off.
+- The same environment seed gives the same sequence of levels, parameters and noise.
+- The noise seed is drawn on every reset, also when randomization is off or parameters are
+  forced with `options["params"]`, so forcing one episode does not change the later ones.
+- With randomization off, the parameters are the nominal ones and nothing is drawn from the
+  noise stream, so behaviour is identical to Phase 2 (`tests/golden_phase2.json`).
+
 ## Level seed ranges
 
 | Range | Use |

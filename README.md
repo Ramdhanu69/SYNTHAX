@@ -18,6 +18,12 @@ levels, and a scripted oracle that solved 100% of held-out levels in physics
 ([docs/solvability.md](docs/solvability.md); regenerate with
 `python scripts/solvability_report.py`). See [ROADMAP.md](ROADMAP.md).
 
+Phase 3 (domain randomization) is done: a parameter registry with training ranges and
+hard limits, a seeded per-episode sampler with a validity guard, mass, friction and wheel
+radius in the physics, command delay and backlash, and LiDAR noise and dropout. The oracle
+still solves 100% of held-out levels with randomized parameters
+([docs/solvability_randomized.md](docs/solvability_randomized.md)).
+
 ## Setup
 
 Requires Python 3.10 or newer.
@@ -69,6 +75,34 @@ env.close()
 
 The action is the normalized left and right wheel speed. The observation is a
 23-value float32 vector; its layout is in the `SynthaxEnv` docstring.
+
+## Domain randomization example
+
+```python
+import gymnasium as gym
+import synthax  # registers Synthax-v0
+from synthax.env import EnvConfig
+from synthax.randomization import RandomizationConfig
+
+config = EnvConfig(randomization=RandomizationConfig(scale_k=1.0))  # None (default) = off
+env = gym.make("Synthax-v0", config=config)
+obs, info = env.reset(seed=0)
+print(info["domain_params"])  # mass, friction, wheel radius, delay, backlash, LiDAR noise, ...
+print(info["param_rejections"])  # draws the validity guard rejected before this one
+
+# Force one world, for example for evaluation (a dict overrides the nominal values it names):
+obs, info = env.reset(options={"params": {"mass": 2.0, "lateral_friction": 0.4}})
+```
+
+The parameters and their bounds are in `src/synthax/randomization/registry.py`. `scale_k`
+scales the ranges: 0 is nominal only, 1 is the training range, above 1 widens it up to the
+hard limits. Each draw passes a validity guard (`src/synthax/randomization/guard.py`) that
+rejects and logs sets the robot cannot drive; `RandomizationConfig(probe=True)` adds a short
+physics probe to that check. The random streams are described in [docs/seeds.md](docs/seeds.md).
+
+Check the registry and the guard with `python scripts/corner_sweep.py` (every corner of the
+parameter box, at the training range and at the hard limits, plus 1000 random draws), and the
+oracle under randomization with `python scripts/solvability_report.py --params randomized`.
 
 ## Quick example
 
