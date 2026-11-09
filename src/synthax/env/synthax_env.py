@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
+from ..actuators import Backlash, DelayLine
 from ..engine import World, generate_level
+from ..engine.world import RobotParams
+from ..randomization import DomainParams, ParamSampler, RandomizationConfig, default_registry
+from ..sensors import corrupt_lidar
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,8 @@ class EnvConfig:
     time_penalty: float = 0.01  # per control step
     collision_penalty: float = 10.0
     goal_bonus: float = 10.0
+    # Domain randomization; None = off, every episode uses the nominal parameters
+    randomization: RandomizationConfig | None = None
 
     def __post_init__(self) -> None:
         if self.physics_hz % self.control_hz != 0:
@@ -84,10 +90,26 @@ class SynthaxEnv(gym.Env):
 
     **Episode end**: ``terminated`` on reaching the goal or on touching any wall;
     ``truncated`` at ``max_episode_seconds``. ``info`` holds ``level_seed``,
-    ``success``, ``collided``, ``distance_to_goal`` and ``episode_steps``.
+    ``success``, ``collided``, ``distance_to_goal``, ``episode_steps``,
+    ``domain_params`` (dict) and ``param_rejections`` (count).
 
     ``reset(options={"level_seed": n})`` picks the level; otherwise the level
     seed is drawn from the environment's own seeded generator.
+
+    **Domain randomization**: with ``EnvConfig.randomization`` set, ``reset`` draws
+    a ``DomainParams`` per episode, redrawing any set the validity guard rejects
+    (counted in ``info["param_rejections"]``); ``reset(options={"params": DomainParams | dict})``
+    forces one (a dict overrides the nominal values it names; forced values are not
+    checked). The issued action passes through the command delay and backlash, then
+    the real wheel radius converts it to speed; the action mapping and the
+    observation scaling keep the nominal ``EnvConfig`` constants. The previous action
+    in the observation is the one the agent issued. LiDAR noise and dropout change
+    only the observation, never the state used for reward, termination or ``info``.
+
+    **Random streams** (see ``docs/seeds.md``): the level stream is ``self.np_random``
+    and makes the same calls with randomization on or off. Parameters come from a
+    separate generator spawned from the environment seed, and each episode's
+    sensor noise from a generator seeded by a draw from the parameter stream.
     """
 
     metadata = {"render_modes": []}
@@ -110,6 +132,13 @@ class SynthaxEnv(gym.Env):
         self._prev_distance = 0.0
         self._prev_action = np.zeros(2, dtype=np.float32)
         self._level_seed = 0
+        self._param_rng: np.random.Generator | None = None
+        self._sampler: ParamSampler | None = None
+        self._noise_rng = np.random.default_rng(0)
+        self._params: DomainParams | None = None
+        self._param_rejections = 0
+        self._delay = DelayLine(0)
+        self._backlash = Backlash(0.0)
 
     # -------------------------------------------------------------- gym API
 
@@ -122,8 +151,27 @@ class SynthaxEnv(gym.Env):
         else:
             self._level_seed = int(self.np_random.integers(0, 2**31 - 1))
         c = self.config
+        # Seeded here, after the level draw, so the level stream is untouched.
+        if seed is not None or self._sampler is None:
+            self._param_rng = np.random.default_rng(np.random.SeedSequence(self.np_random_seed).spawn(1)[0])
+            self._sampler = ParamSampler(default_registry(), self._param_rng)
+        r = c.randomization
+        if r is not None:
+            params, self._param_rejections = self._sampler.sample_valid(r.scale_k, r.max_redraws, r.probe)
+        else:
+            params = replace(self._sampler.nominal(), wheel_radius=c.wheel_radius)
+            self._param_rejections = 0
+        # Drawn every episode, so forcing parameters does not shift the stream.
+        self._noise_rng = np.random.default_rng(int(self._param_rng.integers(0, 2**63 - 1)))
+        if options and "params" in options:
+            forced = options["params"]
+            params = forced if isinstance(forced, DomainParams) else replace(params, **forced)
+        self._params = params
+        self._delay = DelayLine(params.command_delay_steps)
+        self._backlash = Backlash(params.backlash)
+
         self.level = generate_level(self._level_seed, arena_size=c.arena_size, n_obstacles=c.n_obstacles)
-        self.world.load(self.level)
+        self.world.load(self.level, RobotParams(mass=params.mass, lateral_friction=params.lateral_friction))
         self._steps = 0
         self._prev_action = np.zeros(2, dtype=np.float32)
         self._prev_distance = self._goal_distance()
@@ -132,9 +180,11 @@ class SynthaxEnv(gym.Env):
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         c = self.config
         action = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
-        left, right = (float(a) * c.max_wheel_speed for a in action)
-        speed = c.wheel_radius * (left + right) / 2.0
-        yaw_rate = c.wheel_radius * (right - left) / c.track_width
+        command = self._backlash(self._delay(action))
+        left, right = (float(a) * c.max_wheel_speed for a in command)
+        radius = self._params.wheel_radius  # the real radius, which the policy cannot know
+        speed = radius * (left + right) / 2.0
+        yaw_rate = radius * (right - left) / c.track_width
 
         collided = False
         for _ in range(c.substeps):
@@ -184,7 +234,10 @@ class SynthaxEnv(gym.Env):
         gx, gy = self.level.goal
         bearing = math.atan2(gy - pose.y, gx - pose.x) - pose.yaw
         speed, yaw_rate = self.world.robot_velocity()
-        lidar = self.world.raycast(c.lidar_beams, c.lidar_range) / c.lidar_range
+        p = self._params
+        lidar = self.world.raycast(c.lidar_beams, c.lidar_range)
+        lidar = corrupt_lidar(lidar, c.lidar_range, p.lidar_noise_std, p.lidar_dropout, self._noise_rng)
+        lidar = lidar / c.lidar_range
         obs = np.concatenate(
             [
                 lidar,
@@ -203,4 +256,6 @@ class SynthaxEnv(gym.Env):
             "collided": collided,
             "distance_to_goal": self._goal_distance(),
             "episode_steps": self._steps,
+            "domain_params": self._params.to_dict(),
+            "param_rejections": self._param_rejections,
         }

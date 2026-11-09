@@ -209,6 +209,11 @@ class World:
         yaw = self.robot_pose().yaw
         return linear[0] * math.cos(yaw) + linear[1] * math.sin(yaw), angular[2]
 
+    def robot_tilt(self) -> float:
+        """Angle between the robot's up axis and vertical, in degrees (NaN if the state is NaN)."""
+        _, orientation = p.getBasePositionAndOrientation(self._require_robot(), physicsClientId=self.client_id)
+        return math.degrees(math.acos(np.clip(p.getMatrixFromQuaternion(orientation)[8], -1.0, 1.0)))
+
     def touching_walls(self) -> bool:
         """True if the robot is in contact with any wall or obstacle."""
         robot = self._require_robot()

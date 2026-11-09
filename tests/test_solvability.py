@@ -1,10 +1,13 @@
-"""Level solvability: shared grid, ensure_solvable, obstacle warning, layout regression."""
+"""Level solvability: shared grid, ensure_solvable, obstacle warning, layout regression, report gate."""
 
 import hashlib
+import importlib.util
 import json
+import sys
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from synthax.engine import generate_level
@@ -62,3 +65,27 @@ def test_gives_up_with_actionable_error(monkeypatch):
     monkeypatch.setattr("synthax.engine.levels.plan_level", lambda level: None)
     with pytest.raises(ValueError, match="reduce n_obstacles or enlarge arena_size"):
         generate_level(0)
+
+
+def test_report_exits_non_zero_when_the_oracle_fails(monkeypatch, tmp_path):
+    path = Path(__file__).parents[1] / "scripts" / "solvability_report.py"
+    spec = importlib.util.spec_from_file_location("solvability_report", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class StandStill:
+        path = np.zeros((1, 2))
+
+        def __init__(self, env):
+            pass
+
+        def __call__(self, observation):
+            return np.zeros(2, dtype=np.float32)
+
+    monkeypatch.setattr(module, "OraclePolicy", StandStill)
+    out = tmp_path / "report.md"
+    monkeypatch.setattr(sys, "argv", ["solvability_report.py", "--seeds", "2", "--start-seed", "0", "--out", str(out)])
+    with pytest.raises(SystemExit) as exit_info:
+        module.main()
+    assert exit_info.value.code == 1
+    assert "FAIL" in out.read_text() and "Failures: timeout | 2" in out.read_text()
