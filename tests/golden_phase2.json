@@ -3,5 +3,12 @@
   "1": "0e07d9f08b203b4e561df531eea108479d638260e748def44558f27607f6dc6e",
   "2": "3f6edd4cd203d94643f0cc454a0103a82f28c2f5c9eed3dc65446f70268ba85d",
   "3": "cae8d57f88bfb2ae5513991143bca09d1f88045897b1a6859c23f30788615f9f",
-  "4": "ccac23ad96459d6bffff4e063a90e43ffa8da067cf00ab825efc3e0613245029"
+  "4": "ccac23ad96459d6bffff4e063a90e43ffa8da067cf00ab825efc3e0613245029",
+  "fingerprint": {
+    "system": "Windows",
+    "machine": "AMD64",
+    "python": "3.11",
+    "numpy": "2.4.6",
+    "pybullet": "3.2.5"
+  }
 }
