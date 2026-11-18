@@ -15,6 +15,7 @@ randomization off.
 | --- | --- | --- | --- | --- | --- |
 | `sanity_200k` | Starting configuration; validation every 25,000 steps instead of 100,000 | 200,704 | 36.0% (collision 42.0%, timeout 22.0%) | not run | Stage S pipeline check, not a Model A attempt. 287 s wall-clock including nine validation passes. |
 | `model_a_v1` | Starting configuration (baseline) | 2,002,944 | 78.0% at 1,700,000 (collision 20.0%, timeout 2.0%); final 64.0% | not run | Below the 90% target. Still improving at the end; 1,213 s wall-clock. |
+| `model_a_v2` | 5,000,000 steps (tuning configuration 2 of 3: more steps) | 5,001,216 | 78.0% at 1,700,000 (same model as `model_a_v1`); best after 2,000,000 is 76.0%; final 74.0% | not run | Below the 90% target. Plateau near 70% from 2,600,000; 2,709 s wall-clock. |
 
 ## sanity_200k
 
@@ -68,3 +69,75 @@ policy is still improving. The action standard deviation falls smoothly (0.84 at
 dominate the early failures and collisions the late ones (about 20% from 1,100,000 on). Consecutive
 passes differ by up to 20 points (50 episodes give about plus or minus 13 points), so the single
 best pass overstates the policy. Next lever, first in the prompt's order: more steps.
+
+## model_a_v2
+
+Command: `python scripts/train.py --run-name model_a_v2 --total-timesteps 5000000 --seed 0 --n-envs 8`.
+The tuning budget is read as at most 3 configurations including the baseline, so this is
+configuration 2 of 3. Only the step budget differs from `model_a_v1`, and the validation passes from
+100,000 to 2,000,000 are identical to it (same seed, constant learning rate), so the first
+2,000,000 steps are the baseline run again. Wall-clock 2,709 s (start 16:32:00, `model.zip` saved
+17:17:09), about 1,850 steps per second overall including 51 validation passes; 20 checkpoints.
+
+Validation (50 levels from 20000) after 2,000,000 steps:
+
+| Step | Success | Collision | Timeout | Mean return |
+| --- | --- | --- | --- | --- |
+| 2,100,000 | 60% | 24% | 16% | 6.30 |
+| 2,200,000 | 66% | 24% | 10% | 7.36 |
+| 2,300,000 | 72% | 16% | 12% | 8.74 |
+| 2,400,000 | 64% | 18% | 18% | 7.44 |
+| 2,500,000 | 68% | 16% | 16% | 8.32 |
+| 2,600,000 | 76% | 16% | 8% | 9.85 |
+| 2,700,000 | 72% | 20% | 8% | 8.95 |
+| 2,800,000 | 70% | 20% | 10% | 8.65 |
+| 2,900,000 | 70% | 22% | 8% | 8.58 |
+| 3,000,000 | 76% | 14% | 10% | 9.95 |
+| 3,100,000 | 72% | 22% | 6% | 8.85 |
+| 3,200,000 | 76% | 14% | 10% | 9.93 |
+| 3,300,000 | 76% | 12% | 12% | 10.03 |
+| 3,400,000 | 74% | 16% | 10% | 9.50 |
+| 3,500,000 | 68% | 20% | 12% | 8.13 |
+| 3,600,000 | 68% | 16% | 16% | 8.07 |
+| 3,700,000 | 66% | 22% | 12% | 7.69 |
+| 3,800,000 | 64% | 18% | 18% | 7.10 |
+| 3,900,000 | 62% | 24% | 14% | 6.46 |
+| 4,000,000 | 64% | 18% | 18% | 7.48 |
+| 4,100,000 | 64% | 22% | 14% | 7.15 |
+| 4,200,000 | 64% | 28% | 8% | 6.90 |
+| 4,300,000 | 68% | 24% | 8% | 7.94 |
+| 4,400,000 | 74% | 16% | 10% | 9.30 |
+| 4,500,000 | 70% | 20% | 10% | 8.61 |
+| 4,600,000 | 62% | 28% | 10% | 6.72 |
+| 4,700,000 | 76% | 12% | 12% | 9.93 |
+| 4,800,000 | 74% | 16% | 10% | 9.30 |
+| 4,900,000 | 70% | 22% | 8% | 8.25 |
+| 5,000,000 | 70% | 26% | 4% | 8.42 |
+| 5,001,216 | 74% | 22% | 4% | 9.31 |
+
+Same models on all 100 validation levels (20000 to 20099; `scripts/evaluate_policy.py`, reports kept
+outside the repo):
+
+| Model | Success | Wilson 95% | Collision | Timeout | Median steps (successes) |
+| --- | --- | --- | --- | --- | --- |
+| `best_model.zip` (1,700,000 steps) | 78 / 100 | 68.9% to 85.0% | 17 | 5 | 282 |
+| `model.zip` (5,001,216 steps) | 72 / 100 | 62.5% to 79.9% | 19 | 9 | 279.5 |
+
+Training statistics (stochastic policy, last rollout before each mark):
+
+| Step | Rollout success | Episode length | Action std | Entropy loss | Approx KL |
+| --- | --- | --- | --- | --- | --- |
+| 1,003,520 | 0.79 | 349 | 0.54 | -1.60 | 0.0066 |
+| 2,002,944 | 1.00 | 311 | 0.37 | -0.86 | 0.0102 |
+| 3,002,368 | 0.90 | 329 | 0.27 | -0.21 | 0.0116 |
+| 4,001,792 | 0.67 | 392 | 0.24 | 0.08 | 0.0170 |
+| 5,001,216 | 0.86 | 335 | 0.20 | 0.43 | 0.0152 |
+
+Diagnosis. More steps did not pass about 75%: validation stays between 62% and 76% from 2,000,000 to
+5,000,000 with no upward trend, and the extra 3,000,000 steps never beat the 1,700,000-step model.
+Collisions are the main failure (about 20%); timeouts are about 10%. The action standard deviation
+keeps shrinking (0.37 to 0.20) while the per-update KL grows (0.010 to 0.015 to 0.019), so the policy
+becomes more certain and its updates larger without getting better. Successful episodes reach the goal
+slightly faster than the oracle (median 280 steps against 291). Next lever, second in the prompt's
+order: reward normalisation through `VecNormalize`. A lower learning rate (the fourth lever) is the
+more direct answer to the rising KL, but the order is kept.
