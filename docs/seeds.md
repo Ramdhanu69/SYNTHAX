@@ -34,6 +34,7 @@ Consequences:
 | --- | --- |
 | 0 to 999 | Development: building, debugging and tuning the oracle and the environment. |
 | 10000 and above | Held-out test seeds. Never tune on them. The solvability report uses 10000 to 10999. |
+| 20000 to 20099 | Validation seeds for training and tuning (Phase 4). `scripts/train.py` evaluates on the first 50 (20000 to 20049) every 100,000 steps to pick `best_model.zip`. Not for final numbers. |
 | 100000 and above | Evaluation seeds for the final robustness comparison. |
 
 ## Rules
