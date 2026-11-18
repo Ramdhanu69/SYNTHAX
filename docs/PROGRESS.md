@@ -2,6 +2,23 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-18, Phase 4, Stage S (pipeline)
+
+Done:
+
+- `scripts/evaluate_policy.py`: deterministic policy over a level-seed range, counts, Wilson 95% interval,
+  oracle figures from `docs/solvability.md`, Markdown and JSON reports, exit 1 below `--target` (0.90).
+- `scripts/train.py`: PPO with `SubprocVecEnv`, run folder with `config.json`, TensorBoard (including
+  success and collision rate), checkpoints, validation on levels 20000 to 20049, `best_model.zip`,
+  `model.zip`, `--resume`, `--randomization on`.
+- `tests/test_training.py`: 7 tests, skipped without torch or Stable-Baselines3; 101 tests pass.
+- `tensorboard` in the `train` extra; README "Train Model A"; validation seeds in `docs/seeds.md`;
+  `docs/training_log.md`.
+- Sanity run, 200,704 steps, 8 environments: validation success 0% to 36% (rising), about 2,600 to
+  3,000 steps/s while training, 287 s wall-clock with nine validation passes. No tuning, no held-out run.
+
+Not done: the 2,000,000-step Model A run and the held-out evaluation (Stage O).
+
 ## 2026-11-09, Phase 3 (second stage)
 
 Done (not committed):
