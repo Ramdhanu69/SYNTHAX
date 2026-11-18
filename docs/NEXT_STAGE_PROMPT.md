@@ -1,6 +1,6 @@
-# Claude Code prompt: SYNTHAX Phase 2
+# Prompt: SYNTHAX Phase 2
 
-Open Claude Code in the repository root and paste everything below the line.
+Use the text below the line as the task description, from the repository root.
 
 ---
 
