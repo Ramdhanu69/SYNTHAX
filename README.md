@@ -123,7 +123,8 @@ python scripts/train.py --run-name model_a --total-timesteps 2000000 --seed 0
 ```
 
 Options: `--n-envs`, `--randomization off|on` (`on` is the default registry at `k = 1`, for Phase 5),
-`--resume` (continue from the newest checkpoint). The run folder holds `config.json` (every setting,
+`--resume` (continue from the newest checkpoint), `--vec-normalize` (normalise rewards with
+`VecNormalize`; the statistics are saved as `vecnormalize.pkl` and `best_vecnormalize.pkl`). The run folder holds `config.json` (every setting,
 seed, package version and the commit), `tb/` (view with `tensorboard --logdir runs/model_a/tb`),
 `checkpoints/`, `validation.csv`, `best_model.zip` (best on validation levels 20000 to 20049),
 `model.zip` and `train.log`.
@@ -134,6 +135,8 @@ Evaluate on held-out levels, one deterministic episode per level (exit status 1 
 python scripts/evaluate_policy.py --model runs/model_a/best_model.zip --seeds 1000 \
     --start-seed 10000 --out docs/model_a.md --json
 ```
+
+For a run trained with `--vec-normalize`, add `--vecnormalize runs/model_a/best_vecnormalize.pkl`.
 
 Run the held-out evaluation once per final model; tune on the validation seeds only
 ([docs/seeds.md](docs/seeds.md)). Runs are logged in [docs/training_log.md](docs/training_log.md).
