@@ -73,6 +73,22 @@ def test_randomization_on_runs(tmp_path):
     assert config["env"]["randomization"]["scale_k"] == 1.0
 
 
+def test_vec_normalize_saves_statistics_and_evaluation_loads_them(tmp_path):
+    result = train(tmp_path, "norm", "--total-timesteps", "1024", "--vec-normalize")
+    assert result.returncode == 0, result.stderr[-2000:]
+    run = tmp_path / "norm"
+    assert json.loads((run / "config.json").read_text())["train"]["vec_normalize"] is True
+    assert (run / "vecnormalize.pkl").is_file()
+    assert (run / "best_vecnormalize.pkl").is_file()
+    out = tmp_path / "report.md"
+    result = evaluate(run / "model", "--vecnormalize", str(run / "vecnormalize.pkl"),
+                      "--out", str(out), "--json", "--target", "0.0")
+    assert result.returncode == 0, result.stderr[-2000:]
+    data = json.loads(out.with_suffix(".json").read_text())
+    assert data["success"] + data["collision"] + data["timeout"] == 3
+    assert data["vecnormalize"].endswith("vecnormalize.pkl")
+
+
 def test_existing_run_is_not_overwritten(smoke):
     result = train(smoke.parent, "smoke", "--total-timesteps", "1024")
     assert result.returncode != 0
