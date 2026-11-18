@@ -1,9 +1,118 @@
-# Handoff: Phase 3, updated 2026-11-09
+# Handoff: Phase 4 Stage S done, updated 2026-11-18
 
 Phase 2 was done in two parts (A2, A3, A6, A7, B1 to B3 first; A1, A4, A5 after).
 **Phase 2 is complete.** Nothing is pushed; there is no PR. Phase 3 is done but not committed:
 see the next section. The rest of this file describes Phase 2 and is still accurate except where the
 Phase 3 section says otherwise.
+
+## Phase 4 status (updated 2026-11-18)
+
+**Stage S (pipeline) is done.** Stage O (train Model A for 2,000,000 steps and measure it) is next.
+Phase 3 is committed (`a42e81c` to `607689b`); the Phase 3 section below still says "uncommitted" and
+its owner questions are answered by `PHASE4_PROMPT.md` (99% gate unchanged, physics probe off by
+default, forced parameters and `k > 1` not guarded). Nothing is pushed.
+
+### Done
+
+| Item | Where | Commit |
+| --- | --- | --- |
+| B. Evaluation script | `scripts/evaluate_policy.py` | `6ae8c9b` |
+| A. Training script | `scripts/train.py` | `8809167` |
+| C. Tests (7, skipped without torch or Stable-Baselines3) | `tests/test_training.py` | `37cd097` |
+| `tensorboard` in the `train` extra | `pyproject.toml` | `b233bf9` |
+| Validation seeds 20000 to 20099 | `docs/seeds.md` | `4332754` |
+| README "Train Model A" | `README.md` | `b229104` |
+| Training log, sanity run entry | `docs/training_log.md` | `8592a93` |
+| ROADMAP ticks (two items), PROGRESS, this section, neutral wording in the Phase 2 prompt file | `ROADMAP.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/NEXT_STAGE_PROMPT.md` | the commits after `8592a93` |
+
+The sanity run (`runs/sanity_200k/`, git-ignored, 200,704 steps) is done. Nothing is BLOCKED.
+
+### Not done (Stage O)
+
+1. The 2,000,000-step baseline with the starting configuration; watch the validation curve.
+2. If validation success is below 90%: diagnose, then at most 3 configurations in total (more steps up
+   to 5,000,000, `VecNormalize`, `[128, 128]`, lower learning rate), one lever at a time; log each run.
+3. The held-out evaluation, once, on seeds 10000 to 10999, then `docs/model_a.md` and its JSON.
+4. Tick the third ROADMAP item and the Phase 4 exit only after a measured pass.
+
+### Decisions and values
+
+- **Config**: `TrainConfig` in `scripts/train.py` holds every hyperparameter (the starting values in
+  the prompt: 8 envs, `n_steps` 512, batch 256, 10 epochs, lr 3e-4, gamma 0.99, GAE 0.95, clip 0.2,
+  entropy 0, `[64, 64]`, one torch thread, seed 0). `config.json` stores it with the `EnvConfig`, seeds,
+  versions, machine, start time and `git rev-parse HEAD`.
+- **CLI** has `--run-name --total-timesteps --seed --n-envs --randomization --resume --runs-dir
+  --checkpoint-freq --eval-freq --eval-episodes`. The hyperparameters are **not** on the CLI.
+- Steps round up to whole iterations of `n_envs * n_steps` = 4,096 (200,000 became 200,704; 2,000,000
+  will become 2,002,944).
+- **Seeds**: PPO seed `s` seeds torch, numpy and python; vector env `i` gets `s + i`. Training levels
+  come from each environment's own generator (range 0 to 2^31 - 2, the known gap in `docs/seeds.md`).
+- **Validation** is a custom callback, not Stable-Baselines3's `EvalCallback`, so the levels are fixed:
+  level `20000 + i`, `i` in 0..49, `reset(seed=level, options={"level_seed": level})`, deterministic
+  policy, the training `EnvConfig` (so with `--randomization on` validation is randomized too). Run every
+  `--eval-freq` steps and once at the end if the last step was not evaluated. `best_model.zip` is the
+  highest (success rate, then mean return); a tie keeps the earlier one. Results go to
+  `validation.csv` and TensorBoard (`validation/*`). `rollout/success_rate` and `rollout/collision_rate`
+  come from `info` at episode end.
+- **Workers**: `SubprocVecEnv` with the spawn start method; each worker imports `synthax`. If it fails to
+  start (`OSError`, `EOFError`, `RuntimeError`), the script prints a message and uses `DummyVecEnv`.
+- **`--resume`**: continues from the newest `checkpoints/model_<steps>_steps.zip`; settings come from the
+  saved `config.json` (only `--total-timesteps` may change; each resume is appended to `resumes`);
+  reseeds with `seed + steps` because the RNG state is not restored, so a resumed run is not bit-identical
+  to an uninterrupted one; the best validation score is restored from `validation.csv`. An existing run
+  without `--resume`, or a checkpoint already at the target, exits with a message.
+- **`train.log`** is written by the script (it copies stdout); stderr is not copied. For background
+  runs, send the shell output to `/dev/null` or a scratch file, not to `train.log`.
+- **Evaluation script**: `--json` writes `<out>.json` next to `--out`. Reports success, collision and
+  timeout counts and rates, Wilson 95% interval, mean return over all episodes and over successes,
+  median steps for successes, wall-clock, machine, versions, and the oracle's rows copied from
+  `docs/solvability.md`. Exit 1 if success is below `--target` (default 0.90).
+- The environment, reward, termination and both golden files are unchanged.
+- `docs/NEXT_STAGE_PROMPT.md` now says "Prompt" and "task description" instead of naming a tool. No file
+  in the repo names the AI or tool (searched, excluding `PHASE*_PROMPT.md`, which is git-excluded).
+
+### Measured numbers
+
+Machine as before (Ryzen 5 5600H, 12 logical CPUs, Windows 11); Python 3.11.18, torch 2.14.1,
+stable-baselines3 2.9.2, tensorboard 2.21.0, gymnasium 1.3.0, pybullet 3.2.5, numpy 2.4.6.
+
+| Measurement | Value |
+| --- | --- |
+| Tests | **101 pass** in about 77 s (94 earlier, 7 training; the training tests take 14 s at most each) |
+| Sanity run `sanity_200k`, 8 envs, seed 0, validation every 25,000 steps | 200,704 steps, 287 s wall-clock |
+| Validation success (50 levels) at 25k, 50k, 75k, 100k, 125k, 150k, 175k, 200k steps | 0%, 12%, 4%, 2%, 26%, 36%, 34%, 36% |
+| Final validation, best model | 36.0% success, 42.0% collisions, 22.0% timeouts, mean return 0.90 |
+| Speed while training (iterations 2 to 6) | 2,601 to 3,039 steps/s; 763 steps/s over the run including nine validation passes (about 20 s each, estimated) |
+| Evaluation script, 5 episodes of an untrained model (all timeouts) | 3.1 s |
+| Checkpoint and resume (short runs with a 512-step interval, scratch folder) | worked; not a committed test |
+
+No held-out number exists yet.
+
+### Known issues
+
+- **Hyperparameters are not on the CLI.** Stage O's levers (learning rate, network size) need either new
+  flags or an edit to the `TrainConfig` defaults; either way `config.json` records the values.
+- **`VecNormalize` is not implemented** in `train.py` or `evaluate_policy.py`. If Stage O uses it, it must
+  save the statistics with the model and load them in the evaluation script, and the validation callback
+  needs the same normalisation.
+- **Validation is noisy**: 50 episodes give a Wilson interval of about plus or minus 13 points at 36%,
+  and the curve dipped from 12% to 2% between 50k and 100k. `best_model.zip` can be a lucky pick.
+- **Validation cost**: about 20 s per pass (estimate), so 20 passes in a 2,000,000-step run add roughly
+  400 s to about 770 s of training at 2,600 steps/s (a projection, not measured).
+- The default checkpoint interval (250,000 steps) has not produced a file in a real run yet (the
+  sanity run was shorter). The `DummyVecEnv` fallback is untested.
+
+### Next step (exact)
+
+1. Run `pytest` (expect 101 passed) and `git status --short` (expect clean).
+2. Run Stage O step 1 in the background:
+   `python scripts/train.py --run-name model_a_v1 --total-timesteps 2000000 --seed 0 --n-envs 8`
+   (use the conda interpreter above), poll `runs/model_a_v1/train.log`, then add the row to
+   `docs/training_log.md`.
+3. Continue with Stage O in `PHASE4_PROMPT.md`.
+
+Resume prompt: *Read PHASE4_PROMPT.md and docs/HANDOFF.md. Run pytest first. Do the next stage described
+in HANDOFF.md. Commit after every feature or new function with a plain message and no trailers. Never push.*
 
 ## Phase 3 status (updated 2026-11-09)
 
