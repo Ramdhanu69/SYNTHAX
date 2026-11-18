@@ -62,8 +62,8 @@ Goal: parameters that change per episode, under explicit bounds.
 
 Goal: a reference policy trained on fixed parameters.
 
-- [ ] Training script using Stable-Baselines3 PPO with fixed parameters (Model A).
-- [ ] Save checkpoints, logs (TensorBoard), and the config used for each run.
+- [x] Training script using Stable-Baselines3 PPO with fixed parameters (Model A). (`scripts/train.py`, `scripts/evaluate_policy.py`; a 200,000-step run reached 36% validation success, `docs/training_log.md`. The 2,000,000-step Model A run is still to do.)
+- [x] Save checkpoints, logs (TensorBoard), and the config used for each run. (`runs/<name>/config.json`, `tb/`, `checkpoints/`, `best_model.zip`; checkpoint and resume checked in a short run with a small interval, not yet at the default 250,000 steps.)
 - [ ] Confirm Model A learns the nominal task (success rate target set in Phase 0).
 
 **Exit:** Model A reaches its target success rate on nominal levels, with its config saved.
