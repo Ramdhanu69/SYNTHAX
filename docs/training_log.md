@@ -16,6 +16,7 @@ randomization off.
 | `sanity_200k` | Starting configuration; validation every 25,000 steps instead of 100,000 | 200,704 | 36.0% (collision 42.0%, timeout 22.0%) | not run | Stage S pipeline check, not a Model A attempt. 287 s wall-clock including nine validation passes. |
 | `model_a_v1` | Starting configuration (baseline) | 2,002,944 | 78.0% at 1,700,000 (collision 20.0%, timeout 2.0%); final 64.0% | not run | Below the 90% target. Still improving at the end; 1,213 s wall-clock. |
 | `model_a_v2` | 5,000,000 steps (tuning configuration 2 of 3: more steps) | 5,001,216 | 78.0% at 1,700,000 (same model as `model_a_v1`); best after 2,000,000 is 76.0%; final 74.0% | not run | Below the 90% target. Plateau near 70% from 2,600,000; 2,709 s wall-clock. |
+| `model_a_v3` | 5,000,000 steps plus `--vec-normalize` (reward normalisation; tuning configuration 3 of 3) | 5,001,216 | 88.0% at 4,600,000 (collision 10.0%, timeout 2.0%); final 76.0% | not run | Below the 90% target; best of the three. 84 / 100 on all validation levels. 2,716 s wall-clock. |
 
 ## sanity_200k
 
@@ -141,3 +142,101 @@ becomes more certain and its updates larger without getting better. Successful e
 slightly faster than the oracle (median 280 steps against 291). Next lever, second in the prompt's
 order: reward normalisation through `VecNormalize`. A lower learning rate (the fourth lever) is the
 more direct answer to the rising KL, but the order is kept.
+
+## model_a_v3
+
+Command: `python scripts/train.py --run-name model_a_v3 --total-timesteps 5000000 --seed 0 --n-envs 8 --vec-normalize`.
+Configuration 3 of 3, the last one the tuning budget allows. It differs from `model_a_v2` only by
+`VecNormalize(norm_obs=False, norm_reward=True, gamma=0.99)`: rewards are normalised, observations are
+not (they are already scaled to [-1, 1]). The statistics are saved as `vecnormalize.pkl`,
+`best_vecnormalize.pkl` and one file per checkpoint. Wall-clock 2,716 s (start 17:27:41,
+`model.zip` saved 18:12:57); 20 checkpoints.
+
+Validation (50 levels from 20000):
+
+| Step | Success | Collision | Timeout | Mean return |
+| --- | --- | --- | --- | --- |
+| 100,000 | 28% | 46% | 26% | -0.79 |
+| 200,000 | 30% | 32% | 38% | -0.12 |
+| 300,000 | 42% | 24% | 34% | 2.62 |
+| 400,000 | 34% | 22% | 44% | 0.87 |
+| 500,000 | 32% | 22% | 46% | 0.21 |
+| 600,000 | 34% | 22% | 44% | 0.67 |
+| 700,000 | 40% | 18% | 42% | 1.92 |
+| 800,000 | 54% | 22% | 24% | 4.87 |
+| 900,000 | 68% | 6% | 26% | 8.47 |
+| 1,000,000 | 72% | 8% | 20% | 8.82 |
+| 1,100,000 | 68% | 16% | 16% | 7.78 |
+| 1,200,000 | 70% | 22% | 8% | 8.43 |
+| 1,300,000 | 82% | 8% | 10% | 11.09 |
+| 1,400,000 | 72% | 14% | 14% | 9.03 |
+| 1,500,000 | 80% | 20% | 0% | 10.47 |
+| 1,600,000 | 82% | 18% | 0% | 10.85 |
+| 1,700,000 | 70% | 22% | 8% | 8.50 |
+| 1,800,000 | 78% | 10% | 12% | 10.46 |
+| 1,900,000 | 78% | 10% | 12% | 10.42 |
+| 2,000,000 | 74% | 14% | 12% | 9.63 |
+| 2,100,000 | 84% | 10% | 6% | 11.73 |
+| 2,200,000 | 82% | 12% | 6% | 11.36 |
+| 2,300,000 | 84% | 10% | 6% | 11.83 |
+| 2,400,000 | 80% | 12% | 8% | 10.84 |
+| 2,500,000 | 74% | 16% | 10% | 9.47 |
+| 2,600,000 | 78% | 10% | 12% | 10.52 |
+| 2,700,000 | 76% | 20% | 4% | 9.97 |
+| 2,800,000 | 78% | 14% | 8% | 10.46 |
+| 2,900,000 | 84% | 10% | 6% | 11.81 |
+| 3,000,000 | 86% | 6% | 8% | 12.30 |
+| 3,100,000 | 84% | 6% | 10% | 11.89 |
+| 3,200,000 | 84% | 10% | 6% | 11.73 |
+| 3,300,000 | 80% | 12% | 8% | 10.86 |
+| 3,400,000 | 82% | 8% | 10% | 11.48 |
+| 3,500,000 | 86% | 4% | 10% | 12.31 |
+| 3,600,000 | 76% | 12% | 12% | 10.04 |
+| 3,700,000 | 78% | 12% | 10% | 10.58 |
+| 3,800,000 | 82% | 8% | 10% | 11.31 |
+| 3,900,000 | 84% | 12% | 4% | 11.54 |
+| 4,000,000 | 82% | 8% | 10% | 11.30 |
+| 4,100,000 | 80% | 8% | 12% | 10.81 |
+| 4,200,000 | 78% | 16% | 6% | 10.27 |
+| 4,300,000 | 80% | 12% | 8% | 10.75 |
+| 4,400,000 | 86% | 4% | 10% | 12.22 |
+| 4,500,000 | 84% | 12% | 4% | 11.66 |
+| 4,600,000 | 88% | 10% | 2% | 12.46 |
+| 4,700,000 | 86% | 6% | 8% | 12.08 |
+| 4,800,000 | 86% | 14% | 0% | 11.87 |
+| 4,900,000 | 86% | 14% | 0% | 11.92 |
+| 5,000,000 | 84% | 16% | 0% | 11.58 |
+| 5,001,216 | 76% | 22% | 2% | 9.80 |
+
+Same models on all 100 validation levels (20000 to 20099, with their saved statistics):
+
+| Model | Success | Wilson 95% | Collision | Timeout | Median steps (successes) |
+| --- | --- | --- | --- | --- | --- |
+| `best_model.zip` (4,600,000 steps) | 84 / 100 | 75.6% to 89.9% | 13 | 3 | 267.5 |
+| `model.zip` (5,001,216 steps) | 78 / 100 | 68.9% to 85.0% | 19 | 3 | 263.5 |
+
+Training statistics (stochastic policy, last rollout before each mark):
+
+| Step | Rollout success | Episode length | Action std | Entropy loss | Approx KL | Explained variance |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,003,520 | 1.00 | 373 | 0.57 | -1.73 | 0.0075 | 0.98 |
+| 2,002,944 | 0.82 | 308 | 0.43 | -1.14 | 0.0076 | 0.98 |
+| 3,002,368 | 1.00 | 289 | 0.28 | -0.27 | 0.0139 | 0.94 |
+| 4,001,792 | 0.71 | 314 | 0.19 | 0.46 | 0.0146 | 0.95 |
+| 5,001,216 | 0.72 | 265 | 0.15 | 0.90 | 0.0200 | 0.91 |
+
+Comparison with `model_a_v2` over the 42 validation passes from 1,000,000 steps to the end (same
+seed, same levels): mean success 80.1% against 68.9%, collisions 12.1% against 20.3%, timeouts 7.8%
+against 10.8%. Reward normalisation is a real improvement (the value function's explained variance is
+0.94 to 0.98 against about 0.90 in `model_a_v1`), but it does not reach the target: no single
+50-level pass reached 90%, and the best model scores 84 / 100 on the full validation range, whose
+Wilson interval (75.6% to 89.9%) lies below 90%.
+
+Diagnosis. Collisions are still the main failure (13 of 16 failures for the best model). The policy
+keeps sharpening (action std 0.15 at the end) while the per-update KL rises to 0.020, and validation
+swings by up to 12 points between passes and drops to 76% at the very end, so later training is
+not stable. Successful episodes are faster than the oracle (median 264 to 268 steps against 291),
+which fits a policy that drives fast and clips obstacles on some levels. The untried levers are a
+larger network (`[128, 128]`) and a lower learning rate; the rising KL and the late instability
+point to the lower learning rate (or a decaying schedule) as the most likely next step. The tuning
+budget (3 configurations) is used up, so the held-out evaluation was **not** run.
