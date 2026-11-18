@@ -24,6 +24,7 @@ from pathlib import Path
 
 import gymnasium as gym
 from stable_baselines3 import PPO
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 import synthax  # noqa: F401  (registers Synthax-v0)
 from synthax.env import EnvConfig
@@ -46,15 +47,19 @@ def machine() -> str:
     return f"{platform.processor() or platform.machine()}, {os.cpu_count()} logical CPUs, {platform.platform()}"
 
 
-def run_episodes(model, env: gym.Env, seeds: range) -> list[dict]:
-    """One deterministic episode per level seed; ``env`` is a ``Synthax-v0`` instance."""
+def run_episodes(model, env: gym.Env, seeds: range, norm=None) -> list[dict]:
+    """One deterministic episode per level seed; ``env`` is a ``Synthax-v0`` instance.
+
+    ``norm`` is the training ``VecNormalize`` (or None); its observation statistics are applied.
+    Returns are always the raw environment rewards.
+    """
     results = []
     for seed in seeds:
         obs, info = env.reset(seed=seed, options={"level_seed": seed})
         total = 0.0
         terminated = truncated = False
         while not (terminated or truncated):
-            action, _ = model.predict(obs, deterministic=True)
+            action, _ = model.predict(obs if norm is None else norm.normalize_obs(obs), deterministic=True)
             obs, reward, terminated, truncated, info = env.step(action)
             total += reward
         outcome = "success" if info["success"] else "collision" if info["collided"] else "timeout"
@@ -116,7 +121,8 @@ def report(summary: dict, args: argparse.Namespace, seconds: float, seeds: range
         "# Policy evaluation",
         "",
         f"Generated {datetime.date.today().isoformat()}. Model `{args.model}`, nominal parameters "
-        "(randomization off), deterministic policy, one episode per level.",
+        "(randomization off), deterministic policy, one episode per level."
+        + (f" VecNormalize statistics `{args.vecnormalize}`." if args.vecnormalize else ""),
         "",
         "| Measure | Value |",
         "| --- | --- |",
@@ -149,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", help="Markdown report path")
     parser.add_argument("--json", action="store_true", help="also write the numbers next to --out, with .json")
     parser.add_argument("--target", type=float, default=0.90, help="success rate needed for exit status 0")
+    parser.add_argument("--vecnormalize", help="VecNormalize statistics saved with the model (.pkl)")
     args = parser.parse_args(argv)
     if args.json and not args.out:
         parser.error("--json needs --out")
@@ -156,8 +163,12 @@ def main(argv: list[str] | None = None) -> int:
     model = PPO.load(args.model, device="cpu")
     seeds = range(args.start_seed, args.start_seed + args.seeds)
     env = gym.make("Synthax-v0")
+    norm = None
+    if args.vecnormalize:
+        norm = VecNormalize.load(args.vecnormalize, DummyVecEnv([lambda: gym.make("Synthax-v0")]))
+        norm.training = False
     start = time.perf_counter()
-    results = run_episodes(model, env, seeds)
+    results = run_episodes(model, env, seeds, norm)
     seconds = time.perf_counter() - start
     env.close()
 
@@ -169,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         data = {
             "model": args.model,
+            "vecnormalize": args.vecnormalize,
             "seeds": [seeds.start, seeds.stop - 1],
             "target": args.target,
             "seconds": seconds,

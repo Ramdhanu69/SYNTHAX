@@ -27,7 +27,7 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from evaluate_policy import machine, run_episodes, summarize, versions
 from synthax.env import EnvConfig
@@ -55,6 +55,7 @@ class TrainConfig:
     ent_coef: float = 0.0
     net_arch: list[int] = field(default_factory=lambda: [64, 64])
     torch_threads: int = 1
+    vec_normalize: bool = False  # rewards only: the observations are already scaled to [-1, 1]
     checkpoint_freq: int = 250_000
     eval_freq: int = 100_000
     eval_episodes: int = 50
@@ -121,7 +122,7 @@ class Validation(BaseCallback):
     def _evaluate(self) -> None:
         c = self.cfg
         seeds = range(c.eval_start_seed, c.eval_start_seed + c.eval_episodes)
-        s = summarize(run_episodes(self.model, self.env, seeds))
+        s = summarize(run_episodes(self.model, self.env, seeds, self.model.get_vec_normalize_env()))
         score = (s["success_rate"], s["mean_return"])
         new = not self.csv.exists()
         with open(self.csv, "a", newline="") as f:
@@ -137,6 +138,8 @@ class Validation(BaseCallback):
         if improved:
             self.best = score
             self.model.save(self.best_path)
+            if (norm := self.model.get_vec_normalize_env()) is not None:
+                norm.save(str(self.best_path.parent / "best_vecnormalize.pkl"))
         print(
             f"validation at {self.num_timesteps}: success {s['success_rate']:.1%}, "
             f"collision {s['collision_rate']:.1%}, return {s['mean_return']:.2f}"
@@ -198,6 +201,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--randomization", choices=("off", "on"), default=d.randomization,
                    help="on: default registry at k = 1 (for Phase 5)")
     p.add_argument("--resume", action="store_true", help="continue from the newest checkpoint")
+    p.add_argument("--vec-normalize", action="store_true", help="normalise rewards with VecNormalize")
     p.add_argument("--runs-dir", default="runs")
     p.add_argument("--checkpoint-freq", type=int, default=d.checkpoint_freq)
     p.add_argument("--eval-freq", type=int, default=d.eval_freq)
@@ -232,7 +236,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = TrainConfig(
             run_name=args.run_name, total_timesteps=args.total_timesteps, seed=args.seed, n_envs=args.n_envs,
             randomization=args.randomization, checkpoint_freq=args.checkpoint_freq, eval_freq=args.eval_freq,
-            eval_episodes=args.eval_episodes,
+            eval_episodes=args.eval_episodes, vec_normalize=args.vec_normalize,
         )
     env_config = EnvConfig(randomization=RandomizationConfig() if cfg.randomization == "on" else None)
     torch.set_num_threads(cfg.torch_threads)
@@ -253,6 +257,10 @@ def main(argv: list[str] | None = None) -> None:
         }, indent=2))
 
     vec = make_vec_env(env_config, cfg.n_envs)
+    if cfg.vec_normalize:
+        stats = run_dir / "checkpoints" / f"model_vecnormalize_{ckpt_steps}_steps.pkl"
+        vec = (VecNormalize.load(str(stats), vec) if ckpt
+               else VecNormalize(vec, norm_obs=False, norm_reward=True, gamma=cfg.gamma))
     if ckpt:
         model = PPO.load(ckpt, env=vec, device="cpu", tensorboard_log=str(run_dir / "tb"))
         model.set_random_seed(cfg.seed + model.num_timesteps)  # the saved RNG state is not restored
@@ -267,7 +275,7 @@ def main(argv: list[str] | None = None) -> None:
     callbacks = CallbackList([
         EpisodeRates(),
         CheckpointCallback(save_freq=max(cfg.checkpoint_freq // cfg.n_envs, 1), save_path=str(run_dir / "checkpoints"),
-                           name_prefix="model"),
+                           name_prefix="model", save_vecnormalize=True),
         Validation(env_config, cfg, run_dir),
     ])
     model.learn(
@@ -275,6 +283,8 @@ def main(argv: list[str] | None = None) -> None:
         tb_log_name="PPO", reset_num_timesteps=not ckpt,
     )
     model.save(run_dir / "model")
+    if cfg.vec_normalize:
+        vec.save(str(run_dir / "vecnormalize.pkl"))
     vec.close()
     print(f"done: {model.num_timesteps} steps, model saved to {run_dir / 'model.zip'}", flush=True)
 
