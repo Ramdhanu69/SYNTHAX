@@ -104,6 +104,40 @@ Check the registry and the guard with `python scripts/corner_sweep.py` (every co
 parameter box, at the training range and at the hard limits, plus 1000 random draws), and the
 oracle under randomization with `python scripts/solvability_report.py --params randomized`.
 
+## Train Model A
+
+Model A is a PPO agent (Stable-Baselines3) trained with randomization off. Training code is in
+`scripts/`; the library in `src/synthax` does not import torch.
+
+Install torch and Stable-Baselines3 next to the setup above. With pip: `pip install -e ".[train]"`.
+On Windows with the conda route:
+
+```bash
+micromamba install -n synthax -c conda-forge pytorch stable-baselines3 tensorboard
+```
+
+Train (2,000,000 steps, 8 environments; the run goes to `runs/model_a/`, which git ignores):
+
+```bash
+python scripts/train.py --run-name model_a --total-timesteps 2000000 --seed 0
+```
+
+Options: `--n-envs`, `--randomization off|on` (`on` is the default registry at `k = 1`, for Phase 5),
+`--resume` (continue from the newest checkpoint). The run folder holds `config.json` (every setting,
+seed, package version and the commit), `tb/` (view with `tensorboard --logdir runs/model_a/tb`),
+`checkpoints/`, `validation.csv`, `best_model.zip` (best on validation levels 20000 to 20049),
+`model.zip` and `train.log`.
+
+Evaluate on held-out levels, one deterministic episode per level (exit status 1 below `--target`, default 0.90):
+
+```bash
+python scripts/evaluate_policy.py --model runs/model_a/best_model.zip --seeds 1000 \
+    --start-seed 10000 --out docs/model_a.md --json
+```
+
+Run the held-out evaluation once per final model; tune on the validation seeds only
+([docs/seeds.md](docs/seeds.md)). Runs are logged in [docs/training_log.md](docs/training_log.md).
+
 ## Quick example
 
 ```python
