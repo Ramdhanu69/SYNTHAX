@@ -2,6 +2,20 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-18, Phase 4, Stage O (Model A)
+
+Done:
+
+- Three configurations, seed 0, 8 environments, all logged in `docs/training_log.md`:
+  `model_a_v1` (starting configuration, 2,002,944 steps, 1,213 s): best validation 78%;
+  `model_a_v2` (5,001,216 steps, 2,709 s): best 78%, plateau near 70%;
+  `model_a_v3` (5,001,216 steps plus reward normalisation through `VecNormalize`, 2,716 s): best 88%
+  on 50 levels, 84 / 100 on validation levels 20000 to 20099 (Wilson 95%: 75.6% to 89.9%).
+- `train.py --vec-normalize` and `evaluate_policy.py --vecnormalize`, with a test; 102 tests pass.
+
+Not done: the 90% target was not reached within the 3-configuration budget, so the held-out
+evaluation (seeds 10000 to 10999) and `docs/model_a.md` were not produced. The owner decides the next step.
+
 ## 2026-11-18, Phase 4, Stage S (pipeline)
 
 Done:
