@@ -1,11 +1,104 @@
-# Handoff: Phase 4 Stage O done (target not met), updated 2026-11-18
+# Handoff: Phase 4 done (Model A accepted below target), updated 2026-11-20
 
 Phase 2 was done in two parts (A2, A3, A6, A7, B1 to B3 first; A1, A4, A5 after).
 **Phase 2 is complete.** Nothing is pushed; there is no PR. Phase 3 is done but not committed:
 see the next section. The rest of this file describes Phase 2 and is still accurate except where the
 Phase 3 section says otherwise.
 
-## Phase 4 status (updated 2026-11-18)
+## Phase 4B status (updated 2026-11-20)
+
+**Phase 4 is closed.** `PHASE4B_PROMPT.md` steps 1 to 6 are done. Two more configurations were run;
+neither reached 90% on validation, so by the owner's decision Model A is accepted at its held-out figure:
+**808 / 1000 = 80.8% (Wilson 95%: 78.2% to 83.1%)**, below the 90% goal, stated in `docs/model_a.md`.
+Held-out seeds 10000 to 10999 were used exactly once. Nothing is pushed. Nothing is BLOCKED.
+
+### Done
+
+| Item | Where | Commit |
+| --- | --- | --- |
+| `--lr-schedule constant\|linear` with test | `scripts/train.py`, `tests/test_training.py` | `44cd59a` |
+| `--learning-rate` with test | same | `855da64` |
+| `--net-arch` with test (also checks `evaluate_policy.py` loads it with no extra flag) | same | `a777df7` |
+| `--ent-coef` with test | same | `d549b2c` |
+| README options | `README.md` | `1fc23fc` |
+| Run `model_a_v4` logged | `docs/training_log.md` | `91513d0` |
+| Run `model_a_v5` logged | `docs/training_log.md` | `4956f15` |
+| Final Model A choice, written before the held-out run | `docs/training_log.md` | `dcef4bb` |
+| Held-out evaluation | `docs/model_a.md`, `docs/model_a.json` | `5cd67dd` |
+| Held-out figure in the log, ROADMAP tick, PROGRESS | `docs/training_log.md`, `ROADMAP.md`, `docs/PROGRESS.md` | `f42838a`, `cdce417`, `dca72af` |
+
+`--eval-episodes` and `--eval-freq` already existed; their defaults (50, 100,000) are unchanged. All new
+options default to the old values, so earlier runs reproduce. Run folders (git-ignored):
+`runs/model_a_v4/`, `runs/model_a_v5/` as before (`config.json`, `train.log`, `validation.csv`, `tb/`,
+`checkpoints/`, `best_model.zip`, `best_vecnormalize.pkl`, `model.zip`, `vecnormalize.pkl`).
+
+### Not done
+
+- The 90% goal: not met (owner accepted Model A at 80.8%).
+- ROADMAP Phase 4 exit line: left as written, with a note that the target was not reached.
+
+### Decisions and values
+
+- Final Model A: **`runs/model_a_v4/best_model.zip` (4,250,000 steps) with `best_vecnormalize.pkl`**.
+  Config: PPO `[64, 64]`, 8 environments, `n_steps` 512, batch 256, 10 epochs, learning rate 3e-4 decaying
+  linearly to 0, gamma 0.99, GAE lambda 0.95, clip 0.2, entropy 0.0, reward-only VecNormalize, seed 0,
+  randomization off; code at `d549b2c`.
+- Choice: best checkpoint on all 100 validation levels. `model_a_v3` and `model_a_v4` tie at 84 / 100; the
+  tie rule's first criterion (earlier checkpoint: 4,250,000 against 4,600,000) picks `model_a_v4`, though
+  `model_a_v3` is the simpler configuration. `model_a_v4` is also the one picked on all 100 levels.
+- v5 lever: larger network, not the entropy coefficient, because v4's validation was stable (13 passes from
+  2,000,000: mean 78.8%, standard deviation 3.2 points), the KL stayed at or below 0.008, the action std ended
+  at 0.32 (not overconfident) and 14 of its 16 failed levels were the same for the best and the final model.
+- **Model B budget: 5,000,000 steps** (5,001,216 actual).
+- Diagnosis evaluations of v4 and v5 on validation levels were written to the scratch folder, not the repo;
+  the numbers are in `docs/training_log.md`.
+
+### Measured numbers
+
+Same machine and software as Stage O (Ryzen 5 5600H, 12 logical CPUs, Windows 11; Python 3.11.18, torch
+2.14.1, stable-baselines3 2.9.2, gymnasium 1.3.0, pybullet 3.2.5, numpy 2.4.6, tensorboard 2.21.0).
+
+| Run | Best checkpoint | 100 validation levels, best | Collisions / timeouts | Final model | Wall-clock |
+| --- | --- | --- | --- | --- | --- |
+| `model_a_v2` | 1,700,000 | 78 / 100 | 17 / 5 | 72 / 100 | 2,709 s |
+| `model_a_v3` | 4,600,000 | 84 / 100 | 13 / 3 | 78 / 100 | 2,716 s |
+| `model_a_v4` | 4,250,000 | **84 / 100** (75.6% to 89.9%) | 12 / 4 | 80 / 100 | 3,049 s |
+| `model_a_v5` | 3,750,000 | 82 / 100 (73.3% to 88.3%) | 12 / 6 | 80 / 100 | 3,048 s |
+
+(`model_a_v1`'s best is the same model as `model_a_v2`'s.) Held-out, `model_a_v4` best: 808 / 1000 = 80.8%
+(78.2% to 83.1%), 154 collisions, 38 timeouts, median 269.5 steps to goal (oracle 291), 222.6 s for 1,000
+episodes; `evaluate_policy.py` exit status 1 (below 0.90), as expected. Training about 1,640 steps/s overall
+including 21 validation passes of 100 episodes. All Phase 4 training: 13,022 s. Tests: **103 pass** in
+about 125 s.
+
+### Known issues
+
+- **Collisions are the main failure** (154 of 192 held-out failures); successful episodes are faster than the
+  oracle. The environment's reward and termination were not changed (the ground rules forbid it without the
+  owner).
+- **Selection bias**: validation 84% against held-out 80.8%; the held-out figure is the one to quote.
+- **Held-out seeds 10000 to 10999 are now spent for Model A.** Phase 5 comparisons need a decision on which
+  seeds to use (see questions).
+- The `DummyVecEnv` fallback is still untested; `--resume` with `--lr-schedule linear` was not tried.
+
+### Owner questions before Phase 5
+
+1. Should Model B use exactly `model_a_v4`'s configuration (linear decay, reward-only VecNormalize,
+   `[64, 64]`) and the same selection rule (best of 100 validation levels every 250,000 steps)?
+2. Which level seeds should Phase 5 evaluate both models on, now that 10000 to 10999 were used for Model A's
+   one-time evaluation? Re-using them for the A-versus-B comparison would be a different use (comparison,
+   not tuning), but it is your call.
+
+### Next step (exact)
+
+1. Run `pytest` (expect 103 passed) and `git status --short` (expect clean apart from untracked prompts).
+2. Get the owner's answers above, then start Phase 5 with Model B at 5,000,000 steps, for example
+   `python scripts/train.py --run-name model_b_v1 --total-timesteps 5000000 --seed 0 --n-envs 8 --vec-normalize --lr-schedule linear --eval-episodes 100 --eval-freq 250000 --randomization on`.
+
+Resume prompt: *Read PHASE4B_PROMPT.md and docs/HANDOFF.md. Run pytest first. Continue from the status in
+HANDOFF.md. Commit after every feature or new function with a plain message and no trailers. Never push.*
+
+## Phase 4 Stage O status (2026-11-18; superseded by the Phase 4B status above)
 
 **Stage S (pipeline) and Stage O (training) are done. Model A did NOT reach the 90% target** within the
 3-configuration tuning budget, so the held-out evaluation was **not** run and `docs/model_a.md` does not
