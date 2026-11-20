@@ -363,3 +363,18 @@ side are 66% and 67%). Successful episodes are slower than in `model_a_v4` (medi
 270) and close to the oracle's 291. Only 10 of its 18 failed levels are among `model_a_v4`'s 16. With the
 same step budget and seed, capacity did not help, which agrees with the owner's diagnosis that the
 network size is not the limit. The tuning budget is used up.
+
+## Final Model A choice
+
+Written before any held-out level was run. The final Model A is **`model_a_v4`, `best_model.zip` at
+4,250,000 steps** (with `best_vecnormalize.pkl`).
+
+On validation levels 20000 to 20099 the best checkpoints score: `model_a_v4` 84 / 100 (12 collisions,
+4 timeouts), `model_a_v3` 84 / 100 (13 collisions, 3 timeouts), `model_a_v5` 82 / 100, `model_a_v2`
+78 / 100. `model_a_v3` and `model_a_v4` tie. The tie rule names the earlier checkpoint first and the
+simpler configuration second; they point different ways here (`model_a_v4` is earlier, 4,250,000 against
+4,600,000 steps; `model_a_v3` is simpler, without the learning-rate schedule), so the first criterion
+decides. `model_a_v4` is also the only one of the two whose checkpoint was picked on all 100 levels, as
+the Phase 4B plan requires (`model_a_v3` was picked on levels 20000 to 20049).
+
+The Model B budget is therefore **5,000,000 steps** (5,001,216 actual: 8 environments, `n_steps` 512).
