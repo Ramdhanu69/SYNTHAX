@@ -89,6 +89,17 @@ def test_vec_normalize_saves_statistics_and_evaluation_loads_them(tmp_path):
     assert data["vecnormalize"].endswith("vecnormalize.pkl")
 
 
+def test_tuning_options_are_saved_and_applied(tmp_path):
+    result = train(tmp_path, "tuned", "--total-timesteps", "1024", "--lr-schedule", "linear")
+    assert result.returncode == 0, result.stderr[-2000:]
+    run = tmp_path / "tuned"
+    cfg = json.loads((run / "config.json").read_text())["train"]
+    assert cfg["lr_schedule"] == "linear"
+    model = PPO.load(run / "model", device="cpu")
+    assert model.lr_schedule(1.0) == pytest.approx(cfg["learning_rate"])
+    assert model.lr_schedule(0.0) == 0.0
+
+
 def test_existing_run_is_not_overwritten(smoke):
     result = train(smoke.parent, "smoke", "--total-timesteps", "1024")
     assert result.returncode != 0

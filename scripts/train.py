@@ -27,6 +27,7 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, CallbackList, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.utils import LinearSchedule
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
 
 from evaluate_policy import machine, run_episodes, summarize, versions
@@ -46,6 +47,7 @@ class TrainConfig:
     n_envs: int = 8
     randomization: str = "off"
     learning_rate: float = 3e-4
+    lr_schedule: str = "constant"  # linear: decay to 0 over total_timesteps
     n_steps: int = 512  # per environment
     batch_size: int = 256
     n_epochs: int = 10
@@ -206,6 +208,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--checkpoint-freq", type=int, default=d.checkpoint_freq)
     p.add_argument("--eval-freq", type=int, default=d.eval_freq)
     p.add_argument("--eval-episodes", type=int, default=d.eval_episodes)
+    p.add_argument("--lr-schedule", choices=("constant", "linear"), default=d.lr_schedule,
+                   help="linear: decay the learning rate to 0 over --total-timesteps")
     return p.parse_args(argv)
 
 
@@ -236,7 +240,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = TrainConfig(
             run_name=args.run_name, total_timesteps=args.total_timesteps, seed=args.seed, n_envs=args.n_envs,
             randomization=args.randomization, checkpoint_freq=args.checkpoint_freq, eval_freq=args.eval_freq,
-            eval_episodes=args.eval_episodes, vec_normalize=args.vec_normalize,
+            eval_episodes=args.eval_episodes, vec_normalize=args.vec_normalize, lr_schedule=args.lr_schedule,
         )
     env_config = EnvConfig(randomization=RandomizationConfig() if cfg.randomization == "on" else None)
     torch.set_num_threads(cfg.torch_threads)
@@ -266,8 +270,9 @@ def main(argv: list[str] | None = None) -> None:
         model.set_random_seed(cfg.seed + model.num_timesteps)  # the saved RNG state is not restored
         print(f"resuming from {ckpt} at {model.num_timesteps} steps", flush=True)
     else:
+        lr = LinearSchedule(cfg.learning_rate, 0.0, 1.0) if cfg.lr_schedule == "linear" else cfg.learning_rate
         model = PPO(
-            "MlpPolicy", vec, learning_rate=cfg.learning_rate, n_steps=cfg.n_steps, batch_size=cfg.batch_size,
+            "MlpPolicy", vec, learning_rate=lr, n_steps=cfg.n_steps, batch_size=cfg.batch_size,
             n_epochs=cfg.n_epochs, gamma=cfg.gamma, gae_lambda=cfg.gae_lambda, clip_range=cfg.clip_range,
             ent_coef=cfg.ent_coef, policy_kwargs={"net_arch": cfg.net_arch}, seed=cfg.seed, device="cpu",
             tensorboard_log=str(run_dir / "tb"), verbose=1,
