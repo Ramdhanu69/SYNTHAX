@@ -91,17 +91,19 @@ def test_vec_normalize_saves_statistics_and_evaluation_loads_them(tmp_path):
 
 def test_tuning_options_are_saved_and_applied(tmp_path):
     result = train(tmp_path, "tuned", "--total-timesteps", "1024", "--lr-schedule", "linear",
-                   "--learning-rate", "1e-4", "--net-arch", "32,16")
+                   "--learning-rate", "1e-4", "--net-arch", "32,16", "--ent-coef", "0.005")
     assert result.returncode == 0, result.stderr[-2000:]
     run = tmp_path / "tuned"
     cfg = json.loads((run / "config.json").read_text())["train"]
     assert cfg["lr_schedule"] == "linear"
     assert cfg["learning_rate"] == 1e-4
     assert cfg["net_arch"] == [32, 16]
+    assert cfg["ent_coef"] == 0.005
     model = PPO.load(run / "model", device="cpu")
     assert model.lr_schedule(1.0) == pytest.approx(cfg["learning_rate"])
     assert model.lr_schedule(0.0) == 0.0
     assert model.policy.net_arch == [32, 16]
+    assert model.ent_coef == 0.005
     result = evaluate(run / "model", "--target", "0.0")
     assert result.returncode == 0, result.stderr[-2000:]
 
