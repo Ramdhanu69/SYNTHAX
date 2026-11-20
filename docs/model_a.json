@@ -1,0 +1,804 @@
+{
+  "model": "runs/model_a_v4/best_model.zip",
+  "vecnormalize": "runs/model_a_v4/best_vecnormalize.pkl",
+  "seeds": [
+    10000,
+    10999
+  ],
+  "target": 0.9,
+  "seconds": 222.58454770000026,
+  "machine": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, 12 logical CPUs, Windows-10-10.0.26300-SP0",
+  "versions": {
+    "python": "3.11.18",
+    "pybullet": "3.2.5",
+    "gymnasium": "1.3.0",
+    "numpy": "2.4.6",
+    "torch": "2.14.1",
+    "stable-baselines3": "2.9.2",
+    "tensorboard": "2.21.0"
+  },
+  "episodes": 1000,
+  "success": 808,
+  "collision": 154,
+  "timeout": 38,
+  "success_rate": 0.808,
+  "collision_rate": 0.154,
+  "timeout_rate": 0.038,
+  "success_ci95": [
+    0.7824270733559523,
+    0.8312155571148313
+  ],
+  "mean_return": 10.768910849778823,
+  "mean_return_solved": 15.255748958429667,
+  "median_steps_solved": 269.5,
+  "failed": [
+    {
+      "seed": 10001,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10006,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10014,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10032,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10033,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10038,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10043,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10047,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10048,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10050,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10054,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10058,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10065,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10074,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10082,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10093,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10107,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10119,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10120,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10126,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10127,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10128,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10133,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10152,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10165,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10166,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10167,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10175,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10185,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10191,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10194,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10202,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10210,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10219,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10222,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10227,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10228,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10229,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10231,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10235,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10246,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10252,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10258,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10281,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10284,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10295,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10296,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10305,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10307,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10314,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10317,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10323,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10325,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10329,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10331,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10336,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10344,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10348,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10360,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10362,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10363,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10364,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10368,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10375,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10382,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10384,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10399,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10403,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10407,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10415,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10423,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10428,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10437,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10443,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10449,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10455,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10457,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10460,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10467,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10472,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10476,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10492,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10495,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10499,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10520,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10524,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10526,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10530,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10532,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10533,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10535,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10540,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10551,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10554,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10556,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10557,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10558,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10561,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10574,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10588,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10589,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10595,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10597,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10602,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10605,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10606,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10608,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10615,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10628,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10632,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10634,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10637,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10647,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10656,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10659,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10662,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10665,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10667,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10676,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10685,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10688,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10699,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10700,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10702,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10709,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10714,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10716,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10721,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10725,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10726,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10729,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10734,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10735,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10737,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10745,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10752,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10754,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10761,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10765,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10766,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10771,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10782,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10784,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10785,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10816,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10824,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10829,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10842,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10846,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10848,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10854,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10857,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10861,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10862,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10865,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10866,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10870,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10872,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10873,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10882,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10885,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10886,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10894,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10905,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10907,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10917,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10921,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10922,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10924,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10928,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10929,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10931,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10933,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10934,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10939,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10940,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10945,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10947,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10949,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10950,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10952,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10955,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10958,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10968,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10973,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10974,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10976,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10978,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10984,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10988,
+      "outcome": "timeout"
+    },
+    {
+      "seed": 10995,
+      "outcome": "collision"
+    },
+    {
+      "seed": 10998,
+      "outcome": "collision"
+    }
+  ]
+}
