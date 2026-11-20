@@ -62,11 +62,11 @@ Goal: parameters that change per episode, under explicit bounds.
 
 Goal: a reference policy trained on fixed parameters.
 
-- [x] Training script using Stable-Baselines3 PPO with fixed parameters (Model A). (`scripts/train.py`, `scripts/evaluate_policy.py`; runs of 200,000, 2,000,000 and two of 5,000,000 steps are in `docs/training_log.md`.)
+- [x] Training script using Stable-Baselines3 PPO with fixed parameters (Model A). (`scripts/train.py`, `scripts/evaluate_policy.py`; runs of 200,000, 2,000,000 and four of 5,000,000 steps are in `docs/training_log.md`.)
 - [x] Save checkpoints, logs (TensorBoard), and the config used for each run. (`runs/<name>/config.json`, `tb/`, `checkpoints/`, `best_model.zip`; checkpoints at the default 250,000 steps written in the 2,000,000- and 5,000,000-step runs; resume checked in short runs.)
-- [ ] Confirm Model A learns the nominal task (success rate target set in Phase 0). (Not met: the best of three configurations reached 84 / 100 on validation levels 20000 to 20099 against the 90% target; the held-out evaluation was not run. `docs/training_log.md`.)
+- [x] Confirm Model A learns the nominal task (success rate target set in Phase 0). (Held-out success **80.8%** (808 / 1000, Wilson 95%: 78.2% to 83.1%) on seeds 10000 to 10999, below the 90% target; accepted at this figure by the owner's decision. `model_a_v4`, `docs/model_a.md`.)
 
-**Exit:** Model A reaches its target success rate on nominal levels, with its config saved.
+**Exit:** Model A reaches its target success rate on nominal levels, with its config saved. (Target not reached: 80.8% against 90%. Config saved; Phase 4 closed by the owner's decision to accept Model A at the measured figure. Model B budget: 5,000,000 steps.)
 
 ## Phase 5: Robustness training and evaluation (Weeks 7-8)
 
