@@ -208,6 +208,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--checkpoint-freq", type=int, default=d.checkpoint_freq)
     p.add_argument("--eval-freq", type=int, default=d.eval_freq)
     p.add_argument("--eval-episodes", type=int, default=d.eval_episodes)
+    p.add_argument("--learning-rate", type=float, default=d.learning_rate, help="start value")
     p.add_argument("--lr-schedule", choices=("constant", "linear"), default=d.lr_schedule,
                    help="linear: decay the learning rate to 0 over --total-timesteps")
     return p.parse_args(argv)
@@ -241,6 +242,7 @@ def main(argv: list[str] | None = None) -> None:
             run_name=args.run_name, total_timesteps=args.total_timesteps, seed=args.seed, n_envs=args.n_envs,
             randomization=args.randomization, checkpoint_freq=args.checkpoint_freq, eval_freq=args.eval_freq,
             eval_episodes=args.eval_episodes, vec_normalize=args.vec_normalize, lr_schedule=args.lr_schedule,
+            learning_rate=args.learning_rate,
         )
     env_config = EnvConfig(randomization=RandomizationConfig() if cfg.randomization == "on" else None)
     torch.set_num_threads(cfg.torch_threads)
