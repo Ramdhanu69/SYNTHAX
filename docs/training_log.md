@@ -18,6 +18,7 @@ randomization off.
 | `model_a_v2` | 5,000,000 steps (tuning configuration 2 of 3: more steps) | 5,001,216 | 78.0% at 1,700,000 (same model as `model_a_v1`); best after 2,000,000 is 76.0%; final 74.0% | not run | Below the 90% target. Plateau near 70% from 2,600,000; 2,709 s wall-clock. |
 | `model_a_v3` | 5,000,000 steps plus `--vec-normalize` (reward normalisation; tuning configuration 3 of 3) | 5,001,216 | 88.0% at 4,600,000 (collision 10.0%, timeout 2.0%); final 76.0% | not run | Below the 90% target; best of the three. 84 / 100 on all validation levels. 2,716 s wall-clock. |
 | `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | not run yet | Below the 90% target. Final model close to the best; 3,049 s wall-clock. |
+| `model_a_v5` | `model_a_v4` plus `--net-arch 128,128` (Phase 4B configuration 2 of 2) | 5,001,216 | 82.0% at 3,750,000 on 100 levels (collision 12.0%, timeout 6.0%); final 80.0% | not run | Below the 90% target and below `model_a_v4`. Slower and noisier learning; 3,048 s wall-clock. |
 
 ## sanity_200k
 
@@ -303,3 +304,62 @@ passes average 78.8% (standard deviation 3.2 points) and the best reaches 84%, t
 model's 16 failed levels also fail for the final model, and collisions are 12 of the 16. With
 validation no longer unstable and the policy not overconfident, the next change in the prompt's order
 is a larger network (`--net-arch 128,128`), not the entropy coefficient.
+
+## model_a_v5
+
+Command: `python scripts/train.py --run-name model_a_v5 --total-timesteps 5000000 --seed 0 --n-envs 8 --vec-normalize --lr-schedule linear --learning-rate 3e-4 --eval-episodes 100 --eval-freq 250000 --net-arch 128,128`.
+Phase 4B configuration 2 of 2, the last one the budget allows. It differs from `model_a_v4` only by the
+network (`[128, 128]` instead of `[64, 64]`). Wall-clock 3,048 s (start 11:46:05, `model.zip` saved
+12:36:53); 20 checkpoints.
+
+Validation (100 levels from 20000):
+
+| Step | Success | Collision | Timeout | Mean return |
+| --- | --- | --- | --- | --- |
+| 250,000 | 51% | 36% | 13% | 4.00 |
+| 500,000 | 58% | 31% | 11% | 5.65 |
+| 750,000 | 44% | 46% | 10% | 2.29 |
+| 1,000,000 | 50% | 32% | 18% | 3.58 |
+| 1,250,000 | 64% | 17% | 19% | 7.10 |
+| 1,500,000 | 54% | 37% | 9% | 4.57 |
+| 1,750,000 | 57% | 34% | 9% | 5.48 |
+| 2,000,000 | 55% | 28% | 17% | 5.38 |
+| 2,250,000 | 60% | 35% | 5% | 6.04 |
+| 2,500,000 | 62% | 27% | 11% | 6.77 |
+| 2,750,000 | 65% | 28% | 7% | 7.30 |
+| 3,000,000 | 64% | 28% | 8% | 6.92 |
+| 3,250,000 | 71% | 20% | 9% | 8.73 |
+| 3,500,000 | 66% | 24% | 10% | 7.59 |
+| 3,750,000 | **82%** | 12% | 6% | 11.07 |
+| 4,000,000 | 67% | 24% | 9% | 7.74 |
+| 4,250,000 | 71% | 23% | 6% | 8.70 |
+| 4,500,000 | 74% | 21% | 5% | 9.26 |
+| 4,750,000 | 72% | 23% | 5% | 8.75 |
+| 5,000,000 | 80% | 16% | 4% | 10.48 |
+| 5,001,216 | 80% | 16% | 4% | 10.48 |
+
+Same models re-run with `scripts/evaluate_policy.py` on levels 20000 to 20099 (counts match the
+validation passes):
+
+| Model | Success | Wilson 95% | Collision | Timeout | Median steps (successes) |
+| --- | --- | --- | --- | --- | --- |
+| `best_model.zip` (3,750,000 steps) | 82 / 100 | 73.3% to 88.3% | 12 | 6 | 288 |
+| `model.zip` (5,001,216 steps) | 80 / 100 | 71.1% to 86.7% | 16 | 4 | 287.5 |
+
+Training statistics (stochastic policy, the iteration ending at each mark):
+
+| Step | Rollout success | Episode length | Action std | Entropy loss | Approx KL | Explained variance |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,003,520 | 0.58 | 391 | 0.58 | -1.74 | 0.0090 | 0.98 |
+| 2,002,944 | 0.79 | 311 | 0.46 | -1.30 | 0.0095 | 0.92 |
+| 3,002,368 | 1.00 | 304 | 0.42 | -1.11 | 0.0057 | 0.90 |
+| 4,001,792 | 0.67 | 313 | 0.37 | -0.84 | 0.0048 | 0.95 |
+| 5,001,216 | 0.93 | 294 | 0.35 | -0.75 | 0.000003 | 0.92 |
+
+Diagnosis. The larger network learned more slowly and less steadily: from 2,000,000 steps its thirteen
+passes average 68.4% (standard deviation 7.7 points) against 78.8% (3.2) for `model_a_v4`, collisions
+stay at 20 to 28% for most of the run, and the 82% at 3,750,000 is an isolated peak (the passes either
+side are 66% and 67%). Successful episodes are slower than in `model_a_v4` (median 288 steps against
+270) and close to the oracle's 291. Only 10 of its 18 failed levels are among `model_a_v4`'s 16. With the
+same step budget and seed, capacity did not help, which agrees with the owner's diagnosis that the
+network size is not the limit. The tuning budget is used up.
