@@ -2,7 +2,7 @@
 
 One row per training run, failures included. Run folders (`runs/<name>/`, git-ignored) hold the
 full `config.json`, `train.log`, `validation.csv` and TensorBoard files. Validation success is on
-levels 20000 to 20049 (`docs/seeds.md`), deterministic policy. Held-out success (levels 10000 to
+levels 20000 to 20049 (`docs/seeds.md`; 20000 to 20099 for `model_a_v4` and `model_a_v5`), deterministic policy. Held-out success (levels 10000 to
 10999) is run once, for the final configuration only.
 
 Machine for all rows: AMD64 Family 25 Model 80 (Ryzen 5 5600H), 12 logical CPUs, Windows 11,
@@ -17,7 +17,7 @@ randomization off.
 | `model_a_v1` | Starting configuration (baseline) | 2,002,944 | 78.0% at 1,700,000 (collision 20.0%, timeout 2.0%); final 64.0% | not run | Below the 90% target. Still improving at the end; 1,213 s wall-clock. |
 | `model_a_v2` | 5,000,000 steps (tuning configuration 2 of 3: more steps) | 5,001,216 | 78.0% at 1,700,000 (same model as `model_a_v1`); best after 2,000,000 is 76.0%; final 74.0% | not run | Below the 90% target. Plateau near 70% from 2,600,000; 2,709 s wall-clock. |
 | `model_a_v3` | 5,000,000 steps plus `--vec-normalize` (reward normalisation; tuning configuration 3 of 3) | 5,001,216 | 88.0% at 4,600,000 (collision 10.0%, timeout 2.0%); final 76.0% | not run | Below the 90% target; best of the three. 84 / 100 on all validation levels. 2,716 s wall-clock. |
-| `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | not run yet | Below the 90% target. Final model close to the best; 3,049 s wall-clock. |
+| `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | **80.8%** (808 / 1000, Wilson 95%: 78.2% to 83.1%; 154 collisions, 38 timeouts) | Final Model A (`best_model.zip`, 4,250,000 steps). Below the 90% target. 3,049 s wall-clock. `docs/model_a.md`. |
 | `model_a_v5` | `model_a_v4` plus `--net-arch 128,128` (Phase 4B configuration 2 of 2) | 5,001,216 | 82.0% at 3,750,000 on 100 levels (collision 12.0%, timeout 6.0%); final 80.0% | not run | Below the 90% target and below `model_a_v4`. Slower and noisier learning; 3,048 s wall-clock. |
 
 ## sanity_200k
