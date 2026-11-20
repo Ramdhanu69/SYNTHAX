@@ -17,6 +17,7 @@ randomization off.
 | `model_a_v1` | Starting configuration (baseline) | 2,002,944 | 78.0% at 1,700,000 (collision 20.0%, timeout 2.0%); final 64.0% | not run | Below the 90% target. Still improving at the end; 1,213 s wall-clock. |
 | `model_a_v2` | 5,000,000 steps (tuning configuration 2 of 3: more steps) | 5,001,216 | 78.0% at 1,700,000 (same model as `model_a_v1`); best after 2,000,000 is 76.0%; final 74.0% | not run | Below the 90% target. Plateau near 70% from 2,600,000; 2,709 s wall-clock. |
 | `model_a_v3` | 5,000,000 steps plus `--vec-normalize` (reward normalisation; tuning configuration 3 of 3) | 5,001,216 | 88.0% at 4,600,000 (collision 10.0%, timeout 2.0%); final 76.0% | not run | Below the 90% target; best of the three. 84 / 100 on all validation levels. 2,716 s wall-clock. |
+| `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | not run yet | Below the 90% target. Final model close to the best; 3,049 s wall-clock. |
 
 ## sanity_200k
 
@@ -240,3 +241,65 @@ which fits a policy that drives fast and clips obstacles on some levels. The unt
 larger network (`[128, 128]`) and a lower learning rate; the rising KL and the late instability
 point to the lower learning rate (or a decaying schedule) as the most likely next step. The tuning
 budget (3 configurations) is used up, so the held-out evaluation was **not** run.
+
+## model_a_v4
+
+Command: `python scripts/train.py --run-name model_a_v4 --total-timesteps 5000000 --seed 0 --n-envs 8 --vec-normalize --lr-schedule linear --learning-rate 3e-4 --eval-episodes 100 --eval-freq 250000`.
+Phase 4B configuration 1 of 2. It differs from `model_a_v3` by the learning rate, which falls linearly
+from 3e-4 to 0 over the run, and by validation: all 100 levels (20000 to 20099) every 250,000 steps
+instead of 50 levels every 100,000, so the best-model pick and the numbers below are on the full
+validation range. Wall-clock 3,049 s (start 10:49:52, `model.zip` saved 11:40:41); 20 checkpoints.
+
+Validation (100 levels from 20000):
+
+| Step | Success | Collision | Timeout | Mean return |
+| --- | --- | --- | --- | --- |
+| 250,000 | 56% | 23% | 21% | 5.55 |
+| 500,000 | 66% | 13% | 21% | 7.79 |
+| 750,000 | 68% | 12% | 20% | 8.20 |
+| 1,000,000 | 69% | 14% | 17% | 8.43 |
+| 1,250,000 | 68% | 20% | 12% | 8.10 |
+| 1,500,000 | 73% | 20% | 7% | 9.13 |
+| 1,750,000 | 69% | 23% | 8% | 8.28 |
+| 2,000,000 | 81% | 15% | 4% | 10.71 |
+| 2,250,000 | 77% | 14% | 9% | 10.24 |
+| 2,500,000 | 79% | 15% | 6% | 10.46 |
+| 2,750,000 | 73% | 18% | 9% | 9.31 |
+| 3,000,000 | 78% | 15% | 7% | 10.47 |
+| 3,250,000 | 82% | 10% | 8% | 11.42 |
+| 3,500,000 | 78% | 16% | 6% | 10.36 |
+| 3,750,000 | 75% | 18% | 7% | 9.44 |
+| 4,000,000 | 77% | 19% | 4% | 9.87 |
+| 4,250,000 | **84%** | 12% | 4% | 11.56 |
+| 4,500,000 | 77% | 17% | 6% | 10.10 |
+| 4,750,000 | 83% | 10% | 7% | 11.47 |
+| 5,000,000 | 80% | 14% | 6% | 10.81 |
+| 5,001,216 | 80% | 14% | 6% | 10.81 |
+
+Same models re-run with `scripts/evaluate_policy.py` on levels 20000 to 20099 (reports kept outside the
+repo; the counts match the validation passes):
+
+| Model | Success | Wilson 95% | Collision | Timeout | Median steps (successes) |
+| --- | --- | --- | --- | --- | --- |
+| `best_model.zip` (4,250,000 steps) | 84 / 100 | 75.6% to 89.9% | 12 | 4 | 270 |
+| `model.zip` (5,001,216 steps) | 80 / 100 | 71.1% to 86.7% | 14 | 6 | 270.5 |
+
+Training statistics (stochastic policy, the iteration ending at each mark):
+
+| Step | Rollout success | Episode length | Action std | Entropy loss | Approx KL | Explained variance |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,003,520 | 0.55 | 302 | 0.45 | -1.22 | 0.0055 | 0.90 |
+| 2,002,944 | 0.87 | 285 | 0.44 | -1.20 | 0.0080 | 0.95 |
+| 3,002,368 | 0.73 | 298 | 0.36 | -0.81 | 0.0070 | 0.94 |
+| 4,001,792 | 0.80 | 282 | 0.34 | -0.65 | 0.0048 | 0.99 |
+| 5,001,216 | 0.80 | 307 | 0.32 | -0.53 | 0.000006 | 0.94 |
+
+Diagnosis. The decaying learning rate removed the late collapse: the per-update KL stays at or below
+0.008 and goes to zero at the end, the final model (80 / 100) is 4 points below the best instead of 6
+(`model_a_v3`: 78 against 84 on the same levels), and the action standard deviation ends at 0.32
+against 0.15 in `model_a_v3`, so the policy is not overconfident. From 2,000,000 steps the thirteen
+passes average 78.8% (standard deviation 3.2 points) and the best reaches 84%, the same as
+`model_a_v3`'s best on 100 levels. The failures are systematic rather than noise: 14 of the best
+model's 16 failed levels also fail for the final model, and collisions are 12 of the 16. With
+validation no longer unstable and the policy not overconfident, the next change in the prompt's order
+is a larger network (`--net-arch 128,128`), not the entropy coefficient.
