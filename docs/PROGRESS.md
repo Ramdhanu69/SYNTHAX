@@ -2,6 +2,21 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-20, Phase 4B (Model A finished)
+
+Done:
+
+- `train.py` options `--lr-schedule constant|linear`, `--learning-rate`, `--net-arch`, `--ent-coef`
+  (with a test; 103 tests pass), documented in the README.
+- Two more configurations, validation on all 100 levels every 250,000 steps, logged in
+  `docs/training_log.md`: `model_a_v4` (`model_a_v3` plus a linear learning-rate decay, 3,049 s): best
+  84 / 100 at 4,250,000 steps; `model_a_v5` (plus `[128, 128]`, 3,048 s): best 82 / 100.
+- Final Model A: `model_a_v4` `best_model.zip`, chosen before the held-out run. Held-out success
+  808 / 1000 = 80.8% (Wilson 95%: 78.2% to 83.1%), 154 collisions, 38 timeouts (`docs/model_a.md`).
+- Model B budget: 5,000,000 steps.
+
+Not met: the 90% goal. Model A is accepted at 80.8% by the owner's decision.
+
 ## 2026-11-18, Phase 4, Stage O (Model A)
 
 Done:
