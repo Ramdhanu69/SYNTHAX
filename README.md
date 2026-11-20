@@ -124,7 +124,11 @@ python scripts/train.py --run-name model_a --total-timesteps 2000000 --seed 0
 
 Options: `--n-envs`, `--randomization off|on` (`on` is the default registry at `k = 1`, for Phase 5),
 `--resume` (continue from the newest checkpoint), `--vec-normalize` (normalise rewards with
-`VecNormalize`; the statistics are saved as `vecnormalize.pkl` and `best_vecnormalize.pkl`). The run folder holds `config.json` (every setting,
+`VecNormalize`; the statistics are saved as `vecnormalize.pkl` and `best_vecnormalize.pkl`),
+`--learning-rate` (default 3e-4), `--lr-schedule constant|linear` (`linear` decays the learning rate
+to 0 over `--total-timesteps`), `--net-arch` (hidden layers, default `64,64`), `--ent-coef` (default
+0.0), `--eval-episodes` (validation levels from 20000, default 50) and `--eval-freq` (steps between
+validation passes, default 100,000). All are saved in `config.json`. The run folder holds `config.json` (every setting,
 seed, package version and the commit), `tb/` (view with `tensorboard --logdir runs/model_a/tb`),
 `checkpoints/`, `validation.csv`, `best_model.zip` (best on validation levels 20000 to 20049),
 `model.zip` and `train.log`.
