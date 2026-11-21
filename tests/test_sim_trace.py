@@ -1,6 +1,9 @@
-"""Trace recorder: round trip, frame count and events."""
+"""Trace recorder: round trip, frame count and events; the scene demo script."""
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -62,3 +65,16 @@ def test_goal_and_actor_collision_events():
         [{"type": "actor_collision", "count": 2}],
         [{"type": "goal"}],
     ]
+
+
+def test_scene_demo_script_runs(tmp_path):
+    out = tmp_path / "demo_trace.json"
+    script = Path(__file__).resolve().parents[1] / "scripts" / "scene_demo.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--out", str(out)], capture_output=True, text=True, timeout=55
+    )
+    assert result.returncode == 0, result.stderr
+    assert "outcome:" in result.stdout
+    trace = load_trace(out)
+    assert trace["scene"] == "two_rooms"
+    assert set(trace["frames"][0]["poses"]) == {"ego", "crosser_left", "crosser_right"}
