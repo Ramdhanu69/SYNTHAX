@@ -16,6 +16,7 @@
 - Example scenes `scenes/corridor.json` (staggered blocks, one lane path), `scenes/two_rooms.json` (door, two rotated crates, two poles), `scenes/level_seed_7.json` (from the converter); golden hashes in `tests/scene_hashes.json`; `tests/test_scene_files.py` checks validity, hash, canonical bytes and that a route exists from ego to goal.
 - Docs: `docs/scene_format.md` (full field reference, rules, canonical form, adding a field, worked example) and `docs/seeds_scenes.md` (development 40000 to 40999, validation 50000 to 50099, held-out 60000 to 60999).
 - 6B: `tyre_force_step`, `World.drive_force` copied verbatim; trajectories bit-identical at mass 0.2/5 kg and friction 0.05/1.5: `src/synthax/sim/__init__.py`, `src/synthax/sim/vehicles/__init__.py`, `src/synthax/sim/vehicles/tyre.py`, `tests/test_sim_tyre.py`.
+- 6B: `Vehicle` interface, `register_vehicle`, `make_vehicle(spec, **overrides)` (car, pedestrian, drone raise `NotImplementedError`; unknown types and parameters raise `ValueError`), `DiffDriveVehicle` (params `mass`, `lateral_friction`; spawn copies `World._spawn_robot`): `src/synthax/sim/vehicles/base.py`, `src/synthax/sim/vehicles/diffdrive.py`, `tests/test_sim_vehicles.py`.
 
 ## Files created in Phase 6
 
