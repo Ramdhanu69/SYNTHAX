@@ -73,8 +73,8 @@ Goal: a reference policy trained on fixed parameters.
 Goal: the comparison that defines the project.
 
 - [ ] Train Model B with domain randomization (same algorithm, same budget as Model A).
-- [ ] Implement the D/R/E evaluation matrix and the Reality Gap Score as defined in Phase 0.
-- [ ] Build the held-out reality proxy (HRP) world: effects absent from the training registry, such as an unmodeled wind force or motor vibration.
+- [x] Implement the D/R/E evaluation matrix and the Reality Gap Score as defined in Phase 0. (`synthax.eval`, `scripts/evaluate_worlds.py`; definitions approved 2026-11-21 in `docs/evaluation.md`; dry run on `model_a_v4`: 6,000 episodes in 420 s.)
+- [x] Build the held-out reality proxy (HRP) world: effects absent from the training registry, such as an unmodeled wind force or motor vibration. (`HiddenEffects`: wind 0.25 of the maximum drive force with a 5 s gust, command vibration std 0.15; the oracle still solves 1000 / 1000 development levels, median steps 286 to 325.5.)
 - [ ] Run multiple seeds for both models and test for statistical significance.
 - [ ] Generate the report card (terminal output plus a JSON and Markdown file).
 
