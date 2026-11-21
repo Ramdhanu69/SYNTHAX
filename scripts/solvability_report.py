@@ -6,7 +6,8 @@ Tune on development seeds 0 to 999; report on held-out seeds 10000 to 10999:
     python scripts/solvability_report.py --seeds 1000 --start-seed 10000 --out docs/solvability.md
 
 ``--params randomized`` draws domain parameters per episode at ``k = 1`` (environment
-seed = level seed); ``--obstacles N`` sets the obstacle count.
+seed = level seed); ``--params hrp`` uses nominal parameters plus the HRP hidden effects
+(wind and motor vibration, ``synthax.eval.HRP_EFFECTS``); ``--obstacles N`` sets the obstacle count.
 Exits with status 1 if the oracle success rate is below 99%.
 """
 
@@ -22,6 +23,7 @@ import time
 from importlib.metadata import version
 
 from synthax.env import EnvConfig, SynthaxEnv
+from synthax.eval import HRP_EFFECTS
 from synthax.oracle import OraclePolicy
 from synthax.randomization import RandomizationConfig
 
@@ -106,15 +108,17 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=1000, help="number of level seeds")
     parser.add_argument("--start-seed", type=int, default=10000, help="first level seed")
     parser.add_argument("--out", default="docs/solvability.md", help="Markdown report path")
-    parser.add_argument("--params", choices=("nominal", "randomized"), default="nominal")
+    parser.add_argument("--params", choices=("nominal", "randomized", "hrp"), default="nominal")
     parser.add_argument("--obstacles", type=int, default=EnvConfig().n_obstacles)
     args = parser.parse_args()
 
     randomization = RandomizationConfig() if args.params == "randomized" else None
-    config = EnvConfig(n_obstacles=args.obstacles, randomization=randomization)
+    hidden = HRP_EFFECTS if args.params == "hrp" else None
+    config = EnvConfig(n_obstacles=args.obstacles, randomization=randomization, hidden_effects=hidden)
     setting = (
         f"{args.obstacles} obstacles, "
         + ("domain parameters randomized at k = 1 (default registry)" if randomization else "nominal domain parameters")
+        + (f", HRP hidden effects {hidden}" if hidden else "")
     )
     seeds = range(args.start_seed, args.start_seed + args.seeds)
     start = time.perf_counter()
