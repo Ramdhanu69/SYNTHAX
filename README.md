@@ -145,6 +145,35 @@ For a run trained with `--vec-normalize`, add `--vecnormalize runs/model_a/best_
 Run the held-out evaluation once per final model; tune on the validation seeds only
 ([docs/seeds.md](docs/seeds.md)). Runs are logged in [docs/training_log.md](docs/training_log.md).
 
+## Phase 5: Model A against Model B
+
+The definitions (worlds D, R, E, HRP, the extrapolation curve, the scores and the test) are in
+[docs/evaluation.md](docs/evaluation.md); the torch-free code is `synthax.eval`. The HRP world adds
+hidden effects that are not in the registry: `EnvConfig(hidden_effects=HiddenEffects(...))`
+(`synthax.actuators`), off by default.
+
+Train the nine missing models one after another (Model A seeds 1 to 4, Model B seeds 0 to 4; the
+existing `model_a_v4` is Model A seed 0). Finished runs are skipped and interrupted ones resumed:
+
+```bash
+python scripts/run_phase5_training.py > runs/phase5_training.log 2>&1
+```
+
+Evaluate each model in every world on levels 30000 to 30999 (writes `runs/<name>/worlds.json`):
+
+```bash
+python scripts/evaluate_worlds.py --model runs/model_a_v4/best_model.zip \
+    --vecnormalize runs/model_a_v4/best_vecnormalize.pkl --workers 6
+```
+
+Write the report card (`docs/report.md`, `docs/report.json`, and the terminal):
+
+```bash
+python scripts/phase5_report.py
+```
+
+Check the HRP world with the oracle: `python scripts/solvability_report.py --params hrp`.
+
 ## Quick example
 
 ```python
