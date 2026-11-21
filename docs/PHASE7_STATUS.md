@@ -12,6 +12,7 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - 7A.2 `generate_junction(seed, traffic_level, config)` and `JunctionConfig` (pure data): `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`. Path kind `route` added to `schema.PATH_KINDS` (owner approved).
 - 7A.3 Traffic bots `TrafficCar` (with `Track`, `SpeedController`, `pursuit_steer`, `follow_limit`), `CarSceneEnv` (car ego and car bots on `SceneEnv`), `JunctionSource`, `junction_config()` (40 s timeout): `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`. The 200-episode bot check with the scripted driver is part of the oracle runs (7A.4).
 - 7A.4 `JunctionOracle` (code and tests; acceptance run pending, see 7A.5): `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`.
+- 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report not generated yet.
 
 ## Files created in Phase 7
 
@@ -19,6 +20,7 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`
 - `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`
 - `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`
+- `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
