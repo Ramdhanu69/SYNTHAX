@@ -17,6 +17,7 @@
 - Docs: `docs/scene_format.md` (full field reference, rules, canonical form, adding a field, worked example) and `docs/seeds_scenes.md` (development 40000 to 40999, validation 50000 to 50099, held-out 60000 to 60999).
 - 6B: `tyre_force_step`, `World.drive_force` copied verbatim; trajectories bit-identical at mass 0.2/5 kg and friction 0.05/1.5: `src/synthax/sim/__init__.py`, `src/synthax/sim/vehicles/__init__.py`, `src/synthax/sim/vehicles/tyre.py`, `tests/test_sim_tyre.py`.
 - 6B: `Vehicle` interface, `register_vehicle`, `make_vehicle(spec, **overrides)` (car, pedestrian, drone raise `NotImplementedError`; unknown types and parameters raise `ValueError`), `DiffDriveVehicle` (params `mass`, `lateral_friction`; spawn copies `World._spawn_robot`): `src/synthax/sim/vehicles/base.py`, `src/synthax/sim/vehicles/diffdrive.py`, `tests/test_sim_vehicles.py`.
+- 6B: `SceneWorld` (`load(scene, **ego_overrides)`, `reset`, `step`, `actuate`, `push`, `pose`, `velocity`, `raycast` returning distances and hit body ids, `body_name`, `contacts` returning static ids and vehicle ids, `snapshot`); bodies, raycasts, poses and contacts equal `World`'s on level scenes before and after 30 driven steps: `src/synthax/sim/scene_world.py`, `tests/test_sim_world.py`.
 
 ## Files created in Phase 6
 
