@@ -42,6 +42,24 @@ trained model: the oracle must still solve at least 90% of HRP levels, and the e
 measurable in the oracle's steps or collision rate. The final strengths and the oracle numbers
 are recorded below before any policy is evaluated.
 
+**Final strengths (fixed 2026-11-21, before any policy was evaluated): the starting values,
+unchanged**: `wind_fraction` 0.25 (2.5 N mean, 1.25 to 3.75 N with the gust), `gust_amplitude`
+0.5, `gust_period` 5 s, `vibration_std` 0.15 (`synthax.eval.HRP_EFFECTS`). Oracle check on
+development levels 0 to 999 (`scripts/solvability_report.py --params hrp --start-seed 0`), against
+the same levels at nominal:
+
+| Oracle, levels 0 to 999 | Nominal | HRP |
+| --- | --- | --- |
+| Solved | 1000 / 1000 | 1000 / 1000 |
+| Collisions / timeouts | 0 / 0 | 0 / 0 |
+| Median steps to goal | 286 | 325.5 (+14%) |
+| Mean return, solved | 15.05 | 14.76 |
+
+The world stays solvable (100%, above the 90% floor) and the effect is real: the oracle needs a
+median 39.5 more control steps (1.3 s) per level, because it must correct for the drift. The
+collision rate does not move, since the oracle plans with up to 0.2 m more wall clearance than the generator and tracks
+its path from the true state. No stronger setting was tried, so the strengths were not tuned.
+
 ## Extrapolation curve
 
 `k` from 0 to 3 in steps of 0.5 (7 points). `k = 0` is world D and `k = 1` is the training
