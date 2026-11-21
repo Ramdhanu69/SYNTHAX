@@ -1,10 +1,10 @@
 # Phase 6 status
 
-Stage 6A in progress. Nothing is pushed. Nothing is BLOCKED.
+**Stage 6A is done. Stages 6B and 6C are not.** Nothing is pushed. Nothing is BLOCKED.
 
 ## Next stage
 
-Finish Stage 6A (see Progress), then 6B.
+**Stage 6B** (the `sim` package: tyre controller, vehicles, `SceneWorld`, `SceneEnv`, parity tests, throughput note, `docs/scene_platform.md`), as in `PHASE6_PROMPT.md`.
 
 ## Progress
 
@@ -25,7 +25,7 @@ Finish Stage 6A (see Progress), then 6B.
 
 ## Decisions and values
 
-- `PHASE6_PROMPT.md` and `PHASE7_PROMPT.md` were added to `.git/info/exclude` (local, not a tracked file).
+- Interpreter: the conda one from HANDOFF.md. `PHASE6_PROMPT.md` and `PHASE7_PROMPT.md` were added to `.git/info/exclude` (local, not a tracked file).
 - Behaviour keys by type (the prompt shows only `waypoints`): `stationary` none; `constant_velocity` `speed` (required), `start_delay`; `waypoints` `points`, `speed` (required), `loop`, `on_finish`, `start_delay`, `follow_gap`; `policy` `name` (required). `to_dict` writes every key of the type, so each scene has one canonical form.
 - Required top-level keys: `format`, `version`, `bounds`, `ego`. Optional with defaults: `name`, `description`, `obstacles`, `actors`, `paths`, `metadata`. `vehicle.params` is optional (default `{}`).
 - Obstacle `yaw` exists only on boxes; `height` defaults to 0.5, `tag` to "". Cylinders reject `yaw`.
@@ -38,6 +38,25 @@ Finish Stage 6A (see Progress), then 6B.
 - `validate_scene(scene)` re-parses `scene.to_dict()`, so a directly built scene gets every rule.
 - `level_to_scene`: obstacle ids `o1`, `o2`, ... in generator order, tag `obstacle`, goal radius 0.4 (`EnvConfig.goal_radius`), `metadata = {"level_seed": seed}`, name `level_seed_<seed>`. `scene_to_level` takes the seed from `metadata.level_seed` (0 if absent) and ignores actors and paths.
 
+## Measured numbers
+
+Machine and software: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5. Measured while the Phase 5 training job ran in the background.
+
+| Measurement | Value |
+| --- | --- |
+| Full suite | 378 passed, 1 skipped (scipy cross-check) in 166 s; golden and layout-hash tests unchanged and passing |
+| New scene tests (`tests/test_scene_*.py`) | 253 passed in about 10 s (each file under 60 s) |
+| Scene grid and route against `engine.grid`, seeds 0 to 99 | arrays equal and routes equal (same cells) for all 100 |
+| Level round trip, seeds 0 to 99 | equal, in memory and through the dict form |
+| Invalid-scene cases | 23 rejected, each message contains the JSON path |
+| `git status` after the last commit | clean (nothing from the other session was listed) |
+
+## Not done
+
+- Stages 6B and 6C. Nothing in `sim/` exists yet.
+- The consolidation step of 6C (check `docs/HANDOFF.md` for "Phase 5 Stage E is done" first).
+
 ## Known issues
 
-- `synthax.scene.convert` and `synthax.scene.raster` (later items) import `synthax.engine`, whose `__init__` imports PyBullet. `schema` and `io` do not.
+- `synthax.scene.convert` and `synthax.scene.raster` import `synthax.engine`, whose `__init__` imports PyBullet. `schema`, `io` and the package `__init__` do not (checked: `import synthax.scene` leaves `pybullet`, `synthax.engine` and `torch` unloaded; Gymnasium is loaded by the existing `synthax/__init__.py`).
+- Open questions for the owner: none blocking. Behaviour keys, the `lane` path kind and the closed point tests are my reading of the prompt (see Decisions).
