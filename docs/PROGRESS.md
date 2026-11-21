@@ -2,6 +2,25 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-21, Phase 5, Stage S (pipeline)
+
+Done:
+
+- Evaluation definitions approved and recorded (`docs/evaluation.md`); level seeds 30000 to 30999
+  reserved for the final evaluation (`docs/seeds.md`).
+- Opt-in hidden effects for the HRP world (wind, motor vibration), off by default; golden and
+  layout-hash tests unchanged.
+- `synthax.eval` (worlds, Wilson interval, Reality Gap Score, Extrapolation AUC, exact permutation
+  test, bootstrap interval, Cliff's delta, report rendering), torch-free.
+- Scripts: `evaluate_worlds.py`, `run_phase5_training.py`, `phase5_report.py`; `solvability_report.py
+  --params hrp`. 125 tests pass, 1 skipped (scipy cross-check).
+- HRP strengths fixed at the starting values: oracle 1000 / 1000 on levels 0 to 999, median steps
+  286 to 325.5.
+- Smoke runs: `smoke_b` (200,704 steps, randomization on, 45% validation in its own world); dry run
+  of `evaluate_worlds.py` on `model_a_v4` (420 s for 6,000 episodes; D 79.5%, HRP 78.7%).
+
+Not done: training the nine models (Stage T) and the final evaluation and report (Stage E).
+
 ## 2026-11-20, Phase 4B (Model A finished)
 
 Done:
