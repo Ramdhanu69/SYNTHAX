@@ -24,7 +24,7 @@ SHAPES = ("box", "cylinder")
 VEHICLE_TYPES = ("diffdrive", "car", "pedestrian", "drone")
 BEHAVIOR_TYPES = ("stationary", "constant_velocity", "waypoints", "policy")
 ON_FINISH = ("stop", "despawn")
-PATH_KINDS = ("lane",)
+PATH_KINDS = ("lane", "route")
 
 # behaviour type -> (required keys, optional keys), besides "type"
 _BEHAVIOR_KEYS = {
