@@ -1,10 +1,10 @@
 # Phase 7 status
 
-**Stage 7A in progress.** Nothing is pushed. Nothing is BLOCKED.
+**Stage 7A is done** (items 1 to 6; the stretch item 7, pedestrians, is skipped). Nothing is pushed. Nothing is BLOCKED.
 
 ## Next stage
 
-Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md`).
+**Stage 7B** (`PHASE7_PROMPT.md`): `JunctionEnv` as a subclass of `CarSceneEnv` (itself a `SceneEnv` subclass in `src/synthax/sim/car_env.py`), registered as `Synthax-Junction-v0` in `synthax/sim/__init__.py`'s import chain (a Phase 6 file: needs the owner's approval under the edit freeze, as the 7A edits did); then `scripts/train_junction.py`, `scripts/evaluate_junction.py` and the `docs/junction.md` update. Reuse `JunctionSource`, `junction_config()`, `info["min_clearance"]` and `JunctionOracle` from 7A.
 
 ## Progress
 
@@ -58,6 +58,8 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 | Measurement | Value |
 | --- | --- |
 | Phase 6 tests before starting (`test_scene*.py`, `test_sim*.py`) | 329 passed |
+| 7A full suite (end of stage) | 505 passed, 1 skipped (scipy cross-check) in 264 s; Phase 6 parity tests pass with only the `car` to `pedestrian` swap in the unimplemented-type check |
+| 7A new test files | `test_sim_car.py` 22 passed (about 6 s), `test_junction_scene.py` 13 (about 3 s), `test_junction_traffic.py` 8 (about 22 s), `test_junction_oracle.py` 7 (about 9 s), `test_run_junction_oracle.py` 2 (about 5 s) |
 | Car: time to 90% of top speed, full throttle | 0.81 s (target alone: 0.675 s) |
 | Car: turning radius at full steer, 0.5 m/s | 0.53 m (kinematic 0.52 m) |
 | Car: turning radius at full steer from 1.47 m/s, friction 0.8 / 0.4 / 0.1 | 0.53 / 0.53 / 0.69 m (understeer at low grip) |
@@ -70,4 +72,14 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 
 ## Known issues
 
-- None yet.
+- Speed: the bots' Python logic (route projections for the junction rule and following, every control step) makes junction episodes slower than plain scenes: about 730 control steps/s with a parked ego (one process, while nothing else ran) and about 135 steps/s with the oracle at level 2 (measured while 2 other workers ran). Worth a clean benchmark and possibly caching before 7B training.
+- `info["min_clearance"]` and the actor collision count are read once per control step (33 ms), not every physics step.
+- `docs/scene_format.md` (Phase 6) still lists only the path kind `lane`; `route` is documented in `docs/junction.md`. Not edited because of the freeze.
+- `CarSceneEnv` builds `SceneEnv`'s registry actors in `reset` and then replaces them with `TrafficCar` bots (no actor draws from the actor stream, so this changes no random stream). A small hook in `SceneEnv` would be cleaner but needs a Phase 6 edit.
+- The oracle's throttle reads the car's own target speed (privileged), and its gap check assumes nominal acceleration; under randomization (7C's worlds R and E) it is a reference, not tuned.
+
+## Open questions for the owner
+
+- 7B must register `Synthax-Junction-v0` inside `synthax/sim/__init__.py` (a Phase 6 file). May I make that one-line edit, as with the 7A edits?
+- The 0.25 m sidewalk between road and buildings is my addition (see Decisions). Keep it?
+- Pedestrians (stretch) need `pedestrian` to become a real vehicle type, so the three Phase 6 unimplemented-type tests would switch to `drone`. Do it later, or drop the stretch?
