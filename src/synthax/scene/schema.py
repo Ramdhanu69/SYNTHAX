@@ -111,7 +111,7 @@ def _json(v: Any, path: str) -> Any:
         return {_str(k, path): _json(x, _at(path, k)) for k, x in v.items()}
     if isinstance(v, list):
         return [_json(x, _at(path, i)) for i, x in enumerate(v)]
-    if isinstance(v, bool) or v is None or isinstance(v, str):
+    if isinstance(v, (bool, int, str)) or v is None:
         return v
     return _num(v, path)
 

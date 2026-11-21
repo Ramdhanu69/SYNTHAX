@@ -10,11 +10,12 @@ Finish Stage 6A (see Progress), then 6B.
 
 - Schema dataclasses with strict `from_dict` and `to_dict`: `src/synthax/scene/schema.py`, `src/synthax/scene/__init__.py`, `tests/test_scene_schema.py`.
 - `io.py`: `scene_from_dict` (structure, then relations), `validate_scene`, `load_scene`, `dump_scene`, `scene_to_bytes`, `scene_hash`; 23 invalid-scene cases: `src/synthax/scene/io.py`, `tests/test_scene_io.py`. `Obstacle.contains` added to `schema.py`.
+- `convert.py`: `level_to_scene`, `scene_to_level` (round trip equal for seeds 0 to 99, in memory and through the dict form): `src/synthax/scene/convert.py`, `tests/test_scene_convert.py`. `schema._json` keeps integers as integers (metadata).
 
 ## Files created in Phase 6
 
-- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`
-- `tests/test_scene_schema.py`, `tests/test_scene_io.py`
+- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`, `src/synthax/scene/convert.py`
+- `tests/test_scene_schema.py`, `tests/test_scene_io.py`, `tests/test_scene_convert.py`
 - `docs/PHASE6_STATUS.md`
 
 ## Decisions and values
@@ -30,6 +31,7 @@ Finish Stage 6A (see Progress), then 6B.
 - "Inside an obstacle" and "inside the bounds" are closed tests on the point (edge counts as inside). A point on the bounds edge is not rejected for touching a boundary wall: floating point puts it a hair outside the wall box.
 - `load_scene` also rejects duplicate JSON keys, `NaN`/`Infinity` literals and invalid JSON, all as `SceneError`.
 - `validate_scene(scene)` re-parses `scene.to_dict()`, so a directly built scene gets every rule.
+- `level_to_scene`: obstacle ids `o1`, `o2`, ... in generator order, tag `obstacle`, goal radius 0.4 (`EnvConfig.goal_radius`), `metadata = {"level_seed": seed}`, name `level_seed_<seed>`. `scene_to_level` takes the seed from `metadata.level_seed` (0 if absent) and ignores actors and paths.
 
 ## Known issues
 
