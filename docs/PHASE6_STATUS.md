@@ -15,6 +15,7 @@
 - CLI: `python -m synthax.scene validate FILE | hash FILE | from-level --seed N --out FILE` (exit 1 and a message on stderr for a bad file; `from-level` imports the engine only when used): `src/synthax/scene/__main__.py`, `tests/test_scene_cli.py`.
 - Example scenes `scenes/corridor.json` (staggered blocks, one lane path), `scenes/two_rooms.json` (door, two rotated crates, two poles), `scenes/level_seed_7.json` (from the converter); golden hashes in `tests/scene_hashes.json`; `tests/test_scene_files.py` checks validity, hash, canonical bytes and that a route exists from ego to goal.
 - Docs: `docs/scene_format.md` (full field reference, rules, canonical form, adding a field, worked example) and `docs/seeds_scenes.md` (development 40000 to 40999, validation 50000 to 50099, held-out 60000 to 60999).
+- 6B: `tyre_force_step`, `World.drive_force` copied verbatim; trajectories bit-identical at mass 0.2/5 kg and friction 0.05/1.5: `src/synthax/sim/__init__.py`, `src/synthax/sim/vehicles/__init__.py`, `src/synthax/sim/vehicles/tyre.py`, `tests/test_sim_tyre.py`.
 
 ## Files created in Phase 6
 
