@@ -10,9 +10,9 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from ..actuators import Backlash, DelayLine
+from ..actuators import Backlash, DelayLine, HiddenEffects
 from ..engine import World, generate_level
-from ..engine.world import RobotParams
+from ..engine.world import MAX_DRIVE_FORCE, RobotParams
 from ..randomization import DomainParams, ParamSampler, RandomizationConfig, default_registry
 from ..sensors import corrupt_lidar
 
@@ -44,6 +44,8 @@ class EnvConfig:
     goal_bonus: float = 10.0
     # Domain randomization; None = off, every episode uses the nominal parameters
     randomization: RandomizationConfig | None = None
+    # HRP wind and motor vibration (not in the registry); None = off
+    hidden_effects: HiddenEffects | None = None
 
     def __post_init__(self) -> None:
         if self.physics_hz % self.control_hz != 0:
@@ -110,6 +112,10 @@ class SynthaxEnv(gym.Env):
     and makes the same calls with randomization on or off. Parameters come from a
     separate generator spawned from the environment seed, and each episode's
     sensor noise from a generator seeded by a draw from the parameter stream.
+
+    **Hidden effects** (``EnvConfig.hidden_effects``, off by default): a wind force on
+    the robot body and noise on the wheel commands after backlash, drawn from a fourth
+    generator spawned from the environment seed. When off, nothing is drawn from it.
     """
 
     metadata = {"render_modes": []}
@@ -139,6 +145,9 @@ class SynthaxEnv(gym.Env):
         self._param_rejections = 0
         self._delay = DelayLine(0)
         self._backlash = Backlash(0.0)
+        self._hidden_rng: np.random.Generator | None = None
+        self._wind_direction = (0.0, 0.0)
+        self._gust_phase = 0.0
 
     # -------------------------------------------------------------- gym API
 
@@ -153,8 +162,14 @@ class SynthaxEnv(gym.Env):
         c = self.config
         # Seeded here, after the level draw, so the level stream is untouched.
         if seed is not None or self._sampler is None:
-            self._param_rng = np.random.default_rng(np.random.SeedSequence(self.np_random_seed).spawn(1)[0])
+            param_seq, hidden_seq = np.random.SeedSequence(self.np_random_seed).spawn(2)
+            self._param_rng = np.random.default_rng(param_seq)
             self._sampler = ParamSampler(default_registry(), self._param_rng)
+            self._hidden_rng = np.random.default_rng(hidden_seq)
+        if c.hidden_effects is not None:
+            angle = self._hidden_rng.uniform(0.0, 2.0 * math.pi)
+            self._wind_direction = (math.cos(angle), math.sin(angle))
+            self._gust_phase = self._hidden_rng.uniform(0.0, 2.0 * math.pi)
         r = c.randomization
         if r is not None:
             params, self._param_rejections = self._sampler.sample_valid(r.scale_k, r.max_redraws, r.probe)
@@ -181,14 +196,22 @@ class SynthaxEnv(gym.Env):
         c = self.config
         action = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
         command = self._backlash(self._delay(action))
+        h = c.hidden_effects
+        if h is not None:
+            command = command + self._hidden_rng.normal(0.0, h.vibration_std, 2)
         left, right = (float(a) * c.max_wheel_speed for a in command)
         radius = self._params.wheel_radius  # the real radius, which the policy cannot know
         speed = radius * (left + right) / 2.0
         yaw_rate = radius * (right - left) / c.track_width
 
         collided = False
-        for _ in range(c.substeps):
+        for i in range(c.substeps):
             self._actuate(speed, yaw_rate)
+            if h is not None:
+                t = (self._steps * c.substeps + i) / c.physics_hz
+                gust = 1.0 + h.gust_amplitude * math.sin(2.0 * math.pi * t / h.gust_period + self._gust_phase)
+                force = h.wind_fraction * MAX_DRIVE_FORCE * gust
+                self.world.push(force * self._wind_direction[0], force * self._wind_direction[1])
             self.world.step()
             if self.world.touching_walls():
                 collided = True

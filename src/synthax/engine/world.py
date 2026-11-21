@@ -187,6 +187,12 @@ class World:
         p.applyExternalForce(robot, -1, force, position, p.WORLD_FRAME, physicsClientId=cid)
         p.applyExternalTorque(robot, -1, [0.0, 0.0, torque], p.WORLD_FRAME, physicsClientId=cid)
 
+    def push(self, fx: float, fy: float) -> None:
+        """Apply a horizontal force (N, world frame) at the robot's centre for the next physics step."""
+        robot = self._require_robot()
+        position, _ = p.getBasePositionAndOrientation(robot, physicsClientId=self.client_id)
+        p.applyExternalForce(robot, -1, [fx, fy, 0.0], position, p.WORLD_FRAME, physicsClientId=self.client_id)
+
     def step(self, n: int = 1) -> None:
         """Advance the physics by ``n`` steps of ``timestep`` seconds."""
         if n < 1:
