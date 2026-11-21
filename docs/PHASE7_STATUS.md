@@ -11,8 +11,8 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - 7A.1 `CarVehicle` (type `car`; params `mass`, `lateral_friction`, `speed_scale`): `src/synthax/sim/vehicles/car.py`, `tests/test_sim_car.py`. The three Phase 6 "known but unimplemented type" tests now use `pedestrian` instead of `car` (owner approved).
 - 7A.2 `generate_junction(seed, traffic_level, config)` and `JunctionConfig` (pure data): `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`. Path kind `route` added to `schema.PATH_KINDS` (owner approved).
 - 7A.3 Traffic bots `TrafficCar` (with `Track`, `SpeedController`, `pursuit_steer`, `follow_limit`), `CarSceneEnv` (car ego and car bots on `SceneEnv`), `JunctionSource`, `junction_config()` (40 s timeout): `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`. The 200-episode bot check with the scripted driver is part of the oracle runs (7A.4).
-- 7A.4 `JunctionOracle` (code and tests; acceptance run pending, see 7A.5): `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`.
-- 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report not generated yet.
+- 7A.4 `JunctionOracle`: `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`. **Acceptance met with the first version (no tuning round needed):** 300 of 300 successes, 0 collisions, 0 timeouts (level seeds 40000 to 40099 at levels 0, 1, 2); 0 bot collisions in the 200 episodes at levels 1 and 2. No failures to explain.
+- 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report: `docs/junction_oracle.md` (2 workers, 147 s).
 
 ## Files created in Phase 7
 
@@ -20,7 +20,7 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`
 - `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`
 - `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`
-- `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`
+- `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`, `docs/junction_oracle.md`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
@@ -62,6 +62,9 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 | Car: speed after 0.5 s full throttle, 1.2 kg / 5 kg | 0.78 / 0.37 m/s |
 | Car: tilt during full-throttle turns | at most 0.15 degrees |
 | Bots with a parked ego, seeds 40000 to 40029, levels 1, 2, 3 (90 episodes, 40 s each) | 0 bot collisions, every bot despawned, ego never touched; about 730 control steps/s |
+| Oracle, seeds 40000 to 40099 x levels 0, 1, 2 (300 episodes, world D) | 300 successes (Wilson 0.99 to 1.00), 0 collisions, 0 timeouts; median time to goal 8.7 s; minimum clearance to a bot 0.243 m; 0 bot collisions (`docs/junction_oracle.md`) |
+| Oracle waits at the stop line longer than 0.1 s (same seeds) | level 1: 21 of 100 episodes (mean 0.8 s, max 12.2 s); level 2: 45 of 100 (mean 2.6 s, max 15.6 s) |
+| Oracle at level 2, one process, while the 2-worker run used the CPU | about 135 control steps/s (not a clean benchmark) |
 
 ## Known issues
 
