@@ -1,10 +1,10 @@
 # Phase 6 status
 
-**Stage 6A is done. Stages 6B and 6C are not.** Nothing is pushed. Nothing is BLOCKED.
+**Stages 6A and 6B are done. Stage 6C is not.** Nothing is pushed. Nothing is BLOCKED.
 
 ## Next stage
 
-**Stage 6B** (the `sim` package: tyre controller, vehicles, `SceneWorld`, `SceneEnv`, parity tests, throughput note, `docs/scene_platform.md`), as in `PHASE6_PROMPT.md`.
+**Stage 6C** (actors, actor collision semantics, `SceneOracle`, trace recorder, `scripts/scene_demo.py`, `tests/test_sim_actors.py`, doc extensions, conditional consolidation), as in `PHASE6_PROMPT.md`. Exact first step: create `src/synthax/sim/actors/base.py` with the `Actor` interface.
 
 ## Progress
 
@@ -27,6 +27,8 @@
 - `tests/test_scene_schema.py`, `tests/test_scene_io.py`, `tests/test_scene_convert.py`, `tests/test_scene_raster.py`, `tests/test_scene_cli.py`
 - `scenes/corridor.json`, `scenes/two_rooms.json`, `scenes/level_seed_7.json`, `tests/scene_hashes.json`, `tests/test_scene_files.py`
 - `docs/scene_format.md`, `docs/seeds_scenes.md`, `docs/PHASE6_STATUS.md`
+- 6B: `src/synthax/sim/__init__.py`, `src/synthax/sim/scene_world.py`, `src/synthax/sim/scene_env.py`, `src/synthax/sim/vehicles/__init__.py`, `src/synthax/sim/vehicles/tyre.py`, `src/synthax/sim/vehicles/base.py`, `src/synthax/sim/vehicles/diffdrive.py`
+- 6B: `tests/test_sim_tyre.py`, `tests/test_sim_vehicles.py`, `tests/test_sim_world.py`, `tests/test_sim_parity.py`, `docs/scene_platform.md`
 
 ## Decisions and values
 
@@ -43,6 +45,18 @@
 - `validate_scene(scene)` re-parses `scene.to_dict()`, so a directly built scene gets every rule.
 - `level_to_scene`: obstacle ids `o1`, `o2`, ... in generator order, tag `obstacle`, goal radius 0.4 (`EnvConfig.goal_radius`), `metadata = {"level_seed": seed}`, name `level_seed_<seed>`. `scene_to_level` takes the seed from `metadata.level_seed` (0 if absent) and ignores actors and paths.
 
+### Stage 6B decisions
+
+- Tests are split by module (`test_sim_tyre.py`, `test_sim_vehicles.py`, `test_sim_world.py`, `test_sim_parity.py`) so each test file is committed with the code it tests; the prompt lists the tyre, raycast and vehicle checks under `test_sim_parity.py`.
+- Vehicle ids in `SceneWorld`: `"ego"` and the actor ids; an actor named `ego` is rejected at load.
+- `DiffDriveVehicle` accepts `params` keys `mass` and `lateral_friction` only (defaults `RobotParams()`); in `SceneEnv` the episode's domain parameters override both, as `SynthaxEnv` does.
+- `SceneEnv` uses the scene's goal radius (not `EnvConfig.goal_radius`) and scales the goal distance by the bounds diagonal (`math.hypot(w, h)`, bit-equal to `arena_size * sqrt(2)` for 10 m).
+- The first scene of the source (level seed 0) fixes the ego type and the spaces; a later scene with another ego type raises `ValueError`.
+- In 6B the ego touching an actor counts as `collided` (ends the episode). 6C adds `collided_with` and `actor_collisions`.
+- The actor stream (`spawn(3)[2]`) is created in `reset` but nothing draws from it yet.
+- Raycasts at a box corner differ from the sharp-corner value by about 4e-4 m (PyBullet collision margin); faces and cylinders are exact to 1e-6. The rotated-box test hits a face.
+- `gym.make("Synthax-Scene-v0", scene_source=..., config=...)` needs `import synthax.sim` first until the 6C consolidation.
+
 ## Measured numbers
 
 Machine and software: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5. Measured while the Phase 5 training job ran in the background.
@@ -55,10 +69,14 @@ Machine and software: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gy
 | Level round trip, seeds 0 to 99 | equal, in memory and through the dict form |
 | Invalid-scene cases | 23 rejected, each message contains the JSON path |
 | `git status` after the last commit | clean (nothing from the other session was listed) |
+| 6B full suite | 431 passed, 1 skipped in 264 s (training running in the background) |
+| 6B new tests (`tests/test_sim_*.py`) | 53 passed; `test_sim_parity.py` about 17 s, the others under 3 s each |
+| 6B parity (`SceneEnv` vs `SynthaxEnv`) | exactly equal at every step, no tolerance used (details in `docs/scene_platform.md`) |
+| 6B throughput, world D, 4 s each, training running | `SynthaxEnv` 1540, `SceneEnv` 1594 control steps/s, ratio 1.035 (one run each) |
 
 ## Not done
 
-- Stages 6B and 6C. Nothing in `sim/` exists yet.
+- Stage 6C. Nothing in `sim/actors/`, `sim/oracle.py`, `sim/trace.py` or `scripts/scene_demo.py` exists yet.
 - The consolidation step of 6C (check `docs/HANDOFF.md` for "Phase 5 Stage E is done" first).
 
 ## Known issues
