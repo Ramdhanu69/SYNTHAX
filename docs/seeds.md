@@ -35,7 +35,8 @@ Consequences:
 | 0 to 999 | Development: building, debugging and tuning the oracle and the environment. |
 | 10000 and above | Held-out test seeds. Never tune on them. The solvability report uses 10000 to 10999. |
 | 20000 to 20099 | Validation seeds for training and tuning (Phase 4). `scripts/train.py` evaluates on the first 50 (20000 to 20049) every 100,000 steps to pick `best_model.zip`. Not for final numbers. |
-| 100000 and above | Evaluation seeds for the final robustness comparison. |
+| 30000 to 30999 | Phase 5 final evaluation (Model A against Model B, all worlds). Used only by `scripts/evaluate_worlds.py`; the extrapolation curve uses 30000 to 30499. Never tune or select on them. |
+| 100000 and above | Reserved; not used. |
 
 ## Rules
 
@@ -44,8 +45,10 @@ Consequences:
 - A report states which seed range it used.
 - Report numbers from held-out or evaluation seeds only. Numbers from development seeds
   are for debugging.
-- At least 10 independent training seeds per model are needed for the significance test
-  (see `docs/evaluation.md`, draft).
+- Phase 5 uses 5 independent training seeds per model (0 to 4) for the significance test
+  (owner decision, see `docs/evaluation.md`).
+- Held-out seeds 10000 to 10999 were used once for Model A's evaluation (Phase 4) and are
+  not used in Phase 5.
 
 ## Known gap
 
