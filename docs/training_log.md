@@ -19,6 +19,7 @@ randomization off.
 | `model_a_v3` | 5,000,000 steps plus `--vec-normalize` (reward normalisation; tuning configuration 3 of 3) | 5,001,216 | 88.0% at 4,600,000 (collision 10.0%, timeout 2.0%); final 76.0% | not run | Below the 90% target; best of the three. 84 / 100 on all validation levels. 2,716 s wall-clock. |
 | `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | **80.8%** (808 / 1000, Wilson 95%: 78.2% to 83.1%; 154 collisions, 38 timeouts) | Final Model A (`best_model.zip`, 4,250,000 steps). Below the 90% target. 3,049 s wall-clock. `docs/model_a.md`. |
 | `model_a_v5` | `model_a_v4` plus `--net-arch 128,128` (Phase 4B configuration 2 of 2) | 5,001,216 | 82.0% at 3,750,000 on 100 levels (collision 12.0%, timeout 6.0%); final 80.0% | not run | Below the 90% target and below `model_a_v4`. Slower and noisier learning; 3,048 s wall-clock. |
+| `smoke_b` | `model_a_v4` configuration with `--randomization on`, 200,000 steps (Phase 5 Stage S smoke run) | 200,704 | 45.0% on 100 levels in its own training world (randomized, k = 1; collision 50.0%) | not run | Pipeline check for Model B, not a result. One validation pass at the end. About 173 s wall-clock, slowed by two oracle runs at the same time. |
 
 ## sanity_200k
 
@@ -378,3 +379,33 @@ decides. `model_a_v4` is also the only one of the two whose checkpoint was picke
 the Phase 4B plan requires (`model_a_v3` was picked on levels 20000 to 20049).
 
 The Model B budget is therefore **5,000,000 steps** (5,001,216 actual: 8 environments, `n_steps` 512).
+
+## smoke_b (Phase 5 Stage S)
+
+Command: `python scripts/train.py --run-name smoke_b --total-timesteps 200000 --seed 0 --n-envs 8
+--vec-normalize --lr-schedule linear --eval-episodes 100 --eval-freq 250000 --randomization on`.
+`config.json` records `randomization: {scale_k: 1.0, max_redraws: 20, probe: false}`. The validation
+callback builds its environment from the same `EnvConfig`, and each validation episode resets with
+environment seed = level seed, so Model B is validated in its own randomized world with
+deterministic parameter draws; `train.py` needed no change. Exit status 0; outputs as for Model A
+(`best_model.zip`, `best_vecnormalize.pkl`, `model.zip`, `vecnormalize.pkl`, `validation.csv`).
+The only validation pass (200,704 steps): 45% success, 50% collision, mean return 2.57. The folder is
+named `smoke_b` so it is never mistaken for a result.
+
+## Phase 5 dry run of evaluate_worlds.py on model_a_v4
+
+**A dry run of the script, not a result, and not used to change any definition** (the HRP
+strengths were fixed and committed before it ran). `best_model.zip` with `best_vecnormalize.pkl`,
+6 workers, levels 30000 to 30999 per world and 30000 to 30499 per extra curve point:
+
+| Setting | Success |
+| --- | --- |
+| D | 795 / 1000 = 79.5% |
+| R (k = 1) | 762 / 1000 = 76.2% |
+| E (k = 3) | 684 / 1000 = 68.4% |
+| HRP | 787 / 1000 = 78.7% |
+| k = 0.5 / 1.5 / 2.0 / 2.5 | 80.2% / 74.6% / 71.6% / 72.6% (500 levels each) |
+
+6,000 episodes in 419.6 s, so the 10 models need about 70 minutes; the curve keeps 500 levels per
+point (the 90-minute rule does not apply). Every episode resets with its own seed, so Stage E should reproduce
+these numbers for `model_a_v4` (not checked yet).
