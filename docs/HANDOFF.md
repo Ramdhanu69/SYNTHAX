@@ -1,9 +1,128 @@
-# Handoff: Phase 4 done (Model A accepted below target), updated 2026-11-20
+# Handoff: Phase 5 Stage S done, updated 2026-11-21
 
 Phase 2 was done in two parts (A2, A3, A6, A7, B1 to B3 first; A1, A4, A5 after).
 **Phase 2 is complete.** Nothing is pushed; there is no PR. Phase 3 is done but not committed:
 see the next section. The rest of this file describes Phase 2 and is still accurate except where the
 Phase 3 section says otherwise.
+
+## Phase 5 status (updated 2026-11-21)
+
+**Stage S is done. Stage T (training) and Stage E (evaluation and report) are not done.** The next
+session is **Stage T**. Nothing is pushed. Nothing is BLOCKED. The prompt is `PHASE5_PROMPT.md`
+(git-excluded via `.git/info/exclude`, never committed).
+
+### Done (Stage S)
+
+| Item | Where | Commit |
+| --- | --- | --- |
+| Approved definitions, primary metric, worlds, honesty note | `docs/evaluation.md` | `ed3040d` |
+| Evaluation levels 30000 to 30999 | `docs/seeds.md` | `4089cdf` |
+| A. `HiddenEffects` (opt-in), `World.push`, `EnvConfig.hidden_effects` | `src/synthax/actuators/hidden.py`, `engine/world.py`, `env/synthax_env.py` | `621295f` |
+| A tests (6) | `tests/test_hidden_effects.py` | `2f4d224` |
+| B. `synthax.eval` (worlds, stats, report) | `src/synthax/eval/` | `8164a3a` |
+| B tests (10 plus 1 scipy cross-check that skips) | `tests/test_eval.py` | `13e7cbf` |
+| C. `evaluate_worlds.py` with test | `scripts/`, `tests/test_evaluate_worlds.py` | `6274b0d`, `9db9250` |
+| C. `run_phase5_training.py` with test | `scripts/`, `tests/test_run_phase5_training.py` | `62f4571`, `32ddd58` |
+| C. `phase5_report.py` with test | `scripts/`, `tests/test_phase5_report.py` | `907556c`, `fbb9951` |
+| `solvability_report.py --params hrp` | `scripts/solvability_report.py` | `9eccba7` |
+| HRP strengths fixed, oracle check recorded (before any policy evaluation) | `docs/evaluation.md` | `9e3cb87` |
+| D. README Phase 5, training log, ROADMAP ticks, PROGRESS | docs | `a94b8e7`, `cf52f41`, `80d9537`, `f60b334` |
+
+### Not done
+
+- Stage T: the nine trainings (`model_a_s1` to `model_a_s4`, `model_b_s0` to `model_b_s4`).
+- Stage E: `evaluate_worlds.py` on all 10 models, `phase5_report.py`, the conclusion in
+  `docs/report.md`, criterion 3 met or not met.
+- ROADMAP Phase 5: "Train Model B", "multiple seeds and significance", "report card" not ticked.
+
+### Decisions and values
+
+- **Validation for Model B**: `train.py` already validates in the training world. `Validation`
+  builds its env from the run's `EnvConfig` (randomization included) and `run_episodes` resets with
+  environment seed = level seed, so parameter draws are deterministic per level. No change, so no
+  fix commit (`smoke_b`'s `config.json` and run confirm it).
+- **Hidden effects**: `HiddenEffects(wind_fraction=0.25, gust_amplitude=0.5, gust_period=5.0,
+  vibration_std=0.15)`, not in the registry. Wind: direction and gust phase drawn per episode,
+  force `wind_fraction * 10 N * (1 + gust_amplitude * sin(2 pi t / gust_period + phase))`, applied
+  every physics step through `World.push` at the body centre, world frame. Vibration: Gaussian noise
+  added to both normalized wheel commands after backlash, every control step, **not clipped**
+  (the speed controller's force cap still limits the effect). Its generator is the second child of
+  `SeedSequence(env_seed).spawn(2)`. The first child is the existing parameter stream, unchanged.
+  Nothing is drawn from it when the effects are off; a zero-strength setting is bit-identical to off
+  (tested).
+- **Final HRP strengths = the starting values**, fixed and committed (`9e3cb87`) before any policy
+  ran in HRP. Oracle on development levels 0 to 999: 1000 / 1000 both nominal and HRP, median steps
+  286 to 325.5, mean return 15.05 to 14.76, collisions 0 in both. No other strength was tried.
+- **Worlds** (`synthax.eval.world_config`): D = `EnvConfig()`; R = randomization at k = 1; E = k = 3
+  (the env's analytic guard stays on, but it cannot reject a set inside the hard limits, so E is in
+  effect unguarded); HRP = `EnvConfig(hidden_effects=HRP_EFFECTS)`. Curve points k = 0, 1, 3 reuse
+  D, R, E on levels 30000 to 30499; k = 0.5, 1.5, 2.0, 2.5 run separately. 6,000 episodes per model.
+- **Pairing**: environment seed = level seed in every world (the same rule as validation), so both
+  models face identical episodes. R, E and the curve share the underlying uniform draws per level
+  (common random numbers).
+- **Statistics**: exact one-sided permutation test of Mann-Whitney U over all C(10, 5) = 252 splits,
+  ties counted one half. For lower-is-better metrics (RGS) the values are negated for the test. The
+  bootstrap uses 10,000 resamples, percentile interval, numpy seed 0, each group resampled
+  separately. The report shows differences and Cliff's delta as raw B minus A. Group means carry a
+  bootstrap interval of the mean. RGS tests are "n/a" if any model's D success is 0.
+- **Restart logic** of `run_phase5_training.py`: skip if `model.zip` exists; `--resume` if a
+  checkpoint exists (resume with the linear schedule is still untried); a folder with neither stops
+  the script with a message. A failed run is reported and the script moves on to the next. It exits 1
+  if any run failed.
+- `phase5_report.py` keeps any text in `docs/report.md` from `## Conclusion` onward when it is
+  rerun, so the Stage E conclusion survives a regeneration.
+- `wilson` is duplicated in `synthax.eval.stats`. The copy in `scripts/evaluate_policy.py` imports
+  SB3, so the torch-free library cannot import it. The script was not refactored.
+
+### Measured numbers
+
+Same machine and software as Phase 4B (Ryzen 5 5600H, 12 logical CPUs, Windows 11; Python 3.11.18,
+torch 2.14.1, stable-baselines3 2.9.2, gymnasium 1.3.0, pybullet 3.2.5, numpy 2.4.6; scipy not installed).
+
+| Measurement | Value |
+| --- | --- |
+| Tests | **125 passed, 1 skipped** (scipy cross-check) in about 145 s; golden and layout-hash tests unchanged and passing |
+| `test_evaluate_worlds.py` (torch) | about 25 s |
+| Oracle HRP, levels 0 to 999 | 1000 / 1000, median 325.5 steps (nominal 286), 296 s |
+| `smoke_b`, 200,000 steps, randomization on | 200,704 steps, validation 45% (collision 50%) on 100 levels in its own world, about 173 s (shared CPU) |
+| `evaluate_worlds.py` on `model_a_v4` (dry run) | 6,000 episodes in **419.6 s** with 6 workers; D 79.5%, R 76.2%, E 68.4%, **HRP 78.7%**; k = 0.5 / 1.5 / 2.0 / 2.5: 80.2 / 74.6 / 71.6 / 72.6% |
+| Estimated Stage E evaluation time | 10 x 420 s, about 70 min (under 90, so the curve keeps 500 levels) |
+
+### Known issues
+
+- **HRP is mild for the trained policy.** In the dry run `model_a_v4` lost only 0.8 points from D to
+  HRP (79.5% to 78.7%), less than from D to R (3.3 points). With strengths this weak, the primary
+  metric may not separate the models, and a null result becomes likely. By the pre-registration rule
+  the strengths were **not** changed after this was seen. The dry run was not supposed to inform any
+  definition, so any change is the owner's call (see questions) and must be recorded here and in the
+  report.
+- A first dry run was started before the strengths commit and stopped at once. It wrote nothing and
+  no number was seen. It was rerun after `9e3cb87`.
+- Docs-only commits were made without rerunning the full suite in between. The last full run, just
+  before `9eccba7` and `9e3cb87`, was green, and no code changed after it.
+- `smoke_b` is kept in `runs/smoke_b/` (git-ignored); the name marks it as not a result.
+- The `DummyVecEnv` fallback and resume with a linear schedule are still untested.
+
+### Owner question before Stage T
+
+1. HRP looks weak for a trained policy (dry run: D 79.5% against HRP 78.7% for `model_a_v4`). Keep the
+   pre-registered strengths as they are (the default, which honours the pre-registration), or allow a
+   change? Any change would have to be oracle-only, recorded as a deviation that came after seeing a
+   dry-run number, and stated in the report.
+
+### Next step (exact)
+
+1. Run `pytest` (expect 125 passed, 1 skipped) and `git status --short` (clean apart from prompt files).
+2. Stage T: run in the background, without blocking:
+   `python scripts/run_phase5_training.py > runs/phase5_training.log 2>&1` (about 50 min per run,
+   about 8 h). Do not tune anything and do not run `evaluate_worlds.py` during Stage T. As each run
+   finishes, add its row and entry to `docs/training_log.md` (own commit): steps, wall-clock, best
+   checkpoint and its validation success in its own training world. A crash: record it, rerun once,
+   mark BLOCKED on a second failure.
+3. Then Stage E, as in `PHASE5_PROMPT.md`.
+
+Resume prompt: *Read PHASE5_PROMPT.md and docs/HANDOFF.md. Run pytest first. Do the next stage described
+in HANDOFF.md. Commit after every feature or new function with a plain message and no trailers. Never push.*
 
 ## Phase 4B status (updated 2026-11-20)
 
