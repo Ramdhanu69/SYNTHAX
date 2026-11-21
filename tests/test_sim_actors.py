@@ -1,4 +1,4 @@
-"""Actors: scripted behaviours, despawn and follow gap."""
+"""Actors: scripted behaviours, despawn, follow gap and policy actors."""
 
 import math
 
@@ -7,7 +7,7 @@ import pytest
 
 from synthax.env import EnvConfig
 from synthax.scene import ActorSpec, Behavior, Bounds, EgoSpec, Goal, Scene, VehicleSpec
-from synthax.sim.actors import WorldView, make_actor
+from synthax.sim.actors import WorldView, make_actor, register_policy
 from synthax.sim.scene_world import EGO, SceneWorld
 
 CONFIG = EnvConfig()
@@ -117,3 +117,40 @@ def test_follow_gap_stops_behind_a_stationary_actor_without_contact():
     assert abs(world.velocity("follow")[0]) < 1e-3
     assert world.contacts("follow") == ((), ())
     world.close()
+
+
+class _Recorder:
+    """A policy that drives straight at full speed and keeps every observation it gets."""
+
+    def __init__(self):
+        self.observations = []
+
+    def __call__(self, obs):
+        self.observations.append(obs)
+        return np.array([1.0, 1.0])
+
+
+def test_policy_actor_obeys_its_registered_callable():
+    policy = _Recorder()
+    register_policy("test_straight", policy)
+    register_policy("test_spin", lambda obs: np.array([-1.0, 1.0]))
+    straight = _actor("s", (-3.0, -2.0, 0.0), Behavior("policy", name="test_straight"))
+    spin = _actor("t", (2.0, 2.0, 0.0), Behavior("policy", name="test_spin"))
+    world, snaps = _run(_scene(straight, spin), 60)
+    assert len(policy.observations) == 60
+    obs = policy.observations[-1]
+    assert obs.shape == (CONFIG.lidar_beams + 7,) and obs.dtype == np.float32
+    assert list(obs[-2:]) == [1.0, 1.0]  # previous action
+    speed, _ = world.velocity("s")
+    assert abs(speed - CONFIG.max_speed) < 0.05  # wheel radius 0.05 m x 20 rad/s
+    assert abs(snaps[-1]["s"][1] + 2.0) < 0.01
+    # Spinning on the spot: it stays where it is and turns.
+    assert math.dist(snaps[-1]["t"][:2], (2.0, 2.0)) < 0.05
+    assert abs(world.velocity("t")[1]) > 1.0
+    world.close()
+
+
+def test_missing_policy_is_a_clear_error():
+    spec = _actor("a", (0.0, 0.0, 0.0), Behavior("policy", name="no_such_policy"))
+    with pytest.raises(KeyError, match="no policy registered as 'no_such_policy'"):
+        make_actor(spec, CONFIG).reset(spec, np.random.default_rng(0))
