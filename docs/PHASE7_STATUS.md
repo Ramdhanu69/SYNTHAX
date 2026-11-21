@@ -10,11 +10,13 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 
 - 7A.1 `CarVehicle` (type `car`; params `mass`, `lateral_friction`, `speed_scale`): `src/synthax/sim/vehicles/car.py`, `tests/test_sim_car.py`. The three Phase 6 "known but unimplemented type" tests now use `pedestrian` instead of `car` (owner approved).
 - 7A.2 `generate_junction(seed, traffic_level, config)` and `JunctionConfig` (pure data): `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`. Path kind `route` added to `schema.PATH_KINDS` (owner approved).
+- 7A.3 Traffic bots `TrafficCar` (with `Track`, `SpeedController`, `pursuit_steer`, `follow_limit`), `CarSceneEnv` (car ego and car bots on `SceneEnv`), `JunctionSource`, `junction_config()` (40 s timeout): `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`. The 200-episode bot check with the scripted driver is part of the oracle runs (7A.4).
 
 ## Files created in Phase 7
 
 - `src/synthax/sim/vehicles/car.py`, `tests/test_sim_car.py`, `docs/PHASE7_STATUS.md`
 - `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`
+- `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
@@ -36,6 +38,11 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - Left-hand traffic is built, then mirrored in x for `drive_side="right"` (east/west and left/right swap in ids and metadata), so a seed is the same scenario on either side.
 - Coordinates and yaws are rounded to 6 decimals so the scene hash does not depend on the last bit of `sin`/`cos`. Golden hash for seed 40000, level 2 in `tests/test_junction_scene.py`.
 - `metadata`: `scenario`, `seed`, `traffic_level`, `drive_side`, `intent`, `lane_width`, `sidewalk`, `zone`, `stop_line`, `bots` (per bot `from`, `to`, `turn`). Lane centre lines are paths `lane_<arm>_in` / `lane_<arm>_out` (kind `lane`).
+- Bots are `TrafficCar`, a subclass of `WaypointFollower` that `CarSceneEnv` uses for car actors with a `waypoints` behaviour (not put in the actor registry, so diffdrive actors keep `WaypointFollower`). The Phase 6 follower could not be reused unchanged: it outputs diffdrive (speed, yaw rate) commands, and its gap rays see walls, so a bot stops 0.5 m short of the boundary wall and never reaches its despawn point (the exit arms end 0.3 m from the wall).
+- `TrafficCar`: pure pursuit (lookahead 0.5 m) to a steering angle; speed = min(behaviour speed, sqrt(1.5 m/s^2 / |curvature|), follow limit, zone limit); a `SpeedController` turns the wanted speed into throttle by replaying the car's own target-speed update (exact, tested). Following: vehicles within 0.35 m of the route ahead and heading within 75 degrees of it; limit 1/s x (gap - follow_gap), as `WaypointFollower`. Arrival: despawn when 0.15 m from the route end.
+- Junction rule (bots only, from the scene's `metadata.zone` and `metadata.bots`): a bot whose front is within 0.8 m of the zone waits (stopping 0.25 m before it, braking law sqrt(2 x 3 m/s^2 x distance)) while a bot from another arm claims the zone, or while a bot from another arm with a lower scene index is also about to enter. A bot claims the zone when its front is inside it, or while it moves faster than 0.05 m/s with its front within v^2 / (2 x 3 m/s^2) + 0.1 m of the entry. A waiting bot keeps waiting until the zone is free even if its speed would look like a claim. Bots never wait for the ego. First version (the stop-free claim) let two bots enter together, and a claim at standstill deadlocked three waiting bots; both fixed before the commit.
+- `CarSceneEnv`: action `(steer, throttle)` goes to the car unchanged (after the delay, backlash and vibration of `SceneEnv`); domain parameters set `mass`, `lateral_friction` and `speed_scale = wheel_radius / EnvConfig.wheel_radius`; `info["min_clearance"]` = smallest closest-points distance from the ego to any active actor, read once per control step, capped at 6 m. SceneEnv builds registry actors in `reset` and `CarSceneEnv` replaces them (no actor draws from the actor stream). Observation, reward and termination are still `SceneEnv`'s until `JunctionEnv` (7B).
+- `JunctionSource(traffic_level)`: `scene(level_seed)` = `generate_junction(level_seed, level)`; a tuple of levels is cycled by `level_seed % len(levels)`.
 
 ## Measured numbers
 
@@ -49,6 +56,7 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 | Car: turning radius at full steer from 1.47 m/s, friction 0.8 / 0.4 / 0.1 | 0.53 / 0.53 / 0.69 m (understeer at low grip) |
 | Car: speed after 0.5 s full throttle, 1.2 kg / 5 kg | 0.78 / 0.37 m/s |
 | Car: tilt during full-throttle turns | at most 0.15 degrees |
+| Bots with a parked ego, seeds 40000 to 40029, levels 1, 2, 3 (90 episodes, 40 s each) | 0 bot collisions, every bot despawned, ego never touched; about 730 control steps/s |
 
 ## Known issues
 
