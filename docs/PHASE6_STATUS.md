@@ -9,11 +9,12 @@ Finish Stage 6A (see Progress), then 6B.
 ## Progress
 
 - Schema dataclasses with strict `from_dict` and `to_dict`: `src/synthax/scene/schema.py`, `src/synthax/scene/__init__.py`, `tests/test_scene_schema.py`.
+- `io.py`: `scene_from_dict` (structure, then relations), `validate_scene`, `load_scene`, `dump_scene`, `scene_to_bytes`, `scene_hash`; 23 invalid-scene cases: `src/synthax/scene/io.py`, `tests/test_scene_io.py`. `Obstacle.contains` added to `schema.py`.
 
 ## Files created in Phase 6
 
-- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`
-- `tests/test_scene_schema.py`
+- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`
+- `tests/test_scene_schema.py`, `tests/test_scene_io.py`
 - `docs/PHASE6_STATUS.md`
 
 ## Decisions and values
@@ -25,6 +26,10 @@ Finish Stage 6A (see Progress), then 6B.
 - Path `kind`: only `lane` for now.
 - Boundary wall ids are `wall_top`, `wall_bottom`, `wall_right`, `wall_left`; they are not stored in `scene.obstacles`.
 - `scene.schema` repeats `WALL_THICKNESS` (0.3) and the default height (0.5) instead of importing the engine; a test compares them with the engine's.
+
+- "Inside an obstacle" and "inside the bounds" are closed tests on the point (edge counts as inside). A point on the bounds edge is not rejected for touching a boundary wall: floating point puts it a hair outside the wall box.
+- `load_scene` also rejects duplicate JSON keys, `NaN`/`Infinity` literals and invalid JSON, all as `SceneError`.
+- `validate_scene(scene)` re-parses `scene.to_dict()`, so a directly built scene gets every rule.
 
 ## Known issues
 

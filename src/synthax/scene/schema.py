@@ -148,6 +148,15 @@ class Obstacle:
     height: float = DEFAULT_HEIGHT
     tag: str = ""
 
+    def contains(self, x: float, y: float) -> bool:
+        """True when the point is inside the shape or on its edge."""
+        dx, dy = x - self.center[0], y - self.center[1]
+        if self.shape == "cylinder":
+            return math.hypot(dx, dy) <= self.radius  # type: ignore[operator]
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        hx, hy = self.half_extents  # type: ignore[misc]
+        return abs(c * dx + s * dy) <= hx and abs(-s * dx + c * dy) <= hy
+
     def to_dict(self) -> dict:
         d: dict = {
             "id": self.id,

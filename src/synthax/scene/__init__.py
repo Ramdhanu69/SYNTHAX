@@ -5,6 +5,14 @@ Importing this package pulls in no physics. ``synthax.scene.convert`` and
 those two explicitly.
 """
 
+from .io import (
+    dump_scene,
+    load_scene,
+    scene_from_dict,
+    scene_hash,
+    scene_to_bytes,
+    validate_scene,
+)
 from .schema import (
     ActorSpec,
     Behavior,
@@ -29,4 +37,10 @@ __all__ = [
     "Scene",
     "SceneError",
     "VehicleSpec",
+    "dump_scene",
+    "load_scene",
+    "scene_from_dict",
+    "scene_hash",
+    "scene_to_bytes",
+    "validate_scene",
 ]
