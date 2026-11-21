@@ -61,6 +61,7 @@ class SceneWorld:
         self.vehicles = {}
         self._static = {}
         self._vehicle_bodies = {}
+        self.despawned: set[str] = set()
 
     def load(self, scene: Scene, **ego_overrides: Any) -> None:
         """Replace the current scene. Bodies are created in ``World.load`` order: ground,
@@ -121,6 +122,25 @@ class SceneWorld:
         body = self.vehicles[vid].body
         position, _ = p.getBasePositionAndOrientation(body, physicsClientId=self.client_id)
         p.applyExternalForce(body, -1, [fx, fy, 0.0], position, p.WORLD_FRAME, physicsClientId=self.client_id)
+
+    def despawn(self, vid: str) -> None:
+        """Freeze a vehicle far outside the bounds with collisions disabled.
+
+        It stays in ``vehicles`` and ``snapshot`` (at its far pose) but can no longer be
+        touched, and it is far beyond any LiDAR range. ``reset`` or ``load`` brings it back.
+        """
+        if vid == EGO:
+            raise ValueError("the ego vehicle cannot be despawned")
+        cid = self.client_id
+        body = self.vehicles[vid].body
+        # Spread despawned vehicles apart so they never overlap each other.
+        far_x = self.scene.bounds.max[0] + 1000.0 + 10.0 * list(self.vehicles).index(vid)
+        far_y = self.scene.bounds.max[1] + 1000.0
+        p.resetBasePositionAndOrientation(body, [far_x, far_y, self.vehicles[vid].half_extents[2]], [0.0, 0.0, 0.0, 1.0], physicsClientId=cid)
+        p.resetBaseVelocity(body, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], physicsClientId=cid)
+        p.changeDynamics(body, -1, mass=0.0, physicsClientId=cid)  # static: gravity no longer moves it
+        p.setCollisionFilterGroupMask(body, -1, 0, 0, physicsClientId=cid)
+        self.despawned.add(vid)
 
     def step(self, n: int = 1) -> None:
         """Advance the physics by ``n`` steps of ``timestep`` seconds."""
