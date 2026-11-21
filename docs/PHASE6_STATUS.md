@@ -14,13 +14,14 @@ Finish Stage 6A (see Progress), then 6B.
 - `raster.py`: `occupancy_grid`, `plan_route` (returns grid cells), `world_to_cell`, `cell_to_world`, `grid_shape`; arrays and routes equal the engine's for seeds 0 to 99; rotated box, cylinder and non-square cases hand-computed: `src/synthax/scene/raster.py`, `tests/test_scene_raster.py`.
 - CLI: `python -m synthax.scene validate FILE | hash FILE | from-level --seed N --out FILE` (exit 1 and a message on stderr for a bad file; `from-level` imports the engine only when used): `src/synthax/scene/__main__.py`, `tests/test_scene_cli.py`.
 - Example scenes `scenes/corridor.json` (staggered blocks, one lane path), `scenes/two_rooms.json` (door, two rotated crates, two poles), `scenes/level_seed_7.json` (from the converter); golden hashes in `tests/scene_hashes.json`; `tests/test_scene_files.py` checks validity, hash, canonical bytes and that a route exists from ego to goal.
+- Docs: `docs/scene_format.md` (full field reference, rules, canonical form, adding a field, worked example) and `docs/seeds_scenes.md` (development 40000 to 40999, validation 50000 to 50099, held-out 60000 to 60999).
 
 ## Files created in Phase 6
 
 - `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`, `src/synthax/scene/convert.py`, `src/synthax/scene/raster.py`, `src/synthax/scene/__main__.py`
 - `tests/test_scene_schema.py`, `tests/test_scene_io.py`, `tests/test_scene_convert.py`, `tests/test_scene_raster.py`, `tests/test_scene_cli.py`
 - `scenes/corridor.json`, `scenes/two_rooms.json`, `scenes/level_seed_7.json`, `tests/scene_hashes.json`, `tests/test_scene_files.py`
-- `docs/PHASE6_STATUS.md`
+- `docs/scene_format.md`, `docs/seeds_scenes.md`, `docs/PHASE6_STATUS.md`
 
 ## Decisions and values
 
