@@ -12,11 +12,12 @@ Finish Stage 6A (see Progress), then 6B.
 - `io.py`: `scene_from_dict` (structure, then relations), `validate_scene`, `load_scene`, `dump_scene`, `scene_to_bytes`, `scene_hash`; 23 invalid-scene cases: `src/synthax/scene/io.py`, `tests/test_scene_io.py`. `Obstacle.contains` added to `schema.py`.
 - `convert.py`: `level_to_scene`, `scene_to_level` (round trip equal for seeds 0 to 99, in memory and through the dict form): `src/synthax/scene/convert.py`, `tests/test_scene_convert.py`. `schema._json` keeps integers as integers (metadata).
 - `raster.py`: `occupancy_grid`, `plan_route` (returns grid cells), `world_to_cell`, `cell_to_world`, `grid_shape`; arrays and routes equal the engine's for seeds 0 to 99; rotated box, cylinder and non-square cases hand-computed: `src/synthax/scene/raster.py`, `tests/test_scene_raster.py`.
+- CLI: `python -m synthax.scene validate FILE | hash FILE | from-level --seed N --out FILE` (exit 1 and a message on stderr for a bad file; `from-level` imports the engine only when used): `src/synthax/scene/__main__.py`, `tests/test_scene_cli.py`.
 
 ## Files created in Phase 6
 
-- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`, `src/synthax/scene/convert.py`, `src/synthax/scene/raster.py`
-- `tests/test_scene_schema.py`, `tests/test_scene_io.py`, `tests/test_scene_convert.py`, `tests/test_scene_raster.py`
+- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`, `src/synthax/scene/io.py`, `src/synthax/scene/convert.py`, `src/synthax/scene/raster.py`, `src/synthax/scene/__main__.py`
+- `tests/test_scene_schema.py`, `tests/test_scene_io.py`, `tests/test_scene_convert.py`, `tests/test_scene_raster.py`, `tests/test_scene_cli.py`
 - `docs/PHASE6_STATUS.md`
 
 ## Decisions and values
