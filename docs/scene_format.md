@@ -68,11 +68,36 @@ following, and each type accepts only its own keys (the written form always list
 
 `speed`, `start_delay` and `follow_gap` must not be negative.
 
+What the behaviours do in the simulator (details in `docs/scene_platform.md`, "Actors"):
+
+- `stationary` holds its pose.
+- `constant_velocity` waits `start_delay` seconds, then drives straight ahead at `speed` m/s.
+- `waypoints` waits `start_delay` seconds, then follows `points` in order at up to `speed` m/s (a
+  point counts as reached within 0.15 m). After the last point it starts over if `loop` is true,
+  otherwise it stops there (`"stop"`) or leaves the scene (`"despawn"`: it is moved far outside the
+  bounds, cannot be touched and is out of LiDAR range). `follow_gap` (m, 0 = off) is the smallest gap
+  it keeps between its front and any body ahead; it slows down and stops to keep it.
+- `policy` is driven by the function registered under `name` with
+  `synthax.sim.actors.register_policy`; a name that is not registered is an error at reset.
+
+Collisions: the ego touching a boundary wall or any obstacle ends the episode with
+`info["collided_with"] == "wall"`; touching an actor ends it with that actor's `id`. Contacts of
+actors with obstacles, walls or each other only count in `info["actor_collisions"]`.
+
 ## Paths
 
 `{"id", "kind", "points", "width"}`, all required: `kind` is `"lane"`, `points` has at least two
 `[x, y]` points, `width` is positive. A path is information (a lane for a bot to follow or for a
 viewer to draw); it is not an obstacle.
+
+## Trace files
+
+A run of a scene can be saved as a trace (`synthax.sim.trace`), a separate JSON file that refers to
+the scene by name: `{"scene": name, "dt": seconds per frame, "frames": [...]}`, one frame per control
+step from the reset on, each `{"step": k, "poses": {"ego": [x, y, yaw], <actor id>: [x, y, yaw]},
+"events": [...]}` with the events `{"type": "collision", "with": "wall" or an actor id}`,
+`{"type": "goal"}` and `{"type": "actor_collision", "count": n}`. See `docs/scene_platform.md`,
+"Trace format".
 
 ## Rules across objects
 

@@ -26,6 +26,7 @@
 - 6C: `SceneOracle` and `plan_scene_path` (route on `scene.raster` with the oracle's inflations, smoothing, densifying and pursuit law); same outcome and step count as `OraclePolicy` for level seeds 0 to 29 (world D), equal planned paths, and it reaches the goal of `two_rooms.json` in two consecutive episodes: `src/synthax/sim/oracle.py`, `tests/test_sim_oracle.py`.
 - 6C: `TraceRecorder` (`record(snapshot, info)`, `to_dict`, `save`) and `load_trace`; frames hold every vehicle pose and the step's events (collision, goal, actor_collision): `src/synthax/sim/trace.py`, `tests/test_sim_trace.py`.
 - 6C: `scripts/scene_demo.py` (`two_rooms` plus `crosser_left`, a waypoint follower that despawns, and `crosser_right`, constant velocity; `SceneOracle` drives; prints a text trace every 15 steps and on events; writes `runs/scene_demo_trace.json` or `--out`). Seed 0 ends in a collision with `crosser_right` after 218 steps (219 frames); the test runs it in a subprocess: `scripts/scene_demo.py`, `tests/test_sim_trace.py`.
+- 6C docs: `docs/scene_platform.md` (actors, despawn, collision semantics, scene oracle, trace format, demo, the new duplication) and `docs/scene_format.md` (behaviours in the simulator, collisions, trace files).
 
 ## Files created in Phase 6
 
