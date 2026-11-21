@@ -120,7 +120,7 @@ def test_actors_spawn_after_the_ego_and_snapshot_and_reset():
 
 def test_unimplemented_vehicle_and_reserved_id_are_rejected():
     with SceneWorld() as sw:
-        with pytest.raises(NotImplementedError, match="'car' is not implemented yet"):
-            sw.load(_scene(ego_type="car"))
+        with pytest.raises(NotImplementedError, match="'pedestrian' is not implemented yet"):
+            sw.load(_scene(ego_type="pedestrian"))
         with pytest.raises(ValueError, match="reserved"):
             sw.load(_scene(actors=[_actor("ego", 2.0, 2.0)]))

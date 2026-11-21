@@ -139,9 +139,9 @@ def test_check_env_passes_without_warnings():
 def test_unimplemented_ego_vehicle_is_rejected():
     scene = Scene(
         bounds=Bounds(min=(-5.0, -5.0), max=(5.0, 5.0), walls=True),
-        ego=EgoSpec(VehicleSpec("car"), (0.0, 0.0, 0.0), Goal((4.0, 0.0), 0.4)),
+        ego=EgoSpec(VehicleSpec("pedestrian"), (0.0, 0.0, 0.0), Goal((4.0, 0.0), 0.4)),
     )
-    with pytest.raises(NotImplementedError, match="'car' is not implemented yet"):
+    with pytest.raises(NotImplementedError, match="'pedestrian' is not implemented yet"):
         SceneEnv(scene)
     with pytest.raises(TypeError, match="scene_source"):
         SceneEnv(42)

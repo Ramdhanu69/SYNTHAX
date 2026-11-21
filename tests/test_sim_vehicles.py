@@ -8,7 +8,7 @@ from synthax.scene import VehicleSpec
 from synthax.sim.vehicles import DiffDriveVehicle, make_vehicle
 
 
-@pytest.mark.parametrize("kind", ["car", "pedestrian", "drone"])
+@pytest.mark.parametrize("kind", ["pedestrian", "drone"])
 def test_known_but_unimplemented_types_are_rejected(kind):
     with pytest.raises(NotImplementedError, match=f"'{kind}' is not implemented yet"):
         make_vehicle(VehicleSpec(type=kind))
