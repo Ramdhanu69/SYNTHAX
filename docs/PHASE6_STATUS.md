@@ -24,6 +24,7 @@
 - 6C: `PolicyActor`, `register_policy`, `get_policy` (missing name: `KeyError` listing the registered names); the observation has the ego's layout without noise, aimed at the scene's ego goal; commands use the nominal wheel radius: `src/synthax/sim/actors/policy.py`, `src/synthax/sim/actors/__init__.py`, `tests/test_sim_actors.py`.
 - 6C: actors in `SceneEnv` (built and reset from the scene with the actor stream, one command per control step, applied every physics step); `info["collided_with"]` (`"wall"` for any static body, else the actor id, else None) and `info["actor_collisions"]` (new actor-static and actor-actor contact pairs, checked once per control step); parity unchanged (still exact): `src/synthax/sim/scene_env.py`, `tests/test_sim_actors.py`.
 - 6C: `SceneOracle` and `plan_scene_path` (route on `scene.raster` with the oracle's inflations, smoothing, densifying and pursuit law); same outcome and step count as `OraclePolicy` for level seeds 0 to 29 (world D), equal planned paths, and it reaches the goal of `two_rooms.json` in two consecutive episodes: `src/synthax/sim/oracle.py`, `tests/test_sim_oracle.py`.
+- 6C: `TraceRecorder` (`record(snapshot, info)`, `to_dict`, `save`) and `load_trace`; frames hold every vehicle pose and the step's events (collision, goal, actor_collision): `src/synthax/sim/trace.py`, `tests/test_sim_trace.py`.
 
 ## Files created in Phase 6
 
