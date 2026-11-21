@@ -1,0 +1,31 @@
+# Phase 6 status
+
+Stage 6A in progress. Nothing is pushed. Nothing is BLOCKED.
+
+## Next stage
+
+Finish Stage 6A (see Progress), then 6B.
+
+## Progress
+
+- Schema dataclasses with strict `from_dict` and `to_dict`: `src/synthax/scene/schema.py`, `src/synthax/scene/__init__.py`, `tests/test_scene_schema.py`.
+
+## Files created in Phase 6
+
+- `src/synthax/scene/__init__.py`, `src/synthax/scene/schema.py`
+- `tests/test_scene_schema.py`
+- `docs/PHASE6_STATUS.md`
+
+## Decisions and values
+
+- `PHASE6_PROMPT.md` and `PHASE7_PROMPT.md` were added to `.git/info/exclude` (local, not a tracked file).
+- Behaviour keys by type (the prompt shows only `waypoints`): `stationary` none; `constant_velocity` `speed` (required), `start_delay`; `waypoints` `points`, `speed` (required), `loop`, `on_finish`, `start_delay`, `follow_gap`; `policy` `name` (required). `to_dict` writes every key of the type, so each scene has one canonical form.
+- Required top-level keys: `format`, `version`, `bounds`, `ego`. Optional with defaults: `name`, `description`, `obstacles`, `actors`, `paths`, `metadata`. `vehicle.params` is optional (default `{}`).
+- Obstacle `yaw` exists only on boxes; `height` defaults to 0.5, `tag` to "". Cylinders reject `yaw`.
+- Path `kind`: only `lane` for now.
+- Boundary wall ids are `wall_top`, `wall_bottom`, `wall_right`, `wall_left`; they are not stored in `scene.obstacles`.
+- `scene.schema` repeats `WALL_THICKNESS` (0.3) and the default height (0.5) instead of importing the engine; a test compares them with the engine's.
+
+## Known issues
+
+- `synthax.scene.convert` and `synthax.scene.raster` (later items) import `synthax.engine`, whose `__init__` imports PyBullet. `schema` and `io` do not.
