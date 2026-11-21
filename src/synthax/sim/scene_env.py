@@ -27,6 +27,7 @@ from synthax.scene import Scene, load_scene, validate_scene
 from synthax.scene.convert import level_to_scene
 from synthax.sensors import corrupt_lidar
 
+from .actors import Actor, WorldView, make_actor
 from .scene_world import EGO, SceneWorld
 from .vehicles import make_vehicle
 
@@ -114,6 +115,9 @@ class SceneEnv(gym.Env):
         self._backlash = Backlash(0.0, self._action_dim)
         self._hidden_rng: np.random.Generator | None = None
         self._actor_rng: np.random.Generator | None = None
+        self.actors: list[Actor] = []
+        self._actor_contacts: set[tuple[str, str]] = set()
+        self._actor_collisions = 0
         self._wind_direction = (0.0, 0.0)
         self._gust_phase = 0.0
 
@@ -162,10 +166,15 @@ class SceneEnv(gym.Env):
         (x0, y0), (x1, y1) = scene.bounds.min, scene.bounds.max
         self._diagonal = math.hypot(x1 - x0, y1 - y0)
         self.world.load(scene, **self._ego_overrides(params))
+        self.actors = [make_actor(spec, c) for spec in scene.actors]
+        for actor, spec in zip(self.actors, scene.actors):
+            actor.reset(spec, self._actor_rng)
+        self._actor_contacts = set()
+        self._actor_collisions = 0
         self._steps = 0
         self._prev_action = np.zeros(self._action_dim, dtype=np.float32)
         self._prev_distance = self._goal_distance()
-        return self._observation(), self._info(success=False, collided=False)
+        return self._observation(), self._info(success=False, collided_with=None)
 
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         c = self.config
@@ -175,19 +184,24 @@ class SceneEnv(gym.Env):
         if h is not None:
             command = command + self._hidden_rng.normal(0.0, h.vibration_std, len(command))
         physical = self._physical_command(command)
+        actor_commands = self._actor_commands()
 
-        collided = False
+        collided_with = None
         for i in range(c.substeps):
             self.world.actuate(EGO, physical)
+            for aid, actor_command in actor_commands.items():
+                self.world.actuate(aid, actor_command)
             if h is not None:
                 t = (self._steps * c.substeps + i) / c.physics_hz
                 gust = 1.0 + h.gust_amplitude * math.sin(2.0 * math.pi * t / h.gust_period + self._gust_phase)
                 force = h.wind_fraction * MAX_DRIVE_FORCE * gust
                 self.world.push(EGO, force * self._wind_direction[0], force * self._wind_direction[1])
             self.world.step()
-            if self._collided():
-                collided = True
+            collided_with = self._collided()
+            if collided_with is not None:
                 break
+        collided = collided_with is not None
+        self._count_actor_collisions()
 
         self._steps += 1
         distance = self._goal_distance()
@@ -197,10 +211,38 @@ class SceneEnv(gym.Env):
         self._prev_action = action
 
         terminated, truncated = self._episode_end(success, collided)
-        return self._observation(), reward, terminated, truncated, self._info(success, collided)
+        return self._observation(), reward, terminated, truncated, self._info(success, collided_with)
 
     def close(self) -> None:
         self.world.close()
+
+    # --------------------------------------------------------------- actors
+
+    def _actor_commands(self) -> dict[str, tuple[float, ...]]:
+        """One command per active actor for this control step; despawns actors that ask for it."""
+        view = WorldView(self.world, self._steps / self.config.control_hz)
+        commands = {}
+        for actor in self.actors:
+            if actor.id in self.world.despawned:
+                continue
+            command = actor.act(view)
+            if actor.despawned:
+                self.world.despawn(actor.id)
+            else:
+                commands[actor.id] = command
+        return commands
+
+    def _count_actor_collisions(self) -> None:
+        """Count new actor contacts with static bodies or other actors (the ego's end the episode)."""
+        pairs: set[tuple[str, str]] = set()
+        for actor in self.actors:
+            if actor.id in self.world.despawned:
+                continue
+            static, vehicles = self.world.contacts(actor.id)
+            pairs.update((actor.id, s) for s in static)
+            pairs.update(tuple(sorted((actor.id, v))) for v in vehicles if v != EGO)  # type: ignore[misc]
+        self._actor_collisions += len(pairs - self._actor_contacts)
+        self._actor_contacts = pairs
 
     # ------------------------------------------- vehicle-specific (override)
 
@@ -223,9 +265,12 @@ class SceneEnv(gym.Env):
         yaw_rate = radius * (right - left) / c.track_width
         return speed, yaw_rate
 
-    def _collided(self) -> bool:
+    def _collided(self) -> str | None:
+        """What the ego touches: ``"wall"`` for any static body, else an actor id, else None."""
         static, vehicles = self.world.contacts(EGO)
-        return bool(static or vehicles)
+        if static:
+            return "wall"
+        return vehicles[0] if vehicles else None
 
     def _reward(self, distance: float, success: bool, collided: bool) -> float:
         c = self.config
@@ -267,11 +312,13 @@ class SceneEnv(gym.Env):
         )
         return np.clip(obs, self.observation_space.low, self.observation_space.high).astype(np.float32)
 
-    def _info(self, success: bool, collided: bool) -> dict[str, Any]:
+    def _info(self, success: bool, collided_with: str | None) -> dict[str, Any]:
         return {
             "level_seed": self._level_seed,
             "success": success,
-            "collided": collided,
+            "collided": collided_with is not None,
+            "collided_with": collided_with,
+            "actor_collisions": self._actor_collisions,
             "distance_to_goal": self._goal_distance(),
             "episode_steps": self._steps,
             "domain_params": self._params.to_dict(),

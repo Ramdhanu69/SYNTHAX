@@ -22,6 +22,7 @@
 - 6B: `docs/scene_platform.md` (architecture, running a scene, adding a vehicle type, parity results, throughput 1540 vs 1594 steps/s, ratio 1.035, measured while training ran, the known duplication).
 - 6C: `Actor` interface, `WorldView`, `register_actor`/`make_actor`; scripted `Stationary`, `ConstantVelocity`, `WaypointFollower` (pure pursuit on the points, `loop`, `start_delay`, `on_finish` stop/despawn, `follow_gap` from forward rays); `SceneWorld.despawn` and `SceneWorld.despawned`: `src/synthax/sim/actors/__init__.py`, `src/synthax/sim/actors/base.py`, `src/synthax/sim/actors/scripted.py`, `src/synthax/sim/scene_world.py`, `tests/test_sim_actors.py`.
 - 6C: `PolicyActor`, `register_policy`, `get_policy` (missing name: `KeyError` listing the registered names); the observation has the ego's layout without noise, aimed at the scene's ego goal; commands use the nominal wheel radius: `src/synthax/sim/actors/policy.py`, `src/synthax/sim/actors/__init__.py`, `tests/test_sim_actors.py`.
+- 6C: actors in `SceneEnv` (built and reset from the scene with the actor stream, one command per control step, applied every physics step); `info["collided_with"]` (`"wall"` for any static body, else the actor id, else None) and `info["actor_collisions"]` (new actor-static and actor-actor contact pairs, checked once per control step); parity unchanged (still exact): `src/synthax/sim/scene_env.py`, `tests/test_sim_actors.py`.
 
 ## Files created in Phase 6
 
