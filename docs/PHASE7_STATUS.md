@@ -13,6 +13,8 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - 7A.3 Traffic bots `TrafficCar` (with `Track`, `SpeedController`, `pursuit_steer`, `follow_limit`), `CarSceneEnv` (car ego and car bots on `SceneEnv`), `JunctionSource`, `junction_config()` (40 s timeout): `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`. The 200-episode bot check with the scripted driver is part of the oracle runs (7A.4).
 - 7A.4 `JunctionOracle`: `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`. **Acceptance met with the first version (no tuning round needed):** 300 of 300 successes, 0 collisions, 0 timeouts (level seeds 40000 to 40099 at levels 0, 1, 2); 0 bot collisions in the 200 episodes at levels 1 and 2. No failures to explain.
 - 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report: `docs/junction_oracle.md` (2 workers, 147 s).
+- 7A.6 `docs/junction.md` (first version: scenario, scale note, car model, traffic rules and levels, oracle logic and measured results).
+- 7A.7 Pedestrians (stretch): **skipped.** Registering a `pedestrian` vehicle would break the three Phase 6 "unimplemented vehicle type" tests that now use `pedestrian`; it needs another owner-approved edit (to `drone`).
 
 ## Files created in Phase 7
 
@@ -20,7 +22,7 @@ Continue Stage 7A at the first item not listed under Progress (`PHASE7_PROMPT.md
 - `src/synthax/scene/scenarios/__init__.py`, `src/synthax/scene/scenarios/junction.py`, `tests/test_junction_scene.py`
 - `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`
 - `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`
-- `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`, `docs/junction_oracle.md`
+- `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`, `docs/junction_oracle.md`, `docs/junction.md`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
