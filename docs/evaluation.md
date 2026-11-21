@@ -1,44 +1,80 @@
 # Evaluation definitions
 
-**DRAFT: awaiting owner approval**
+Approved by the owner on 2026-11-21. These definitions, the primary metric and the world
+strengths are fixed before any Model B or new Model A is evaluated. Any later change is
+recorded in `docs/HANDOFF.md` with its reason and stated in the report.
 
-The source proposal used the terms below without defining them. Everything here is a
-proposal. No evaluation code exists or should be written until it is approved.
+## Models and seeds
 
-## D / R / E worlds
+| Item | Decision |
+| --- | --- |
+| Model A | PPO `[64, 64]`, 8 environments, `n_steps` 512, batch 256, 10 epochs, learning rate 3e-4 decaying linearly to 0, reward-only VecNormalize, entropy 0, randomization off, 5,000,000 steps (the `model_a_v4` configuration). |
+| Model B | Exactly the same, with randomization on (default registry at `k = 1`). |
+| Training seeds | 5 per model (0 to 4): `model_a_v4` (seed 0), `model_a_s1` to `model_a_s4`, `model_b_s0` to `model_b_s4`. |
+| Checkpoint selection | Best checkpoint on all 100 validation levels (20000 to 20099), every 250,000 steps, in the model's own training world: Model A nominal, Model B randomized at `k = 1` with parameters drawn deterministically from the level seed. |
+| Evaluation levels | 30000 to 30999, used only by the Phase 5 final evaluation. One deterministic episode per level. |
 
-| Letter | Name | Proposal |
+## Worlds
+
+| Letter | Name | Definition |
 | --- | --- | --- |
-| D | Default | The nominal parameters that Model A trains on. |
-| R | Randomized | Parameters sampled inside the training ranges. This is what Model B sees in training. |
-| E | Extrapolated | Parameters scaled beyond the training ranges, plus the held-out reality proxy (HRP) effects that are absent from the parameter registry, such as an unmodeled wind force or motor vibration. |
+| D | Default | Nominal parameters, no hidden effects. Same as `k = 0`. |
+| R | Randomized | Parameters sampled from the registry at `k = 1` (the training range). |
+| E | Extrapolated | Parameters sampled at `k = 3`. Hard limits still clip. No extra guard (the analytic rules cannot reject a set inside the hard limits; the corner sweep found none). |
+| HRP | Held-out reality proxy | Nominal parameters plus hidden effects that are not in the registry and that no training run can sample (below). |
 
-The HRP is not just another randomized setting: its effects are never in the registry, so
-no training run can have sampled them.
+In every world the environment seed equals the level seed, so the parameter draws (and the
+hidden-effect draws) are a deterministic function of the level seed and the world. **Both
+models face identical episodes.** The same level seed gives the same underlying uniform draws
+at every `k`, so the worlds R, E and the curve points share their random numbers.
+
+### HRP hidden effects
+
+- **Wind**: a horizontal force on the robot body. Direction drawn per episode, uniform in
+  [0, 2 pi). Magnitude `wind_fraction * MAX_DRIVE_FORCE * (1 + gust_amplitude * sin(2 pi t /
+  gust_period + phase))`, phase drawn per episode.
+- **Motor vibration**: zero-mean Gaussian noise added to each normalized wheel command after
+  backlash, every control step, standard deviation `vibration_std`.
+
+Starting strengths: `wind_fraction` 0.25, `gust_amplitude` 0.5, `gust_period` 5 s,
+`vibration_std` 0.15. The strengths may be adjusted with the scripted oracle only, never a
+trained model: the oracle must still solve at least 90% of HRP levels, and the effect must be
+measurable in the oracle's steps or collision rate. The final strengths and the oracle numbers
+are recorded below before any policy is evaluated.
+
+## Extrapolation curve
+
+`k` from 0 to 3 in steps of 0.5 (7 points). `k = 0` is world D and `k = 1` is the training
+range. Each point uses levels 30000 to 30499. If evaluating all 10 models would take more than
+about 90 minutes, the curve drops to 300 levels per point; that change is recorded before any
+result exists.
 
 ## Scores
 
-**Reality Gap Score** = (success rate in D − success rate in HRP) / success rate in D.
-Lower is better. It is undefined when the success rate in D is 0, and how to handle that
-case is an open question.
+**Reality Gap Score** = (success rate in D − success rate in HRP) / success rate in D. Lower
+is better. Reported as "n/a" when the success rate in D is 0.
 
-**Extrapolation AUC** = the area under the success-rate curve as the range scale `k` goes
-from 0 (nominal parameters) up to a maximum, normalized to the range 0 to 1. Higher is
-better. The maximum `k` and the number of points on the curve are still to be chosen.
+**Extrapolation AUC** = the trapezoid area under the success-rate curve over the 7 `k` points,
+divided by the `k` span (3), so it lies in 0 to 1. Higher is better.
 
-## Significance
+## Primary metric and significance
 
-Success criterion 3 asks for a statistically significant improvement of Model B over
-Model A in the held-out world. Proposal:
+**Primary metric: success rate in the HRP world**, compared across the 5 training seeds of each
+model. Secondary: Reality Gap Score, Extrapolation AUC, success in E and in R (and in D).
 
-- At least 10 independent training seeds per model.
-- A one-sided Mann-Whitney U test at the 0.05 level.
-- A bootstrap 95% confidence interval on the difference, and an effect size.
+Success criterion 3 asks for a statistically significant improvement of Model B over Model A
+in the held-out world. Test, on the per-seed metric:
 
-The seed ranges used to test the trained policies are in `docs/seeds.md`.
+- One-sided exact permutation test of the Mann-Whitney U statistic (Model B better than
+  Model A) at the 0.05 level. With 5 against 5 there are 252 splits, so the smallest
+  possible p is 1/252, about 0.004.
+- A bootstrap 95% confidence interval on the difference of means over training seeds.
+- Cliff's delta as the effect size.
 
-## Open questions for the owner
+The p-value, interval and delta are reported whatever they are. A null or negative result is
+reported as such.
 
-- Do you approve the D, R and E definitions above?
-- What maximum `k` and how many points define the Extrapolation AUC curve?
-- What is the Phase 4 success-rate target that Model A must reach on nominal levels?
+**Honesty note**: Model A seed 0 (`model_a_v4`) was the configuration tuned on, which favours
+Model A slightly. The report says so.
+
+The seed ranges are in `docs/seeds.md`.
