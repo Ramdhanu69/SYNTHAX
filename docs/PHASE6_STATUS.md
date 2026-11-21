@@ -1,10 +1,12 @@
 # Phase 6 status
 
-**Stages 6A and 6B are done. Stage 6C is not.** Nothing is pushed. Nothing is BLOCKED.
+**Stages 6A, 6B and 6C are done. Phase 6 is done except the consolidation step, which is pending: it needs Phase 5 Stage E** (`docs/HANDOFF.md` says Stage E is not done). Nothing is pushed. Nothing is BLOCKED.
 
 ## Next stage
 
-**Stage 6C** (actors, actor collision semantics, `SceneOracle`, trace recorder, `scripts/scene_demo.py`, `tests/test_sim_actors.py`, doc extensions, conditional consolidation), as in `PHASE6_PROMPT.md`. Exact first step: create `src/synthax/sim/actors/base.py` with the `Actor` interface.
+Phase 6 is done. Next: `PHASE7_PROMPT.md` (a car at a road junction).
+
+**Consolidation pending: needs Phase 5 Stage E.** When `docs/HANDOFF.md` says Stage E is done, do `PHASE6_PROMPT.md` Stage 6C item 8: register `Synthax-Scene-v0` in `src/synthax/__init__.py` with a string entry point (own commit, full suite), a "Scenes" section in `README.md`, an entry in `ROADMAP.md`, one line in `docs/PROGRESS.md`, and a pointer to this file in `docs/HANDOFF.md` (HANDOFF last).
 
 ## Progress
 
@@ -36,6 +38,8 @@
 - `docs/scene_format.md`, `docs/seeds_scenes.md`, `docs/PHASE6_STATUS.md`
 - 6B: `src/synthax/sim/__init__.py`, `src/synthax/sim/scene_world.py`, `src/synthax/sim/scene_env.py`, `src/synthax/sim/vehicles/__init__.py`, `src/synthax/sim/vehicles/tyre.py`, `src/synthax/sim/vehicles/base.py`, `src/synthax/sim/vehicles/diffdrive.py`
 - 6B: `tests/test_sim_tyre.py`, `tests/test_sim_vehicles.py`, `tests/test_sim_world.py`, `tests/test_sim_parity.py`, `docs/scene_platform.md`
+- 6C: `src/synthax/sim/actors/__init__.py`, `src/synthax/sim/actors/base.py`, `src/synthax/sim/actors/scripted.py`, `src/synthax/sim/actors/policy.py`, `src/synthax/sim/oracle.py`, `src/synthax/sim/trace.py`, `scripts/scene_demo.py`
+- 6C: `tests/test_sim_actors.py`, `tests/test_sim_oracle.py`, `tests/test_sim_trace.py`
 
 ## Decisions and values
 
@@ -64,6 +68,18 @@
 - Raycasts at a box corner differ from the sharp-corner value by about 4e-4 m (PyBullet collision margin); faces and cylinders are exact to 1e-6. The rotated-box test hits a face.
 - `gym.make("Synthax-Scene-v0", scene_source=..., config=...)` needs `import synthax.sim` first until the 6C consolidation.
 
+### Stage 6C decisions
+
+- Tests are split by module as in 6B: `test_sim_actors.py` (scripted and policy actors, despawn, follow gap, actors in `SceneEnv`, collision semantics, LiDAR, determinism, streams), `test_sim_oracle.py`, `test_sim_trace.py` (trace and the demo script).
+- Actor commands are physical (diffdrive: speed m/s, yaw rate rad/s), computed once per control step before the physics steps and applied on every physics step. Actors act in scene order; one that despawns is removed before the later actors look.
+- Scene format version 1 has no jitter field, so no actor draws from the actor stream yet (it is passed to every `Actor.reset`). Adding jitter needs a format version 2 field.
+- `PolicyActor`: version 1 gives actors no goal, so its observation aims at the scene's ego goal; no sensor noise; nominal wheel radius; previous action is its own.
+- Waypoint follower constants: reach 0.15 m, slowdown 0.5 (as the oracle), arrival speed limit 1/s × distance on the last point (stop), yaw rate clipped to `config.max_yaw_rate`. `follow_gap`: 5 rays over ±0.3 rad, range front + gap + 2 m, speed limit 1/s × (gap − follow_gap). Any body ahead counts (walls too).
+- Despawn: moved to (bounds.max x + 1000 + 10 × vehicle index, bounds.max y + 1000), velocity zeroed, mass 0 (static), collision mask 0. Still listed in `snapshot()`.
+- `collided_with`: `"wall"` for any static body (obstacles of every tag too), which wins over an actor in the same physics step. `actor_collisions`: new (actor, static) and (actor, actor) contact pairs, read once per control step; a staying pair counts once.
+- `SceneOracle` restarts its route when `env._steps == 0` (needed for a fixed scene, which is the same object every episode); it ignores actors.
+- Trace: events are stored inside each frame (the prompt's top-level shape has only `scene`, `dt`, `frames`); `dt` is one control step.
+
 ## Measured numbers
 
 Machine and software: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5. Measured while the Phase 5 training job ran in the background.
@@ -80,13 +96,18 @@ Machine and software: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gy
 | 6B new tests (`tests/test_sim_*.py`) | 53 passed; `test_sim_parity.py` about 17 s, the others under 3 s each |
 | 6B parity (`SceneEnv` vs `SynthaxEnv`) | exactly equal at every step, no tolerance used (details in `docs/scene_platform.md`) |
 | 6B throughput, world D, 4 s each, training running | `SynthaxEnv` 1540, `SceneEnv` 1594 control steps/s, ratio 1.035 (one run each) |
+| 6C full suite | 454 passed, 1 skipped in 266 s (training may have been running) |
+| 6C new tests | `test_sim_actors.py` 14 passed about 3 s; `test_sim_oracle.py` 5 passed about 19 s; `test_sim_trace.py` 4 passed about 2 s |
+| 6C parity after adding actors | still exactly equal (`test_sim_parity.py` unchanged and passing) |
+| 6C `SceneOracle` vs `OraclePolicy`, level seeds 0 to 29, world D | same success, collision and step count for all 30 |
+| 6C demo (`scripts/scene_demo.py`, seed 0) | collision with `crosser_right` after 218 steps, 219 frames, 0 actor collisions |
 
 ## Not done
 
-- Stage 6C. Nothing in `sim/actors/`, `sim/oracle.py`, `sim/trace.py` or `scripts/scene_demo.py` exists yet.
-- The consolidation step of 6C (check `docs/HANDOFF.md` for "Phase 5 Stage E is done" first).
+- Consolidation pending: needs Phase 5 Stage E (checked `docs/HANDOFF.md` on 2026-11-21: "Stage T (training) and Stage E (evaluation and report) are not done"). `src/synthax/__init__.py`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md` and `docs/HANDOFF.md` were not touched.
 
 ## Known issues
 
 - `synthax.scene.convert` and `synthax.scene.raster` import `synthax.engine`, whose `__init__` imports PyBullet. `schema`, `io` and the package `__init__` do not (checked: `import synthax.scene` leaves `pybullet`, `synthax.engine` and `torch` unloaded; Gymnasium is loaded by the existing `synthax/__init__.py`).
-- Open questions for the owner: none blocking. Behaviour keys, the `lane` path kind and the closed point tests are my reading of the prompt (see Decisions).
+- Actor contacts are read once per control step, so a contact shorter than one control step (33 ms) can be missed by `actor_collisions`.
+- Open questions for the owner: none blocking. Behaviour keys, the `lane` path kind and the closed point tests are my reading of the prompt (see Decisions). 6C: should actors get their own goal and jitter fields in a format version 2 (the policy actor now aims at the ego goal)?
