@@ -1,10 +1,10 @@
 # Phase 7 status
 
-**Stage 7A is done** (items 1 to 6; the stretch item 7, pedestrians, is skipped). Nothing is pushed. Nothing is BLOCKED.
+**Stage 7A is done** (items 1 to 6; the stretch item 7, pedestrians, is skipped). **Stage 7B is done** (items 1 to 7, and the owner's extra level 3 oracle run). Nothing is pushed. Nothing is BLOCKED.
 
 ## Next stage
 
-**Stage 7B** (`PHASE7_PROMPT.md`): `JunctionEnv` as a subclass of `CarSceneEnv` (itself a `SceneEnv` subclass in `src/synthax/sim/car_env.py`), registered as `Synthax-Junction-v0` in `synthax/sim/__init__.py`'s import chain (a Phase 6 file: needs the owner's approval under the edit freeze, as the 7A edits did); then `scripts/train_junction.py`, `scripts/evaluate_junction.py` and the `docs/junction.md` update. Reuse `JunctionSource`, `junction_config()`, `info["min_clearance"]` and `JunctionOracle` from 7A.
+**Stage 7C** (`PHASE7_PROMPT.md`), which needs an idle CPU. First run its start check: no Phase 5 training or evaluation may be running, and `docs/HANDOFF.md` must say Stage E is done. Otherwise record "7C waiting for Phase 5" here and stop. Then train `car_a_v1` with `python scripts/train_junction.py --run-name car_a_v1 --total-timesteps 2000000 --seed 0 --randomization off --traffic-levels 0,1,2` (in the background, output to `train.log`), log it in `docs/junction_training.md`, and evaluate once with `scripts/evaluate_junction.py`, using `--model oracle` for the reference.
 
 ## Progress
 
@@ -14,12 +14,12 @@
 - 7A.4 `JunctionOracle`: `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`. **Acceptance met with the first version (no tuning round needed):** 300 of 300 successes, 0 collisions, 0 timeouts (level seeds 40000 to 40099 at levels 0, 1, 2); 0 bot collisions in the 200 episodes at levels 1 and 2. No failures to explain.
 - 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report: `docs/junction_oracle.md` (2 workers, 147 s).
 - 7A.6 `docs/junction.md` (first version: scenario, scale note, car model, traffic rules and levels, oracle logic and measured results).
+- 7A.7 Pedestrians (stretch): **skipped.** Registering a `pedestrian` vehicle would break the three Phase 6 "unimplemented vehicle type" tests that now use `pedestrian`; it needs another owner-approved edit (to `drone`). Owner decision 2026-11-22: skip pedestrians in Phase 7.
 - 7B.0 (owner request) Oracle at traffic level 3, level seeds 40000 to 40099, world D: 100 of 100 successes (Wilson 0.96 to 1.00), 0 collisions, 0 timeouts, median time to goal 18.3 s, median wait at the line 10.2 s, minimum clearance 0.241 m, 0 bot collisions (2 workers, 73 s). Appended to `docs/junction_oracle.md` as its own section.
 - 7B.1-4 `JunctionEnv` (`Synthax-Junction-v0`, options `traffic_level`, `drive_side`, `perception`, `config`), observation, route-progress reward, `info` keys, streams: `src/synthax/sim/junction_env.py`, `tests/test_junction_env.py` (15 tests, about 16 s). Registration line added to `src/synthax/sim/__init__.py` (owner approved 2026-11-22).
 - 7B.5 `scripts/train_junction.py` (PPO as specified; imports `TrainConfig`, `EpisodeRates`, `Validation`, `Tee`, `git_commit`, `latest_checkpoint` from `scripts/train.py`, which imports cleanly; its only side effect is registering `Synthax-v0`), `tests/test_train_junction.py` (2,048-step smoke run on 2 environments, about 27 s). `--resume` checked by hand (1,024 then 2,048 steps).
 - 7B.6 `scripts/evaluate_junction.py` (worlds D, R, E, T+; `--model <zip>` with `--vecnormalize`, or `--model oracle` for the 7C reference; `--workers`, `--start-seed` default 60000, `--levels` default 300; JSON per episode and Markdown with Wilson intervals by world, intent and traffic level), `tests/test_evaluate_junction.py` (untrained policy in all four worlds and the oracle in D and T+, on development seeds 40000 and 40001, about 35 s).
 - 7B.7 `docs/junction.md` updated: the sidewalk (kept, owner approved), the level 3 oracle result, the environment contract (options, action, observation table, reward, episode end, `info`, random streams, speed), training and evaluation, the oracle example on `JunctionEnv`.
-- 7A.7 Pedestrians (stretch): **skipped.** Registering a `pedestrian` vehicle would break the three Phase 6 "unimplemented vehicle type" tests that now use `pedestrian`; it needs another owner-approved edit (to `drone`).
 
 ## Files created in Phase 7
 
@@ -28,11 +28,13 @@
 - `src/synthax/sim/actors/traffic.py`, `src/synthax/sim/car_env.py`, `tests/test_junction_traffic.py`
 - `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`
 - `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`, `docs/junction_oracle.md`, `docs/junction.md`
+- 7B: `src/synthax/sim/junction_env.py`, `tests/test_junction_env.py`, `scripts/train_junction.py`, `tests/test_train_junction.py`, `scripts/evaluate_junction.py`, `tests/test_evaluate_junction.py`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
 - `src/synthax/sim/vehicles/__init__.py`: imports and exports `CarVehicle` (registers type `car`).
 - `tests/test_sim_vehicles.py`, `tests/test_sim_world.py`, `tests/test_sim_parity.py`: the unimplemented-type checks use `pedestrian`, since `car` now exists. No parity check changed.
+- `src/synthax/sim/__init__.py` (2026-11-22): one line registering `Synthax-Junction-v0` with the string entry point `synthax.sim.junction_env:JunctionEnv`.
 - `src/synthax/scene/schema.py`: `PATH_KINDS = ("lane", "route")`. `docs/scene_format.md` still says only `lane` (not edited).
 
 ## Decisions and values
@@ -55,6 +57,14 @@
 - `CarSceneEnv`: action `(steer, throttle)` goes to the car unchanged (after the delay, backlash and vibration of `SceneEnv`); domain parameters set `mass`, `lateral_friction` and `speed_scale = wheel_radius / EnvConfig.wheel_radius`; `info["min_clearance"]` = smallest closest-points distance from the ego to any active actor, read once per control step, capped at 6 m. SceneEnv builds registry actors in `reset` and `CarSceneEnv` replaces them (no actor draws from the actor stream). Observation, reward and termination are still `SceneEnv`'s until `JunctionEnv` (7B).
 - `JunctionOracle` (tuning round 0, untuned): pure pursuit on `ego_route` (lookahead 0.5 m), cruise 1.0 m/s, lateral acceleration 1.5 m/s^2; approaches the stop line with sqrt(2 x 1.5 m/s^2 x distance) so the front bumper stops 0.05 m before it, then waits until `clear_to_go()`. Gap check: ego swept from rest along its route (0.2 s reaction, 1.0 m/s^2, at most 1.0 m/s, 0.1 s steps) until its rear is 0.2 m past the zone; each active bot may be anywhere from its current route position to the farthest it could reach (start delay, speed rising at 2 m/s^2 to max(current, route speed)), 0.5 s early; conflict when such a place is within 0.85 m along and 0.45 m across the ego's predicted pose. While going: follows cars heading the same way (gap 0.3 m) and brakes for anything on the route (gap 0.1 m). Throttle from the car's own target speed (privileged).
 - `JunctionSource(traffic_level)`: `scene(level_seed)` = `generate_junction(level_seed, level)`; a tuple of levels is cycled by `level_seed % len(levels)`.
+- `JunctionEnv(traffic_level=(0, 1, 2), drive_side="left", perception="lidar+tracks", config=None)`: subclass of `CarSceneEnv`; `config` defaults to `junction_config()` (40 s). Default traffic levels (0, 1, 2), the 7C training mix. Traffic levels outside 0 to 3 and unknown perceptions raise `ValueError`.
+- Observation (39 values with `lidar+tracks`; 27 with `lidar`, 23 with `tracks`, because a missing sensor's block is left out, not zeroed): LiDAR / 6 m; cross-track error / 1 m (signed, positive left of the route); heading error / pi; route fraction left; intent one-hot (straight, left, right); speed / 1.5 m/s; yaw rate / 2.89 rad/s (1.5 x tan 30 deg / 0.30); steering / 30 deg; previous action; 3 tracks x (rel x, rel y) / 6 m and (rel vx, rel vy) / 3 m/s in the ego frame, nearest first by centre distance, within 6 m, zero padded. Everything clipped to [-1, 1].
+- Route position: projection of the ego centre on `ego_route` (the 7A `Track`, 0.05 m points), searched only from the last position to 1 m ahead, so it never goes backwards. Reward = `progress_weight` x (position change) - `time_penalty` - `collision_penalty` + `goal_bonus` (1, 0.01, 10, 10 from `EnvConfig`).
+- Tracks: true bot pose and world velocity (PyBullet base velocity), minus the ego's; each track is dropped with probability `lidar_dropout` and its position noised with `lidar_noise_std`, both from the episode's noise generator (the one the LiDAR uses); velocities are not noised. Despawned bots are skipped; bots waiting for their start delay are tracked (standing still).
+- `info["traffic_level"]` and `info["intent"]` come from the scene metadata.
+- Streams: unchanged from `SceneEnv`; the traffic only touches the level seed. Test: the `domain_params` of three successive episodes are equal at traffic levels 0, 1 and 3 for the same environment seed.
+- `train_junction.py`: `JunctionTrainConfig` subclasses `train.py`'s `TrainConfig` with the junction defaults (linear learning rate, reward-only `VecNormalize`, validation every 250,000 steps on 100 levels from 50000, `traffic_levels`). `JunctionValidation` subclasses `train.py`'s `Validation` and swaps its `Synthax-v0` environment for a `JunctionEnv` in the run's world (the parent builds and the child closes one throwaway `Synthax-v0` environment; this avoids editing `train.py`). Training level seeds are drawn by each environment (0 to 2^31 - 2), as in Phase 5.
+- `evaluate_junction.py`: worlds D (nominal, levels 0 to 2 cycled), R (k = 1, levels 0 to 2), E (k = 3, levels 0 to 2), T+ (nominal, level 3); environment seed = level seed; `collided_with` reduced to `wall` or `bot`; `--model oracle` runs `JunctionOracle` in place of a policy.
 
 ## Measured numbers
 
@@ -74,17 +84,29 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 | Oracle, seeds 40000 to 40099 x levels 0, 1, 2 (300 episodes, world D) | 300 successes (Wilson 0.99 to 1.00), 0 collisions, 0 timeouts; median time to goal 8.7 s; minimum clearance to a bot 0.243 m; 0 bot collisions (`docs/junction_oracle.md`) |
 | Oracle waits at the stop line longer than 0.1 s (same seeds) | level 1: 21 of 100 episodes (mean 0.8 s, max 12.2 s); level 2: 45 of 100 (mean 2.6 s, max 15.6 s) |
 | Oracle at level 2, one process, while the 2-worker run used the CPU | about 135 control steps/s (not a clean benchmark) |
+| Oracle, seeds 40000 to 40099 at level 3 (world D, owner request) | 100 successes (Wilson 0.96 to 1.00), 0 collisions, 0 timeouts; median time to goal 18.3 s; median wait at the line 10.2 s; minimum clearance 0.241 m; 0 bot collisions; 2 workers, 73 s |
+| `JunctionEnv` with the oracle, one process, level seeds 40000 to 40002 (one other Python process running, not a clean benchmark) | level 0: about 920 control steps/s; level 2: about 390 |
+| 7B new test files | `test_junction_env.py` 15 passed (about 16 s), `test_train_junction.py` 1 (about 27 s), `test_evaluate_junction.py` 2 (about 35 s) |
+| 7B full suite (end of stage) | 523 passed, 1 skipped (scipy cross-check) in 242 s; Phase 6 parity tests pass unchanged |
 
 ## Known issues
 
-- Speed: the bots' Python logic (route projections for the junction rule and following, every control step) makes junction episodes slower than plain scenes: about 730 control steps/s with a parked ego (one process, while nothing else ran) and about 135 steps/s with the oracle at level 2 (measured while 2 other workers ran). Worth a clean benchmark and possibly caching before 7B training.
+- Speed: the bots' Python logic (route projections for the junction rule and following, every control step) makes junction episodes slower than plain scenes: about 730 control steps/s with a parked ego (one process, while nothing else ran) and about 135 steps/s with the oracle at level 2 (measured while 2 other workers ran). Worth a clean benchmark and possibly caching before 7B training. In 7B, one `JunctionEnv` process ran at about 920 steps/s at level 0 and 390 at level 2 with the oracle. 7C training throughput is not measured yet.
 - `info["min_clearance"]` and the actor collision count are read once per control step (33 ms), not every physics step.
 - `docs/scene_format.md` (Phase 6) still lists only the path kind `lane`; `route` is documented in `docs/junction.md`. Not edited because of the freeze.
 - `CarSceneEnv` builds `SceneEnv`'s registry actors in `reset` and then replaces them with `TrafficCar` bots (no actor draws from the actor stream, so this changes no random stream). A small hook in `SceneEnv` would be cleaner but needs a Phase 6 edit.
 - The oracle's throttle reads the car's own target speed (privileged), and its gap check assumes nominal acceleration; under randomization (7C's worlds R and E) it is a reference, not tuned.
+- Training level seeds are drawn by each environment from 0 to 2^31 - 2, so a training episode can fall in the validation or held-out ranges (probability about 1e-5 per episode), as in Phase 5.
+- Tracks are sorted and cut by centre distance, not closest points; track velocities are not noised.
+- `train_junction.py`'s validation builds and closes one unused `Synthax-v0` environment, a side effect of reusing `train.py`'s `Validation` without editing it.
+
+## Owner answers (2026-11-22)
+
+- Registering `Synthax-Junction-v0` in `synthax/sim/__init__.py`: yes, one line (done).
+- The 0.25 m sidewalk: keep it and document it in `docs/junction.md` (done).
+- Pedestrians: skip in Phase 7; no change needed.
+- Extra: run the oracle on 100 seeds at traffic level 3 and record it in `docs/junction_oracle.md` (done).
 
 ## Open questions for the owner
 
-- 7B must register `Synthax-Junction-v0` inside `synthax/sim/__init__.py` (a Phase 6 file). May I make that one-line edit, as with the 7A edits?
-- The 0.25 m sidewalk between road and buildings is my addition (see Decisions). Keep it?
-- Pedestrians (stretch) need `pedestrian` to become a real vehicle type, so the three Phase 6 unimplemented-type tests would switch to `drone`. Do it later, or drop the stretch?
+- None before 7C. 7C's start check decides whether training may begin (Phase 5 Stage E must be done and no Phase 5 job running).
