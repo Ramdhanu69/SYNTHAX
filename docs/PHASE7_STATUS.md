@@ -14,6 +14,7 @@
 - 7A.4 `JunctionOracle`: `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`. **Acceptance met with the first version (no tuning round needed):** 300 of 300 successes, 0 collisions, 0 timeouts (level seeds 40000 to 40099 at levels 0, 1, 2); 0 bot collisions in the 200 episodes at levels 1 and 2. No failures to explain.
 - 7A.5 `scripts/run_junction_oracle.py` (`--first`, `--count`, `--levels`, `--workers`, `--chunk`, `--out`; spawn pool; Markdown with Wilson intervals by level and intent, failures table, machine and versions): `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`. Report: `docs/junction_oracle.md` (2 workers, 147 s).
 - 7A.6 `docs/junction.md` (first version: scenario, scale note, car model, traffic rules and levels, oracle logic and measured results).
+- 7B.0 (owner request) Oracle at traffic level 3, level seeds 40000 to 40099, world D: 100 of 100 successes (Wilson 0.96 to 1.00), 0 collisions, 0 timeouts, median time to goal 18.3 s, median wait at the line 10.2 s, minimum clearance 0.241 m, 0 bot collisions (2 workers, 73 s). Appended to `docs/junction_oracle.md` as its own section.
 - 7A.7 Pedestrians (stretch): **skipped.** Registering a `pedestrian` vehicle would break the three Phase 6 "unimplemented vehicle type" tests that now use `pedestrian`; it needs another owner-approved edit (to `drone`).
 
 ## Files created in Phase 7
