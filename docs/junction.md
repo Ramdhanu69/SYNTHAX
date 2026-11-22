@@ -3,8 +3,9 @@
 An ego car approaches a four-way road junction and must cross or turn through it without
 touching anything, among traffic bots. Every episode is a seeded, live simulation: the level seed
 fixes the junction, the ego's intent and the traffic, and a different seed gives a different
-scenario. This is the first version (Stage 7A: car, junction, traffic, scripted driver). The
-environment contract and training results come in Stages 7B and 7C.
+scenario. Stage 7A built the car, the junction, the traffic and a scripted driver. Stage 7B built
+the environment `Synthax-Junction-v0` and the training and evaluation scripts. Training results
+come in Stage 7C.
 
 ## Scale
 
@@ -21,9 +22,12 @@ data, no PyBullet):
   arms run along the axes.
 - One lane per direction, `lane_width` 0.55 m, and a 0.25 m sidewalk strip between each road edge
   and a building. The four corner blocks (tag `building`) are squares from ±0.8 m out to the
-  bounds, so the roads form a plus shape and each arm is 4.2 m long. The sidewalk is a design
-  choice: with kerbs at the road edge, a car whose smallest turning radius is 0.52 m could not
-  make the short turn inside its lane (lane centre radius 0.275 m).
+  bounds, so the roads form a plus shape and each arm is 4.2 m long. The sidewalk was not in the
+  original plan; it was added in 7A, and the owner approved keeping it. Without it, the kerbs
+  would sit at the road edge, and a car whose smallest turning radius is 0.52 m could not make
+  the short turn inside its lane (lane centre radius 0.275 m). The sidewalk is flat open space,
+  not a separate body. A car may cross it without a collision, and only the buildings and the
+  boundary walls end an episode. `JunctionConfig(sidewalk=...)` sets its width (0.25 m by default).
 - Lane centre lines are paths of kind `lane` (`lane_<arm>_in`, `lane_<arm>_out`).
 - The conflict zone is the square |x|, |y| <= 0.8 m (`metadata.zone`). The stop line
   (`metadata.stop_line`) crosses the ego's lane at y = -0.8 m.
@@ -128,13 +132,120 @@ the 200 episodes at levels 1 and 2. The oracle waited at the line for more than 
 100 episodes at level 1 and 45 of the 100 at level 2, for up to 15.6 s. In the other episodes the
 junction was clear when it arrived.
 
-## Running it
+Traffic level 3 (dense and fast, a held-out world; the oracle was not tuned for it), the same
+level seeds: 100 of 100 successes (Wilson 0.96 to 1.00), no collision, no timeout, median time to
+goal 18.3 s, median wait at the line 10.2 s, smallest clearance 0.241 m, no bot collisions. Dense
+traffic about doubles the time to goal, mostly by waiting at the line; the smallest clearance is about
+the same as at levels 0 to 2.
+
+## The environment: `Synthax-Junction-v0`
+
+`JunctionEnv` (`src/synthax/sim/junction_env.py`) subclasses `CarSceneEnv`, which subclasses
+`SceneEnv`. Importing `synthax.sim` registers it:
 
 ```python
-from synthax.sim.car_env import CarSceneEnv, JunctionSource, junction_config
+import gymnasium as gym
+import synthax.sim  # registers Synthax-Junction-v0
+
+env = gym.make("Synthax-Junction-v0", traffic_level=(0, 1, 2), drive_side="left", perception="lidar+tracks")
+obs, info = env.reset(seed=0, options={"level_seed": 40007})
+```
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `traffic_level` | 0 to 3, or a tuple of levels; level `levels[level_seed % len(levels)]` is used for each episode | `(0, 1, 2)` |
+| `drive_side` | `"left"` (India) or `"right"` (the mirror image of the same seed) | `"left"` |
+| `perception` | `"lidar"`, `"tracks"` or `"lidar+tracks"` | `"lidar+tracks"` |
+| `config` | an `EnvConfig`; `randomization` and `hidden_effects` work as in Phase 5 | `junction_config()` (40 s) |
+
+**Action**: `Box(-1, 1, (2,))`, the car's `(steer, throttle)`. Command delay, backlash and the
+hidden effects' vibration act on it as in `SceneEnv`.
+
+**Observation**: flat float32, and every value is in [-1, 1]. The blocks come in this order. The
+LiDAR block is present only when `perception` includes `lidar`, and the track block only when it
+includes `tracks`, so the size is 39 (`lidar+tracks`), 27 (`lidar`) or 23 (`tracks`).
+
+| Block | Size | Value |
+| --- | --- | --- |
+| LiDAR | 16 | range / 6 m, with the episode's LiDAR noise and dropout; it sees bots |
+| Cross-track error | 1 | signed distance of the ego centre left of the route / 1 m, clipped |
+| Heading error | 1 | (route heading - ego yaw) / pi, wrapped |
+| Route left | 1 | fraction of the route length still ahead |
+| Intent | 3 | one-hot: straight, left, right |
+| Speed | 1 | forward speed / 1.5 m/s |
+| Yaw rate | 1 | yaw rate / 2.89 rad/s (top speed at full steer) |
+| Steering | 1 | current steering angle / 30 degrees |
+| Previous action | 2 | steer, throttle |
+| Tracks | 3 x 4 | the 3 nearest active bots within 6 m (centre distance), nearest first: relative x, y / 6 m and relative vx, vy / 3 m/s, all in the ego frame; zeros where there are fewer |
+
+The route position comes from projecting the ego onto `ego_route`, searching only the next 1 m of
+route, so the position never goes backwards. Tracks are privileged "detected objects": the true
+poses and velocities of the bots, where each track is missed with the LiDAR dropout probability,
+and its position gets Gaussian noise with the LiDAR noise standard deviation (velocities are not
+noised). Bots that have not started yet are stationary tracks. Despawned bots are not tracked.
+
+**Reward** per step: route progress in metres (the change of the route position, not of the
+straight-line goal distance) - 0.01, -10 on a collision, +10 on success. The weights are
+`EnvConfig`'s `progress_weight`, `time_penalty`, `collision_penalty` and `goal_bonus`. An oracle
+episode returns about the route length - 0.4 m - 0.01 x steps + 10.
+
+**Episode end**: success when the ego is within 0.4 m of the goal without contact (terminated);
+contact with a wall, a building or a bot (terminated, `collided_with` is `"wall"` or the bot id);
+40 s (truncated).
+
+**info**: `SceneEnv`'s keys (`level_seed`, `success`, `collided`, `collided_with`,
+`actor_collisions`, `distance_to_goal`, `episode_steps`, `domain_params`, `param_rejections`)
+plus `traffic_level`, `intent` and `min_clearance` (the smallest closest-points distance from
+the ego to any bot so far, read once per control step, 6 m when no bot was nearer).
+
+**Random streams.** The level seed fixes the scenario: the junction, the intent (from
+`default_rng(level_seed)`) and the traffic (from `default_rng([level_seed, traffic_level])`).
+The environment seed fixes everything physical through `SceneEnv`'s streams: domain parameters,
+the sensor noise generator (LiDAR and tracks), the hidden effects, and an actor stream that the
+car bots do not use. So adding bots or changing the traffic level does not change the
+`domain_params` drawn for the same environment seed (`tests/test_junction_env.py` checks this).
+`reset(options={"params": {...}})` forces parameters as in `SceneEnv`. Without a `level_seed`
+option the level seed is drawn from the environment's own generator (0 to 2^31 - 2, as in
+Phase 5). Pass it explicitly when the seed ranges matter.
+
+Speed (one process, oracle driving, level seeds 40000 to 40002, while another Python process was
+running, so this is not a clean benchmark): about 920 control steps/s at level 0 and 390 at level 2.
+
+## Training and evaluation
+
+`scripts/train_junction.py` trains PPO (`MlpPolicy` [64, 64], 8 environments, `n_steps` 512,
+batch 256, 10 epochs, learning rate 3e-4 decaying linearly to 0, entropy 0, reward-only
+`VecNormalize`). It saves checkpoints every 250,000 steps. Every 250,000 steps it also evaluates
+on validation levels 50000 to 50099 (traffic levels cycled, in the run's own world, environment
+seed = level seed) and keeps the best result as `best_model.zip` and `best_vecnormalize.pkl`.
+`config.json` records every seed, the versions and the commit.
+
+```
+python scripts/train_junction.py --run-name car_a_v1 --total-timesteps 2000000 --seed 0 --randomization off --traffic-levels 0,1,2
+python scripts/evaluate_junction.py --model runs/car_a_v1/best_model.zip --vecnormalize runs/car_a_v1/best_vecnormalize.pkl --workers 2
+python scripts/evaluate_junction.py --model oracle --workers 2
+```
+
+`scripts/evaluate_junction.py` runs one deterministic episode per held-out level seed (60000 to
+60299 by default, environment seed = level seed) in four worlds:
+
+| World | Parameters | Traffic levels |
+| --- | --- | --- |
+| D | nominal | 0, 1, 2 (cycled) |
+| R | registry at k = 1 | 0, 1, 2 |
+| E | registry at k = 3 | 0, 1, 2 |
+| T+ | nominal | 3 |
+
+It writes `runs/<name>/junction_eval.json` (one record per episode) and a Markdown table with
+Wilson intervals by world, intent and traffic level. `--model oracle` gives the oracle reference.
+
+## Running the oracle
+
+```python
+from synthax.sim.junction_env import JunctionEnv
 from synthax.sim.junction_oracle import JunctionOracle
 
-env = CarSceneEnv(JunctionSource(traffic_level=2), junction_config())
+env = JunctionEnv(traffic_level=2)
 oracle = JunctionOracle(env)
 obs, info = env.reset(seed=0, options={"level_seed": 40007})
 done = False
@@ -144,11 +255,10 @@ while not done:
 ```
 
 `python scripts/run_junction_oracle.py --first 40000 --count 100 --levels 0,1,2 --workers 2`
-regenerates `docs/junction_oracle.md`.
+regenerates the level 0 to 2 tables in `docs/junction_oracle.md`. The level 3 section was made
+with `--levels 3` and appended by hand.
 
-## Not done in 7A
+## Not done yet
 
-- `CarSceneEnv` still uses `SceneEnv`'s diffdrive-style observation and reward. `JunctionEnv`
-  (Stage 7B) defines the junction observation, the route-progress reward and the `info` keys.
-- Pedestrians (the stretch item) are not built. Registering a `pedestrian` vehicle would also need
-  another change to the Phase 6 "unimplemented vehicle type" tests.
+- Training and the held-out evaluation (Stage 7C).
+- Pedestrians: skipped in Phase 7 (owner decision, 2026-11-22).
