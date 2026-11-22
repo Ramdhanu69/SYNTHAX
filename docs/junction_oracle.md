@@ -26,3 +26,26 @@ Outcomes: success = the ego reached its exit goal (radius 0.4 m) without touchin
 ## Failures
 
 None.
+
+## Traffic level 3 (dense and fast)
+
+Generated separately on 2026-11-22 with `python scripts/run_junction_oracle.py --first 40000 --count 100 --levels 3 --workers 2 --out <file>` and appended here, so the level 0 to 2 acceptance tables above are unchanged. Level seeds 40000 to 40099, environment seed 0, world D, 2 worker processes, 73 s wall-clock, same machine and software. Level 3 is a held-out traffic world; the oracle was not tuned for it.
+
+### By traffic level
+
+| Group | Episodes | Success (rate, Wilson 95%) | Collision | Timeout | Median time to goal (s) | Median wait at the line (s) | Min clearance to a bot (m) | Episodes with bot collisions |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| level 3 | 100 | 100 (100%, 0.96 to 1.00) | 0 (0%, 0.00 to 0.04) | 0 (0%, 0.00 to 0.04) | 18.3 | 10.2 | 0.241 | 0 |
+| all | 100 | 100 (100%, 0.96 to 1.00) | 0 (0%, 0.00 to 0.04) | 0 (0%, 0.00 to 0.04) | 18.3 | 10.2 | 0.241 | 0 |
+
+### By intent
+
+| Group | Episodes | Success (rate, Wilson 95%) | Collision | Timeout | Median time to goal (s) | Median wait at the line (s) | Min clearance to a bot (m) | Episodes with bot collisions |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| straight | 32 | 32 (100%, 0.89 to 1.00) | 0 (0%, 0.00 to 0.11) | 0 (0%, 0.00 to 0.11) | 16.3 | 7.7 | 0.257 | 0 |
+| left | 38 | 38 (100%, 0.91 to 1.00) | 0 (0%, 0.00 to 0.09) | 0 (0%, 0.00 to 0.09) | 17.8 | 10.0 | 0.241 | 0 |
+| right | 30 | 30 (100%, 0.89 to 1.00) | 0 (0%, 0.00 to 0.11) | 0 (0%, 0.00 to 0.11) | 21.2 | 12.3 | 0.256 | 0 |
+
+### Failures
+
+None.
