@@ -89,6 +89,13 @@ Machine: Ryzen 5 5600H, Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0
 | 7B new test files | `test_junction_env.py` 15 passed (about 16 s), `test_train_junction.py` 1 (about 27 s), `test_evaluate_junction.py` 2 (about 35 s) |
 | 7B full suite (end of stage) | 523 passed, 1 skipped (scipy cross-check) in 242 s; Phase 6 parity tests pass unchanged |
 
+## Performance pass (2026-11-26)
+
+Goal: a faster junction environment with unchanged behaviour. Only Phase 6 and 7 files are edited, and every change must keep the fingerprint digest bit-identical.
+
+- Fingerprint: `python scripts/junction_fingerprint.py` runs `JunctionOracle` through `JunctionEnv` on level seeds 40000 to 40009 (environment seed = level seed) at traffic levels 0, 1, 2 and 3 with nominal parameters, plus the same seeds at level 2 with randomization on (k = 1): 50 episodes, 16,599 control steps. It hashes the observation bytes, the reward and the info of every reset and step into one SHA-256.
+- Baseline digest `ad0be6d336734889754c442dfb1d7865681f045f9fd5eeaea1f303e85b04685e`, the same in two runs. Platform: `Windows-10-10.0.26300-SP0` (Windows 11 Home), AMD64 Family 25 Model 80 (Ryzen 5 5600H), Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5. This is a record, not a golden test: another platform or library version may give another digest.
+
 ## Known issues
 
 - Speed: the bots' Python logic (route projections for the junction rule and following, every control step) makes junction episodes slower than plain scenes: about 730 control steps/s with a parked ego (one process, while nothing else ran) and about 135 steps/s with the oracle at level 2 (measured while 2 other workers ran). Worth a clean benchmark and possibly caching before 7B training. In 7B, one `JunctionEnv` process ran at about 920 steps/s at level 0 and 390 at level 2 with the oracle. 7C training throughput is not measured yet.
