@@ -16,21 +16,31 @@ from ..scene_world import SceneWorld
 
 
 class WorldView:
-    """Read-only access to the world that an actor gets once per control step."""
+    """Read-only access to the world that an actor gets once per control step.
+
+    Poses and velocities are read once per view and cached, since nothing moves while
+    the actors decide; after the world changes (a despawn), make a new view.
+    """
 
     def __init__(self, world: SceneWorld, time: float) -> None:
         self._world = world
         self.time = time  # s since the episode started
+        self._poses: dict[str, Pose2D] = {}
+        self._velocities: dict[str, tuple[float, float]] = {}
 
     @property
     def scene(self) -> Scene:
         return self._world.scene  # type: ignore[return-value]
 
     def pose(self, vid: str) -> Pose2D:
-        return self._world.pose(vid)
+        if vid not in self._poses:
+            self._poses[vid] = self._world.pose(vid)
+        return self._poses[vid]
 
     def velocity(self, vid: str) -> tuple[float, float]:
-        return self._world.velocity(vid)
+        if vid not in self._velocities:
+            self._velocities[vid] = self._world.velocity(vid)
+        return self._velocities[vid]
 
     def half_extents(self, vid: str) -> tuple[float, float, float]:
         return self._world.vehicles[vid].half_extents

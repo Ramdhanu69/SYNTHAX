@@ -228,6 +228,7 @@ class SceneEnv(gym.Env):
             command = actor.act(view)
             if actor.despawned:
                 self.world.despawn(actor.id)
+                view = WorldView(self.world, view.time)  # the despawned body moved: drop cached reads
             else:
                 commands[actor.id] = command
         return commands
