@@ -29,6 +29,7 @@
 - `src/synthax/sim/junction_oracle.py`, `tests/test_junction_oracle.py`
 - `scripts/run_junction_oracle.py`, `tests/test_run_junction_oracle.py`, `docs/junction_oracle.md`, `docs/junction.md`
 - 7B: `src/synthax/sim/junction_env.py`, `tests/test_junction_env.py`, `scripts/train_junction.py`, `tests/test_train_junction.py`, `scripts/evaluate_junction.py`, `tests/test_evaluate_junction.py`
+- Performance pass: `scripts/junction_fingerprint.py`
 
 ## Phase 6 files edited in Phase 7 (owner approved, 2026-11-21)
 
@@ -95,6 +96,22 @@ Goal: a faster junction environment with unchanged behaviour. Only Phase 6 and 7
 
 - Fingerprint: `python scripts/junction_fingerprint.py` runs `JunctionOracle` through `JunctionEnv` on level seeds 40000 to 40009 (environment seed = level seed) at traffic levels 0, 1, 2 and 3 with nominal parameters, plus the same seeds at level 2 with randomization on (k = 1): 50 episodes, 16,599 control steps. It hashes the observation bytes, the reward and the info of every reset and step into one SHA-256.
 - Baseline digest `ad0be6d336734889754c442dfb1d7865681f045f9fd5eeaea1f303e85b04685e`, the same in two runs. Platform: `Windows-10-10.0.26300-SP0` (Windows 11 Home), AMD64 Family 25 Model 80 (Ryzen 5 5600H), Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5. This is a record, not a golden test: another platform or library version may give another digest.
+- Profile before optimising: cProfile of one oracle episode on `JunctionEnv(2)`, level seed and environment seed 40000, reset included (261 control steps, 3 bots, no wait at the line; 0.81 s under the profiler). Top 10 by own time:
+
+| # | Function | Calls | Own time (s) | Cumulative (s) |
+| --- | --- | --- | --- | --- |
+| 1 | `pybullet.stepSimulation` | 2,088 | 0.088 | 0.088 |
+| 2 | `pybullet.getBasePositionAndOrientation` | 23,111 | 0.059 | 0.059 |
+| 3 | `tyre_force_step` (`sim/vehicles/tyre.py`) | 8,352 | 0.053 | 0.142 |
+| 4 | `Track.project` (`sim/actors/traffic.py`) | 4,392 | 0.052 | 0.104 |
+| 5 | `pybullet.getBaseVelocity` | 18,280 | 0.045 | 0.045 |
+| 6 | `CarVehicle.actuate` (`sim/vehicles/car.py`) | 8,352 | 0.044 | 0.313 |
+| 7 | `Vehicle.pose` (`sim/vehicles/base.py`) | 14,759 | 0.036 | 0.098 |
+| 8 | `pybullet.rayTestBatch` | 262 | 0.024 | 0.024 |
+| 9 | `Vehicle.velocity` (`sim/vehicles/base.py`) | 9,054 | 0.021 | 0.106 |
+| 10 | `builtins.min` | 70,693 | 0.020 | 0.020 |
+
+  By cumulative time: car actuation (every physics step, ego and bots) 0.31 s, bot decisions (`TrafficCar.act`) 0.11 s, observation 0.10 s, physics 0.09 s, oracle 0.07 s. For comparison (not the recorded profile), level 3 seed 40000 (6 bots, 459 of 719 steps waiting at the line) spends 34% in car actuation, 22% in the bots, 17% in the oracle (mostly `clear_to_go` and `ego_sweep`, rebuilt every waiting step), 9% in physics and 9% in the observation. Car actuation read the body state twice per physics step (`Vehicle.velocity()`, then `tyre_force_step`).
 
 ## Known issues
 
