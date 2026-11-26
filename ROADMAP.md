@@ -1,7 +1,8 @@
 # SYNTHAX Roadmap
 
-Eight weeks, one or two people. Each phase ends with something that runs and can be
-tested. Dates are relative to the start (Week 0 = project kickoff).
+Status (2026-11-26): Phases 1 to 4 are done, Phase 5 is in training (Stage T), Phase 6 is done and
+Phase 7 has Stages 7A and 7B done (7C not done). Each phase ends with something that runs and can be
+tested. Phases 0 to 5 are dated in weeks relative to the start (Week 0 = project kickoff).
 
 ## Phase 0: Definitions and setup (Week 0, about 3 days)
 
@@ -79,6 +80,34 @@ Goal: the comparison that defines the project.
 - [ ] Generate the report card (terminal output plus a JSON and Markdown file).
 
 **Exit:** the report shows Model B's Reality Gap Score compared with Model A's, with the test result and seed count.
+
+## Phase 6: Scene platform
+
+Goal: describe an arena as data and run it, with vehicles and scripted actors. Stages 6A, 6B and 6C
+are done. Details: `docs/PHASE6_STATUS.md`, `docs/scene_format.md`, `docs/scene_platform.md`.
+
+- [x] Scene format and loader with strict validation, canonical form and hash, converter to and from levels, CLI (`python -m synthax.scene`). 23 invalid-scene cases rejected, each message naming its JSON path; level round trip equal for seeds 0 to 99.
+- [x] Vehicle interface and `SceneWorld`/`SceneEnv` (`Synthax-Scene-v0`). Parity with `SynthaxEnv` is exactly equal (observation, reward, flags, shared `info` keys) for level seeds 0, 1, 2, 3, 5, 17, 99 in worlds D, R, HRP and R+hidden over 120 steps. Throughput 1540 (`SynthaxEnv`) against 1594 (`SceneEnv`) control steps/s, measured while training ran.
+- [x] Scripted actors (stationary, constant velocity, waypoints) and policy actors, collision semantics, `SceneOracle`, traces, `scripts/scene_demo.py`. `SceneOracle` matches `OraclePolicy` (same outcome and step count) for level seeds 0 to 29.
+- [x] Full suite at the end of 6C: 454 passed, 1 skipped.
+- [ ] Registering `Synthax-Scene-v0` in `src/synthax/__init__.py` (needs Phase 5 Stage E; until then `import synthax.sim` registers it).
+
+## Phase 7: Junction
+
+Goal: a car at a road junction with traffic. Stages 7A and 7B are done; 7C is not done. Details:
+`docs/PHASE7_STATUS.md`, `docs/junction.md`, `docs/junction_oracle.md`.
+
+- [x] 7A: `CarVehicle`, `generate_junction` (path kind `route`), traffic bots, `JunctionOracle`, `scripts/run_junction_oracle.py`. Oracle, level seeds 40000 to 40099, world D: 300 of 300 successes at traffic levels 0, 1 and 2, and 100 of 100 at level 3, with no collisions or timeouts.
+- [x] 7B: `JunctionEnv` (`Synthax-Junction-v0`), `scripts/train_junction.py`, `scripts/evaluate_junction.py`. Full suite at the end of 7B: 523 passed, 1 skipped.
+- [ ] 7C: train `car_a_v1` (2,000,000 steps) and evaluate it once against the oracle. Not done; it needs an idle CPU, so Phase 5 must be finished first.
+
+## Later phases (not started)
+
+- Live server and dashboard.
+- Image import (a scene from a picture).
+- Drone and tunnel.
+- Bring-your-own-model.
+- Demo layer.
 
 ## Stretch goals (after Week 8)
 
