@@ -116,9 +116,17 @@ def follow_limit(
 
     Only vehicles within ``heading_limit`` of the route's heading where they are count.
     """
+    s_max = s + CAR_LENGTH + follow_gap + 2.0
+    # The route points in [s, s_max] lie within s_max - s of the point at s, so a vehicle
+    # farther than that plus CORRIDOR is off the route ahead and needs no projection
+    # (the 0.1 m margin keeps rounding out of the decision).
+    cx, cy, _ = track.at(s)
+    reach = s_max - s + CORRIDOR + 0.1
     limit = math.inf
     for x, y, yaw in others:
-        s_other, lateral = track.project(x, y, s, s + CAR_LENGTH + follow_gap + 2.0)
+        if math.hypot(x - cx, y - cy) > reach:
+            continue
+        s_other, lateral = track.project(x, y, s, s_max)
         if lateral > CORRIDOR or s_other <= s or abs(_wrap(yaw - track.at(s_other)[2])) > heading_limit:
             continue
         limit = min(limit, max(0.0, GAP_GAIN * (s_other - s - CAR_LENGTH - follow_gap)))
