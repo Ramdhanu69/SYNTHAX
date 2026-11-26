@@ -86,9 +86,17 @@ actors with obstacles, walls or each other only count in `info["actor_collisions
 
 ## Paths
 
-`{"id", "kind", "points", "width"}`, all required: `kind` is `"lane"`, `points` has at least two
-`[x, y]` points, `width` is positive. A path is information (a lane for a bot to follow or for a
-viewer to draw); it is not an obstacle.
+`{"id", "kind", "points", "width"}`, all required: `kind` is one of the path kinds below, `points` has
+at least two `[x, y]` points, `width` is positive. A path is information (a lane for a bot to follow
+or for a viewer to draw); it is not an obstacle.
+
+| Kind | Meaning |
+| --- | --- |
+| `lane` | A lane centre line: where traffic drives. |
+| `route` | A route to follow, for example the ego's intended path through a junction (`ego_route` in `docs/junction.md`, where the junction generator uses it). It is information like a `lane`, and the simulator does not enforce it. |
+
+The list of kinds is `PATH_KINDS` in `src/synthax/scene/schema.py` (`"lane"`, `"route"`); any other
+value is an error.
 
 ## Trace files
 
