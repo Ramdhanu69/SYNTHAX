@@ -38,6 +38,14 @@ Consequences:
 | 30000 to 30999 | Phase 5 final evaluation (Model A against Model B, all worlds). Used only by `scripts/evaluate_worlds.py`; the extrapolation curve uses 30000 to 30499. Never tune or select on them. |
 | 100000 and above | Reserved; not used. |
 
+Scenes and the junction use their own ranges, listed in [docs/seeds_scenes.md](seeds_scenes.md):
+
+| Range | Use |
+| --- | --- |
+| 40000 to 40999 | Scenes and junction: development. |
+| 50000 to 50099 | Scenes and junction: validation. |
+| 60000 to 60999 | Scenes and junction: held-out. Never tune on them. |
+
 ## Rules
 
 - Every random draw uses a seeded `numpy.random.Generator`. There is no global RNG.
