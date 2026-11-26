@@ -21,7 +21,7 @@ import pybullet as p
 from synthax.engine.geometry import Pose2D
 
 from .base import Vehicle, register_vehicle
-from .tyre import tyre_force_step
+from .tyre import body_state, tyre_force_step
 
 HALF_EXTENTS = (0.25, 0.12, 0.05)  # m: length, width, height (half-extents)
 WHEELBASE = 0.30  # m
@@ -97,7 +97,10 @@ class CarVehicle(Vehicle):
         self.steering += max(-step, min(step, steer * MAX_STEER - self.steering))
         rate = ACCEL if throttle > 0.0 else BRAKE
         self.target_speed = max(0.0, min(TOP_SPEED, self.target_speed + throttle * rate * timestep))
-        forward, _ = self.velocity()
+        # One read of the body per physics step: the tyre step reuses it.
+        state = body_state(self.cid, self.body)  # type: ignore[arg-type]
+        _, yaw, (vx, vy, _), _ = state
+        forward = vx * math.cos(yaw) + vy * math.sin(yaw)  # as Vehicle.velocity()
         yaw_rate = forward * math.tan(self.steering) / WHEELBASE
         speed = self._params.speed_scale * self.target_speed
-        tyre_force_step(self.cid, self.body, speed, yaw_rate, self._params, timestep, gravity)  # type: ignore[arg-type]
+        tyre_force_step(self.cid, self.body, speed, yaw_rate, self._params, timestep, gravity, state)  # type: ignore[arg-type]
