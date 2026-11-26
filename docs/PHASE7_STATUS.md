@@ -131,6 +131,7 @@ Goal: a faster junction environment with unchanged behaviour. Only Phase 6 and 7
 | All 16,599 steps | 602 | 784 | +30% |
 
 - Left as it is: the remaining time is mostly PyBullet calls (car actuation, one state read and two force calls per vehicle per physics step; `stepSimulation`; the LiDAR `rayTestBatch`, whose wrapper copies the frozen engine) and numpy in the oracle's gap check. `SceneEnv._info` rebuilds `domain_params` with `dataclasses.asdict` every step (about 2.5% of the level 3 profile). Not changed, because it is generic `SceneEnv` code, not the bots or the junction logic.
+- Tests after the pass: `pytest tests/test_scene*.py tests/test_sim*.py tests/test_junction*.py -q`: 393 passed in 62 s (Phase 6 parity tests included).
 
 ## Known issues
 
