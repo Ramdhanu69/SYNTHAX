@@ -63,6 +63,7 @@ class JunctionOracle:
         self.bots = {a.id: (Track(a.behavior.points), a.behavior) for a in scene.actors}
         self.progress = 0.0
         self.phase = "approach"
+        self._sweep: tuple | None = None
 
     def __call__(self, observation: np.ndarray | None = None) -> np.ndarray:
         env = self.env
@@ -112,10 +113,12 @@ class JunctionOracle:
         return np.array(poses)
 
     def clear_to_go(self) -> bool:
-        sweep = self.ego_sweep()
-        times = np.arange(len(sweep)) * DT
+        # The sweep depends only on the route position, which stays put while the ego waits.
+        if self._sweep is None or self._sweep[0] != self.progress:
+            sweep = self.ego_sweep()
+            self._sweep = (self.progress, sweep, np.arange(len(sweep)) * DT, np.cos(sweep[:, 2]), np.sin(sweep[:, 2]))
+        _, sweep, times, cos_h, sin_h = self._sweep
         now = self.env._steps / self.env.config.control_hz
-        cos_h, sin_h = np.cos(sweep[:, 2]), np.sin(sweep[:, 2])
         for vid in self._active():
             track, behavior = self.bots[vid]
             pose = self.env.world.pose(vid)
