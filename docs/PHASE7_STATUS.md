@@ -112,10 +112,29 @@ Goal: a faster junction environment with unchanged behaviour. Only Phase 6 and 7
 | 10 | `builtins.min` | 70,693 | 0.020 | 0.020 |
 
   By cumulative time: car actuation (every physics step, ego and bots) 0.31 s, bot decisions (`TrafficCar.act`) 0.11 s, observation 0.10 s, physics 0.09 s, oracle 0.07 s. For comparison (not the recorded profile), level 3 seed 40000 (6 bots, 459 of 719 steps waiting at the line) spends 34% in car actuation, 22% in the bots, 17% in the oracle (mostly `clear_to_go` and `ego_sweep`, rebuilt every waiting step), 9% in physics and 9% in the observation. Car actuation read the body state twice per physics step (`Vehicle.velocity()`, then `tyre_force_step`).
+- Optimisations, one commit each. After each one the fingerprint digest was unchanged, and it was the same in all six timing runs below.
+  1. Car actuation reads the body state once per physics step and hands it to the tyre step (`body_state` in `sim/vehicles/tyre.py`; the reads and the arithmetic of `World.drive_force` are unchanged).
+  2. `WorldView` caches poses and velocities for one control step (bots asked for the same poses many times). `SceneEnv._actor_commands` makes a new view after a despawn, because the despawned body moved.
+  3. `Track.project` and `Track.at` call the array methods (`searchsorted`, `argmin`) instead of the numpy functions and their dispatch wrapper, and `at` returns precomputed `(x, y, heading)` tuples.
+  4. `follow_limit` skips the projection of a vehicle that is farther from the route point at `s` than the window length plus `CORRIDOR` plus 0.1 m. Every window point lies within the window length of that point (a chord is never longer than its arc), so such a vehicle can never pass the corridor test. Before, despawned bots 1000 m away were projected every step.
+  5. `JunctionOracle.clear_to_go` reuses the ego sweep (and its times, cosines and sines) while the route position is unchanged, which is the case while the ego waits at the line.
+- Level 3 profile (seed 40000, 719 steps) after the five changes: 1.78 M function calls (was 2.49 M); `getBasePositionAndOrientation` 52,298 calls (was 100,553), `getBaseVelocity` 39,190 (was 71,486), `Track.project` 20,001 (was 29,114).
+- Speed, control steps/s with the oracle driving (`scripts/junction_fingerprint.py`, one process, oracle and hashing included). The baseline is commit `5405d96`'s `src` unpacked outside the repository (so the working tree never changed), run alternately with the optimised code, three runs each; the table gives medians. **No training job was running**: there was no other Python process before or after the runs. The desktop was in use (browser, IDE), so single runs differ from the median by up to 18%.
+
+| Run | Before | After | Change |
+| --- | --- | --- | --- |
+| Level 0 | 1,485 | 1,638 | +10% |
+| Level 1 | 885 | 1,023 | +16% |
+| Level 2 | 606 | 760 | +25% |
+| Level 3 | 443 | 587 | +33% |
+| Level 2, randomization k = 1 | 585 | 753 | +29% |
+| All 16,599 steps | 602 | 784 | +30% |
+
+- Left as it is: the remaining time is mostly PyBullet calls (car actuation, one state read and two force calls per vehicle per physics step; `stepSimulation`; the LiDAR `rayTestBatch`, whose wrapper copies the frozen engine) and numpy in the oracle's gap check. `SceneEnv._info` rebuilds `domain_params` with `dataclasses.asdict` every step (about 2.5% of the level 3 profile). Not changed, because it is generic `SceneEnv` code, not the bots or the junction logic.
 
 ## Known issues
 
-- Speed: the bots' Python logic (route projections for the junction rule and following, every control step) makes junction episodes slower than plain scenes: about 730 control steps/s with a parked ego (one process, while nothing else ran) and about 135 steps/s with the oracle at level 2 (measured while 2 other workers ran). Worth a clean benchmark and possibly caching before 7B training. In 7B, one `JunctionEnv` process ran at about 920 steps/s at level 0 and 390 at level 2 with the oracle. 7C training throughput is not measured yet.
+- Speed: junction episodes are slower than plain scenes. Every car runs Python each physics step (actuation), and every bot and the oracle run route logic each control step. After the performance pass (above), one `JunctionEnv` process with the oracle runs at about 1,640 control steps/s at level 0 and 590 at level 3 (was 1,490 and 440). What remains is mostly PyBullet calls. 7C training throughput is not measured yet.
 - `info["min_clearance"]` and the actor collision count are read once per control step (33 ms), not every physics step.
 - `docs/scene_format.md` (Phase 6) still lists only the path kind `lane`; `route` is documented in `docs/junction.md`. Not edited because of the freeze.
 - `CarSceneEnv` builds `SceneEnv`'s registry actors in `reset` and then replaces them with `TrafficCar` bots (no actor draws from the actor stream, so this changes no random stream). A small hook in `SceneEnv` would be cleaner but needs a Phase 6 edit.

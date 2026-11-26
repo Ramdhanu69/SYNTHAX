@@ -208,8 +208,14 @@ car bots do not use. So adding bots or changing the traffic level does not chang
 option the level seed is drawn from the environment's own generator (0 to 2^31 - 2, as in
 Phase 5). Pass it explicitly when the seed ranges matter.
 
-Speed (one process, oracle driving, level seeds 40000 to 40002, while another Python process was
-running, so this is not a clean benchmark): about 920 control steps/s at level 0 and 390 at level 2.
+Speed, one process with the oracle driving (`scripts/junction_fingerprint.py`: level seeds 40000
+to 40009, median of three runs; Ryzen 5 5600H, no training job running, desktop in use, so single
+runs vary by up to about 18%): about 1,640 control steps/s at level 0, 1,020 at level 1, 760 at
+level 2, 590 at level 3, and 750 at level 2 with randomization (k = 1). Before the performance pass
+(`docs/PHASE7_STATUS.md`), the same runs gave 1,490, 890, 610, 440 and 590. The pass did not change
+behaviour: `scripts/junction_fingerprint.py` prints a SHA-256 over every observation, reward and
+info of these episodes, and the digest stayed the same. Run it before and after any change that
+should not change behaviour.
 
 ## Training and evaluation
 
