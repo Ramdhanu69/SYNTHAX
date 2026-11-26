@@ -61,21 +61,22 @@ class Track:
         d = np.diff(self.points, axis=0)
         headings = np.arctan2(d[:, 1], d[:, 0])
         self.headings = np.concatenate([headings, headings[-1:]])
+        self._at = list(zip(self.points[:, 0].tolist(), self.points[:, 1].tolist(), self.headings.tolist()))
 
+    # Array methods, not np.searchsorted / np.argmin: same result without numpy's dispatch wrapper.
     def project(self, x: float, y: float, s_min: float = 0.0, s_max: float = math.inf) -> tuple[float, float]:
         """Arc length and distance of the route point nearest to (x, y) within [s_min, s_max]."""
-        lo = int(np.searchsorted(self.s, s_min))
-        hi = int(np.searchsorted(self.s, s_max, side="right"))
+        lo = int(self.s.searchsorted(s_min))
+        hi = int(self.s.searchsorted(s_max, side="right"))
         if hi <= lo:
             return self.length, math.inf
         d = np.hypot(self.points[lo:hi, 0] - x, self.points[lo:hi, 1] - y)
-        i = int(np.argmin(d))
+        i = int(d.argmin())
         return float(self.s[lo + i]), float(d[i])
 
     def at(self, s: float) -> tuple[float, float, float]:
         """Point and heading at arc length ``s`` (clipped to the route)."""
-        i = min(int(np.searchsorted(self.s, s)), len(self.s) - 1)
-        return float(self.points[i, 0]), float(self.points[i, 1]), float(self.headings[i])
+        return self._at[min(int(self.s.searchsorted(s)), len(self._at) - 1)]
 
     def zone_span(self, half: float) -> tuple[float, float] | None:
         """Arc lengths where the route enters and leaves the square |x|, |y| <= half."""
