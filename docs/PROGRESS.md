@@ -2,6 +2,33 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-11-22, Phase 7, Stages 7A and 7B (junction)
+
+Done:
+
+- 7A: `CarVehicle`, `generate_junction` (path kind `route`), traffic bots, `JunctionOracle` and
+  `scripts/run_junction_oracle.py`. Oracle on level seeds 40000 to 40099 in world D: 300 of 300
+  successes at traffic levels 0 to 2 and 100 of 100 at level 3; no collisions, no timeouts.
+- 7B: `JunctionEnv` (`Synthax-Junction-v0`), `scripts/train_junction.py`,
+  `scripts/evaluate_junction.py`, `docs/junction.md`. Full suite 523 passed, 1 skipped.
+- Pedestrians skipped by the owner's decision.
+
+Not done: Stage 7C (train `car_a_v1` and evaluate it), which needs Phase 5 finished. See
+`docs/PHASE7_STATUS.md`.
+
+## 2026-11-21, Phase 6 (scene platform)
+
+Done:
+
+- 6A: scene format, strict loader, canonical hash, level converter, CLI, three example scenes.
+- 6B: vehicle interface, `SceneWorld` and `SceneEnv` (`Synthax-Scene-v0`); parity with `SynthaxEnv`
+  exactly equal in the checked worlds and seeds.
+- 6C: scripted and policy actors, `SceneOracle`, traces, `scripts/scene_demo.py`.
+- Full suite 454 passed, 1 skipped.
+
+Not done: registering `Synthax-Scene-v0` in `src/synthax/__init__.py` (waits for Phase 5 Stage E).
+See `docs/PHASE6_STATUS.md`.
+
 ## 2026-11-21, Phase 5, Stage S (pipeline)
 
 Done:
