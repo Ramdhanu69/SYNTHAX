@@ -174,6 +174,48 @@ python scripts/phase5_report.py
 
 Check the HRP world with the oracle: `python scripts/solvability_report.py --params hrp`.
 
+## Scenes
+
+A scene is a JSON file that describes one arena: obstacles, the ego vehicle and its goal, scripted
+actors and paths. The format is in [docs/scene_format.md](docs/scene_format.md) and the simulator in
+[docs/scene_platform.md](docs/scene_platform.md). Check a file:
+
+```bash
+python -m synthax.scene validate scenes/corridor.json
+```
+
+Drive `scenes/two_rooms.json` with the scene oracle while two scripted actors cross its path (prints a
+text trace and writes `runs/scene_demo_trace.json`, or the file given with `--out`):
+
+```bash
+python scripts/scene_demo.py
+```
+
+Scene level seeds use their own ranges ([docs/seeds_scenes.md](docs/seeds_scenes.md)).
+
+## Junction
+
+A car at a road junction with other cars (traffic levels 0 to 3). The scenario, the car model, the
+environment contract and the oracle results are in [docs/junction.md](docs/junction.md).
+
+```python
+import gymnasium as gym
+import synthax.sim  # registers Synthax-Junction-v0
+
+env = gym.make("Synthax-Junction-v0")
+obs, info = env.reset(seed=0)
+env.close()
+```
+
+Run the scripted oracle on a few levels and write a Markdown report (the full run in
+[docs/junction_oracle.md](docs/junction_oracle.md) uses 100 seeds per level):
+
+```bash
+python scripts/run_junction_oracle.py --first 40000 --count 1 --levels 0 --workers 1 --out junction_check.md
+```
+
+Training and evaluation scripts are `scripts/train_junction.py` and `scripts/evaluate_junction.py`.
+
 ## Quick example
 
 ```python
