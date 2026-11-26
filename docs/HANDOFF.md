@@ -5,6 +5,14 @@ Phase 2 was done in two parts (A2, A3, A6, A7, B1 to B3 first; A1, A4, A5 after)
 see the next section. The rest of this file describes Phase 2 and is still accurate except where the
 Phase 3 section says otherwise.
 
+## Later phases (updated 2026-11-26)
+
+Phase 6 (scene platform) and Phase 7 (junction) are described in `docs/PHASE6_STATUS.md` and
+`docs/PHASE7_STATUS.md`. Phase 7 Stage 7C is not done.
+
+Phase 5 Stage T remaining: `model_b_s2` to `model_b_s4` (restarted by the owner), then Stage E. The
+Stage T list below predates the training that has run since.
+
 ## Phase 5 status (updated 2026-11-21)
 
 **Stage S is done. Stage T (training) and Stage E (evaluation and report) are not done.** The next
