@@ -123,3 +123,37 @@ def read_png(source: str | Path | bytes) -> np.ndarray:
     if len(raw) != expected:
         raise PngError(f"image data has {len(raw)} bytes, expected {expected}")
     return _unfilter(raw, height, stride, channels).reshape(height, width, channels)
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def write_png(image: np.ndarray, path: str | Path | None = None) -> bytes:
+    """Encode an image as an 8-bit PNG (filter 0 on every row) and return the bytes.
+
+    ``image`` is ``(height, width)`` or ``(height, width, channels)`` with 1, 3 or 4
+    channels, ``uint8`` or ``bool`` (True becomes 255). Writes the file too when
+    ``path`` is given.
+    """
+    img = np.asarray(image)
+    if img.dtype == bool:
+        img = img.astype(np.uint8) * 255
+    if img.dtype != np.uint8:
+        raise PngError(f"expected a uint8 or bool image, got {img.dtype}")
+    if img.ndim == 2:
+        img = img[:, :, None]
+    if img.ndim != 3 or img.shape[2] not in (1, 3, 4) or img.shape[0] == 0 or img.shape[1] == 0:
+        raise PngError(f"expected (height, width[, 1|3|4]), got shape {img.shape}")
+    height, width, channels = img.shape
+    colour = {v: k for k, v in CHANNELS.items()}[channels]
+    rows = np.concatenate([np.zeros((height, 1), dtype=np.uint8), img.reshape(height, -1)], axis=1)
+    data = (
+        SIGNATURE
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(rows.tobytes(), 9))
+        + _chunk(b"IEND", b"")
+    )
+    if path is not None:
+        Path(path).write_bytes(data)
+    return data

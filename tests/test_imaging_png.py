@@ -97,3 +97,28 @@ def test_large_image_with_paeth_is_quick():
     t = time.perf_counter()
     assert np.array_equal(read_png(data), img)
     assert time.perf_counter() - t < 10.0
+
+
+@pytest.mark.parametrize("ch", [1, 3, 4])
+def test_write_png_round_trip(tmp_path, ch):
+    from synthax.scene.imaging.png import write_png
+
+    img = _image(11, 17, ch, seed=ch)
+    path = tmp_path / "r.png"
+    data = write_png(img, path)
+    assert path.read_bytes() == data
+    assert np.array_equal(read_png(data), img)
+
+
+def test_write_png_accepts_2d_and_bool_and_rejects_bad_shapes():
+    from synthax.scene.imaging.png import write_png
+
+    mask = np.zeros((5, 6), dtype=bool)
+    mask[1:3, 2:5] = True
+    out = read_png(write_png(mask))
+    assert out.shape == (5, 6, 1)
+    assert np.array_equal(out[:, :, 0] == 255, mask)
+    with pytest.raises(PngError, match="shape"):
+        write_png(np.zeros((4, 4, 2), dtype=np.uint8))
+    with pytest.raises(PngError, match="uint8"):
+        write_png(np.zeros((4, 4), dtype=np.float64))
