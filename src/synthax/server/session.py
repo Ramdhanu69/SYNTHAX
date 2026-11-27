@@ -1,0 +1,189 @@
+"""``SimSession``: one live simulation (a ``SceneEnv`` or ``JunctionEnv``) and its driver.
+
+A session is driven step by step (``step``) or in real time (``play``, then ``advance``
+from a pacing loop). Real time is counted from the moment play started: ``advance``
+runs the control steps due by the wall clock times ``speed``, so several callers never
+double-step. What happens in an episode depends only on the seed, the level seed, the
+driver and the number of steps, never on pacing.
+
+``driver`` is a factory ``(env, seed) -> policy``; ``policy(observation)`` returns an
+action. ``synthax.server.drivers`` has the named ones.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import numpy as np
+
+from synthax.scene.schema import Scene
+
+DriverFactory = Callable[[Any, int], Callable[[np.ndarray], np.ndarray]]
+MIN_SPEED, MAX_SPEED = 0.1, 20.0
+MAX_CATCH_UP = 120  # control steps run by one ``advance`` at most
+
+
+@dataclass(frozen=True)
+class JunctionSpec:
+    """A generated junction: ``generate_junction(level_seed, traffic_level)``."""
+
+    level_seed: int = 0
+    traffic_level: int = 1
+    drive_side: str = "left"
+
+
+def zero_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
+    zero = np.zeros(env.action_space.shape, dtype=np.float32)
+    return lambda observation: zero
+
+
+def make_env(source: Scene | JunctionSpec) -> tuple[Any, int]:
+    """The environment for a source and the level seed to reset it with."""
+    if isinstance(source, JunctionSpec):
+        from synthax.sim.junction_env import JunctionEnv
+
+        return JunctionEnv(source.traffic_level, drive_side=source.drive_side), source.level_seed
+    if isinstance(source, Scene):
+        from synthax.env import EnvConfig
+        from synthax.sim.scene_env import FixedSceneSource, SceneEnv
+
+        if source.ego.vehicle.type == "car":
+            from synthax.sim.car_env import CarSceneEnv, junction_config
+
+            return CarSceneEnv(FixedSceneSource(source), junction_config()), 0
+        return SceneEnv(FixedSceneSource(source), EnvConfig()), 0
+    raise TypeError(f"expected a Scene or a JunctionSpec, got {type(source).__name__}")
+
+
+class SimSession:
+    """A live simulation. Every public method holds the session lock."""
+
+    def __init__(
+        self,
+        source: Scene | JunctionSpec,
+        seed: int = 0,
+        driver: DriverFactory = zero_driver,
+        driver_name: str = "zero",
+    ) -> None:
+        self.lock = threading.RLock()
+        self.source = source
+        self.seed = int(seed)
+        self.driver = driver
+        self.driver_name = driver_name
+        self.speed = 1.0
+        self.running = False
+        self.env, self.level_seed = make_env(source)
+        self.dt = 1.0 / self.env.config.control_hz
+        self.last_access = time.monotonic()
+        self._anchor(None)
+        self.reset()
+
+    # ----------------------------------------------------------- episode
+
+    def reset(self, seed: int | None = None) -> None:
+        with self.lock:
+            if seed is not None:
+                self.seed = int(seed)
+            self.running = False
+            self.observation, self.info = self.env.reset(seed=self.seed, options={"level_seed": self.level_seed})
+            self.policy = self.driver(self.env, self.seed)
+            self.action = np.zeros(self.env.action_space.shape, dtype=np.float32)
+            self.reward = 0.0
+            self.total_reward = 0.0
+            self.steps = 0
+            self.done = False
+            self._on_reset()
+
+    def step(self, n: int = 1) -> int:
+        """Run up to ``n`` control steps; stops at the end of the episode. Returns the steps run."""
+        with self.lock:
+            ran = 0
+            while ran < n and not self.done:
+                self.action = np.asarray(self.policy(self.observation), dtype=np.float32)
+                self.observation, reward, terminated, truncated, self.info = self.env.step(self.action)
+                self.reward = float(reward)
+                self.total_reward += self.reward
+                self.steps += 1
+                self.done = bool(terminated or truncated)
+                ran += 1
+                self._on_step()
+            if self.done:
+                self.running = False
+            return ran
+
+    def _on_reset(self) -> None:
+        """Hook called after every reset."""
+
+    def _on_step(self) -> None:
+        """Hook called after every control step."""
+
+    # ---------------------------------------------------------- real time
+
+    def play(self, now: float | None = None) -> None:
+        with self.lock:
+            if not self.done:
+                self.running = True
+                self._anchor(now)
+
+    def pause(self) -> None:
+        with self.lock:
+            self.running = False
+
+    def set_speed(self, speed: float, now: float | None = None) -> None:
+        with self.lock:
+            if not MIN_SPEED <= float(speed) <= MAX_SPEED:
+                raise ValueError(f"speed must be {MIN_SPEED} to {MAX_SPEED}, got {speed}")
+            self.speed = float(speed)
+            self._anchor(now)
+
+    def _anchor(self, now: float | None) -> None:
+        self._t0 = time.monotonic() if now is None else now
+        self._steps_at_t0 = getattr(self, "steps", 0)
+
+    def due(self, now: float | None = None) -> int:
+        """Control steps the wall clock asks for now (0 when paused or done)."""
+        with self.lock:
+            if not self.running or self.done:
+                return 0
+            t = time.monotonic() if now is None else now
+            target = int((t - self._t0) * self.speed / self.dt)
+            return max(0, self._steps_at_t0 + target - self.steps)
+
+    def advance(self, now: float | None = None) -> int:
+        """Run the steps due now (at most ``MAX_CATCH_UP``; a slow host drops the rest)."""
+        with self.lock:
+            due = self.due(now)
+            if due > MAX_CATCH_UP:
+                due = MAX_CATCH_UP
+                ran = self.step(due)
+                self._anchor(now)  # fell behind: restart the clock instead of bursting
+                return ran
+            return self.step(due)
+
+    # ------------------------------------------------------- configuration
+
+    def set_driver(self, driver: DriverFactory, name: str) -> None:
+        """Switch drivers now; the new one takes over from the current state."""
+        with self.lock:
+            self.policy = driver(self.env, self.seed)
+            self.driver, self.driver_name = driver, name
+
+    def set_source(self, source: Scene | JunctionSpec) -> None:
+        """Load another scene or junction (a new environment) and reset."""
+        with self.lock:
+            env, level_seed = make_env(source)
+            self.env.close()
+            self.env, self.level_seed, self.source = env, level_seed, source
+            self.dt = 1.0 / env.config.control_hz
+            self.reset()
+
+    def touch(self) -> None:
+        self.last_access = time.monotonic()
+
+    def close(self) -> None:
+        with self.lock:
+            self.running = False
+            self.env.close()
