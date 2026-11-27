@@ -1,0 +1,289 @@
+"""The live-simulation HTTP server: a JSON API over ``http.server`` on 127.0.0.1 only.
+
+=========================================== ==================================================
+Route                                       Answer
+=========================================== ==================================================
+``GET /api/scenes``                         ``{"scenes": [...]}`` (``SceneLibrary.entries``)
+``POST /api/sessions``                      201 ``{"id", "scene", "frame"}``; body ``{"scene": id,
+                                            "params": {...}, "seed": int, "driver": name}``
+                                            (only ``scene`` is required)
+``GET /api/sessions/<id>``                  ``{"id", "scene", "frame"}``
+``GET /api/sessions/<id>/frame``            the current frame (``synthax.server.frames``)
+``POST /api/sessions/<id>/control``         ``{"frame"}`` after a command (``controls``)
+``DELETE /api/sessions/<id>``               ``{"deleted": id}``
+=========================================== ==================================================
+
+Errors are ``{"error": message}`` with status 400 (bad input), 404, 405, 411, 413 (body over
+``MAX_BODY``), 415 or 503 (too many sessions). Requests whose ``Host`` is not this server's
+loopback address are refused (400), which blocks DNS-rebinding pages. Policy drivers load
+only models inside ``policy_dir``: ``policy:<path>`` is relative to it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from .controls import MAX_SEED, apply_command, parse_command
+from .drivers import POLICY_PREFIX, DriverError, make_driver
+from .frames import make_frame, scene_payload
+from .library import LibraryError, SceneLibrary
+from .session import DriverFactory, SimSession
+
+HOST = "127.0.0.1"
+MAX_BODY = 2 * 1024 * 1024  # bytes
+MAX_SESSIONS = 8
+IDLE_TIMEOUT = 600.0  # s without a request before a session is closed
+_SESSION = re.compile(r"^/api/sessions/([0-9a-f]{16})(?:/([a-z]+))?$")
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class SimServer(ThreadingHTTPServer):
+    """Serves the API on ``127.0.0.1:port`` (0 picks a free port; see ``port``)."""
+
+    daemon_threads = True
+
+    def __init__(
+        self,
+        port: int = 0,
+        scenes_dir: str | Path | None = None,
+        policy_dir: str | Path | None = None,
+        max_sessions: int = MAX_SESSIONS,
+        idle_timeout: float = IDLE_TIMEOUT,
+        quiet: bool = True,
+    ) -> None:
+        super().__init__((HOST, port), Handler)
+        self.library = SceneLibrary(scenes_dir)
+        self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
+        self.max_sessions = max_sessions
+        self.idle_timeout = idle_timeout
+        self.quiet = quiet
+        self.sessions: dict[str, SimSession] = {}
+        self.sessions_lock = threading.Lock()
+
+    @property
+    def port(self) -> int:
+        return self.server_address[1]
+
+    # ------------------------------------------------------------ sessions
+
+    def resolve_driver(self, name: str) -> DriverFactory:
+        if name.startswith(POLICY_PREFIX):
+            if self.policy_dir is None:
+                raise DriverError("policy: this server was started without a policy folder")
+            rel = name[len(POLICY_PREFIX) :]
+            if not rel or rel.startswith(("/", "\\")) or ":" in rel or ".." in Path(rel).parts:
+                raise DriverError("policy: give a path relative to the policy folder")
+            path = (self.policy_dir / rel).resolve()
+            if not path.is_relative_to(self.policy_dir):
+                raise DriverError("policy: the path leaves the policy folder")
+            return make_driver(POLICY_PREFIX + str(path))
+        return make_driver(name)
+
+    def reap(self) -> None:
+        """Close sessions idle for longer than ``idle_timeout``."""
+        now = time.monotonic()
+        with self.sessions_lock:
+            stale = [sid for sid, s in self.sessions.items() if now - s.last_access > self.idle_timeout]
+            closed = [self.sessions.pop(sid) for sid in stale]
+        for s in closed:
+            s.close()
+
+    def create_session(self, body: Any) -> tuple[str, SimSession]:
+        if not isinstance(body, dict):
+            raise ApiError(400, "body: expected a JSON object")
+        unknown = sorted(set(body) - {"scene", "params", "seed", "driver"})
+        if unknown:
+            raise ApiError(400, f"{unknown[0]}: unknown key")
+        if "scene" not in body:
+            raise ApiError(400, "scene: required")
+        params = body.get("params", {})
+        if not isinstance(params, dict):
+            raise ApiError(400, "params: expected an object")
+        seed = body.get("seed", 0)
+        if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= MAX_SEED:
+            raise ApiError(400, f"seed: expected an integer 0 to {MAX_SEED}")
+        driver = body.get("driver", "zero")
+        if not isinstance(driver, str) or not driver:
+            raise ApiError(400, "driver: expected a non-empty string")
+        self.reap()
+        with self.sessions_lock:
+            if len(self.sessions) >= self.max_sessions:
+                raise ApiError(503, f"too many sessions (at most {self.max_sessions}); delete one first")
+        try:
+            source = self.library.resolve(body["scene"], params)
+            factory = self.resolve_driver(driver)
+            session = SimSession(source, seed=seed, driver=factory, driver_name=driver)
+        except (LibraryError, DriverError) as e:
+            raise ApiError(400, str(e)) from e
+        sid = secrets.token_hex(8)
+        with self.sessions_lock:
+            self.sessions[sid] = session
+        return sid, session
+
+    def session(self, sid: str) -> SimSession:
+        with self.sessions_lock:
+            s = self.sessions.get(sid)
+        if s is None:
+            raise ApiError(404, f"no session {sid}")
+        s.touch()
+        return s
+
+    def delete_session(self, sid: str) -> None:
+        with self.sessions_lock:
+            s = self.sessions.pop(sid, None)
+        if s is None:
+            raise ApiError(404, f"no session {sid}")
+        s.close()
+
+    def server_close(self) -> None:
+        super().server_close()
+        with self.sessions_lock:
+            sessions = list(self.sessions.values())
+            self.sessions.clear()
+        for s in sessions:
+            s.close()
+
+
+def session_view(sid: str, session: SimSession) -> dict[str, Any]:
+    return {"id": sid, "scene": scene_payload(session.env.scene), "frame": make_frame(session)}
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a number")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: SimServer
+    server_version = "synthax"
+    sys_version = ""
+
+    # ------------------------------------------------------------ plumbing
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        if not self.server.quiet:
+            super().log_message(format, *args)
+
+    def send_bytes(self, status: int, data: bytes, ctype: str, extra: dict[str, str] | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, status: int, payload: Any) -> None:
+        data = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        self.send_bytes(status, data, "application/json; charset=utf-8")
+
+    def read_body(self) -> bytes:
+        length = self.headers.get("Content-Length")
+        if length is None:
+            raise ApiError(411, "a Content-Length header is required")
+        try:
+            n = int(length)
+        except ValueError:
+            raise ApiError(400, "bad Content-Length") from None
+        if n < 0:
+            raise ApiError(400, "bad Content-Length")
+        if n > MAX_BODY:
+            raise ApiError(413, f"body too large: {n} bytes, at most {MAX_BODY}")
+        return self.rfile.read(n)
+
+    def read_json(self) -> Any:
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise ApiError(415, "expected Content-Type: application/json")
+        try:
+            return json.loads(self.read_body().decode("utf-8"), parse_constant=_reject_constant)
+        except (UnicodeDecodeError, ValueError) as e:
+            raise ApiError(400, f"body: not valid JSON ({e})") from None
+
+    def check_host(self) -> None:
+        host = self.headers.get("Host", "")
+        if host not in (f"{HOST}:{self.server.port}", f"localhost:{self.server.port}"):
+            raise ApiError(400, "bad Host header")
+
+    def dispatch(self, method: str) -> None:
+        try:
+            self.check_host()
+            self.route(method, urlsplit(self.path).path)
+        except ApiError as e:
+            if e.status in (411, 413):
+                self.close_connection = True  # an unread body cannot be skipped safely
+            self.send_json(e.status, {"error": str(e)})
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except Exception as e:  # noqa: BLE001  (a bug must not take the server down)
+            self.send_json(500, {"error": f"internal error: {type(e).__name__}: {e}"})
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.dispatch("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.dispatch("POST")
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self.dispatch("DELETE")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self.dispatch("PUT")
+
+    # -------------------------------------------------------------- routes
+
+    def route(self, method: str, path: str) -> None:
+        server = self.server
+        if path == "/api/scenes":
+            if method == "GET":
+                return self.send_json(200, {"scenes": server.library.entries()})
+            raise ApiError(405, f"{method} is not allowed on {path}")
+        if path == "/api/sessions":
+            if method == "POST":
+                sid, session = server.create_session(self.read_json())
+                return self.send_json(201, session_view(sid, session))
+            raise ApiError(405, f"{method} is not allowed on {path}")
+        m = _SESSION.match(path)
+        if m is None:
+            raise ApiError(404, f"no route {path}")
+        sid, action = m.group(1), m.group(2)
+        allowed = {None: ("GET", "DELETE"), "frame": ("GET",), "control": ("POST",)}
+        if action not in allowed:
+            raise ApiError(404, f"no route {path}")
+        if method not in allowed[action]:
+            raise ApiError(405, f"{method} is not allowed on {path}")
+        if action is None and method == "DELETE":
+            server.delete_session(sid)
+            return self.send_json(200, {"deleted": sid})
+        session = server.session(sid)
+        if action is None:
+            return self.send_json(200, session_view(sid, session))
+        if action == "frame":
+            return self.send_json(200, make_frame(session))
+        command = self.read_json()
+        try:
+            apply_command(session, parse_command(command), server.resolve_driver)
+        except ValueError as e:  # ControlError, DriverError
+            raise ApiError(400, str(e)) from e
+        return self.send_json(200, {"frame": make_frame(session)})
+
+
+def serve_in_thread(server: SimServer) -> threading.Thread:
+    """Run ``serve_forever`` in a daemon thread (tests, notebooks); stop with ``shutdown``."""
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    return thread
