@@ -79,7 +79,6 @@ class SimServer(ThreadingHTTPServer):
         idle_timeout: float = IDLE_TIMEOUT,
         quiet: bool = True,
     ) -> None:
-        super().__init__((HOST, port), Handler)
         self.library = SceneLibrary(scenes_dir)
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
@@ -87,6 +86,7 @@ class SimServer(ThreadingHTTPServer):
         self.quiet = quiet
         self.sessions: dict[str, SimSession] = {}
         self.sessions_lock = threading.Lock()
+        super().__init__((HOST, port), Handler)  # calls server_close if the bind fails
 
     @property
     def port(self) -> int:
