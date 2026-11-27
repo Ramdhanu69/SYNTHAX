@@ -75,6 +75,7 @@ class SimSession:
         self.driver_name = driver_name
         self.speed = 1.0
         self.running = False
+        self.closed = False
         self.env, self.level_seed = make_env(source)
         self.dt = 1.0 / self.env.config.control_hz
         self.last_access = time.monotonic()
@@ -196,5 +197,7 @@ class SimSession:
 
     def close(self) -> None:
         with self.lock:
-            self.running = False
-            self.env.close()
+            if not self.closed:
+                self.running = False
+                self.closed = True
+                self.env.close()

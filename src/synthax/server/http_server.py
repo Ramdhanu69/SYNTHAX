@@ -11,7 +11,16 @@ Route                                       Answer
 ``GET /api/sessions/<id>/frame``            the current frame (``synthax.server.frames``)
 ``POST /api/sessions/<id>/control``         ``{"frame"}`` after a command (``controls``)
 ``DELETE /api/sessions/<id>``               ``{"deleted": id}``
+``GET /api/sessions/<id>/stream``           Server-sent events, see below
 =========================================== ==================================================
+
+**Stream**: ``text/event-stream`` of ``event: frame`` messages (``data`` is a frame, ``id``
+its step). While the session plays, the stream runs the control steps due by the clock
+(``SimSession.advance``: control rate times speed) and sends a frame at most every
+1/60 s, so at high speed one frame covers several steps. While paused it sends a frame
+when anything changes and a ``: ping`` comment every second, which also notices a client
+that left. Deleting the session (or closing the server) ends the stream with
+``event: end``. A stream keeps its session from being reaped as idle.
 
 Errors are ``{"error": message}`` with status 400 (bad input), 404, 405, 411, 413 (body over
 ``MAX_BODY``), 415 or 503 (too many sessions). Requests whose ``Host`` is not this server's
@@ -41,6 +50,8 @@ HOST = "127.0.0.1"
 MAX_BODY = 2 * 1024 * 1024  # bytes
 MAX_SESSIONS = 8
 IDLE_TIMEOUT = 600.0  # s without a request before a session is closed
+MIN_FRAME_PERIOD = 1.0 / 60.0  # s between stream frames at most speeds
+PING_PERIOD = 1.0  # s between keep-alive comments while nothing changes
 _SESSION = re.compile(r"^/api/sessions/([0-9a-f]{16})(?:/([a-z]+))?$")
 
 
@@ -222,6 +233,7 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self, method: str) -> None:
         try:
             self.check_host()
+            self.server.reap()
             self.route(method, urlsplit(self.path).path)
         except ApiError as e:
             if e.status in (411, 413):
@@ -261,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         if m is None:
             raise ApiError(404, f"no route {path}")
         sid, action = m.group(1), m.group(2)
-        allowed = {None: ("GET", "DELETE"), "frame": ("GET",), "control": ("POST",)}
+        allowed = {None: ("GET", "DELETE"), "frame": ("GET",), "control": ("POST",), "stream": ("GET",)}
         if action not in allowed:
             raise ApiError(404, f"no route {path}")
         if method not in allowed[action]:
@@ -274,12 +286,51 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, session_view(sid, session))
         if action == "frame":
             return self.send_json(200, make_frame(session))
+        if action == "stream":
+            return self.stream(sid, session)
         command = self.read_json()
         try:
             apply_command(session, parse_command(command), server.resolve_driver)
         except ValueError as e:  # ControlError, DriverError
             raise ApiError(400, str(e)) from e
         return self.send_json(200, {"frame": make_frame(session)})
+
+    # -------------------------------------------------------------- stream
+
+    def stream(self, sid: str, session: SimSession) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.close_connection = True
+        last_state = None
+        last_sent = 0.0
+        try:
+            while True:
+                with session.lock:
+                    if session.closed or self.server.sessions.get(sid) is not session:
+                        self.wfile.write(b"event: end\ndata: {}\n\n")
+                        self.wfile.flush()
+                        return
+                    session.touch()
+                    session.advance()
+                    state = (session.steps, session.running, session.done, session.driver_name, session.speed, session.seed)
+                    frame = make_frame(session) if state != last_state else None
+                    period = max(MIN_FRAME_PERIOD, session.dt / session.speed)
+                now = time.monotonic()
+                if frame is not None:
+                    data = json.dumps(frame, allow_nan=False, separators=(",", ":"))
+                    self.wfile.write(f"id: {frame['step']}\nevent: frame\ndata: {data}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                    last_state, last_sent = state, now
+                elif now - last_sent >= PING_PERIOD:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    last_sent = now
+                time.sleep(period)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return  # the client went away
 
 
 def serve_in_thread(server: SimServer) -> threading.Thread:
