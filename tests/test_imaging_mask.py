@@ -52,3 +52,21 @@ def test_invert_and_fixed_threshold():
 def test_uniform_images():
     assert not obstacle_mask(np.full((5, 5), 255, dtype=np.uint8)).any()
     assert obstacle_mask(np.zeros((5, 5), dtype=np.uint8)).all()
+
+
+def test_open_mask_removes_slivers_and_keeps_thick_parts():
+    from synthax.scene.imaging.mask import open_mask
+
+    m = np.zeros((20, 30), dtype=bool)
+    m[2:12, 2:12] = True  # 10 x 10 block
+    m[15, 0:30] = True  # 1 px line
+    m[0:20, 20:22] = True  # 2 px bar
+    opened = open_mask(m, 3)
+    expected = np.zeros_like(m)
+    expected[2:12, 2:12] = True
+    assert np.array_equal(opened, expected)
+    two = m.copy()
+    two[15, :20] = two[15, 22:] = False  # the line goes, its crossing with the 2 px bar stays
+    assert np.array_equal(open_mask(m, 2), two)
+    assert np.array_equal(open_mask(m, 1), m)
+    assert not open_mask(m, 40).any()

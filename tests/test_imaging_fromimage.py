@@ -85,3 +85,41 @@ def test_bad_inputs():
 def test_deterministic():
     img, _ = _plan()
     assert scene_from_image(img, 10.0) == scene_from_image(img.copy(), 10.0)
+
+
+def _split_plan(thickness):
+    """Floor with a full-height vertical wall in the middle."""
+    img = np.full((100, 200, 3), 250, dtype=np.uint8)
+    img[:, 100 : 100 + thickness] = 10
+    return img
+
+
+def test_blocked_plan_names_the_closing_obstacles():
+    with pytest.raises(SceneError) as err:
+        scene_from_image(_split_plan(10), 10.0)
+    msg = str(err.value)
+    assert "no route from the start" in msg and "closed off by" in msg and "o1" in msg
+    assert "x -4.70 to -0.30" in msg  # the left half, less the robot's clearance
+    scene = scene_from_image(_split_plan(10), 10.0, require_route=False)
+    assert scene.obstacles[0].id == "o1"
+
+
+def test_start_too_close_to_an_obstacle():
+    img = np.full((100, 200, 3), 250, dtype=np.uint8)
+    img[40:60, 40:60] = 10
+    img[45:55, 62:66] = (0, 220, 0)  # start 0.15 m from the box's edge
+    img[45:55, 180:190] = (220, 0, 0)
+    with pytest.raises(SceneError, match=r"the start \(.*\) is within 0\.30 m of o1"):
+        scene_from_image(img, 10.0)
+
+
+def test_min_gap_drops_slivers_so_the_route_opens():
+    img = _split_plan(2)  # a 0.1 m stray line
+    img[10:30, 20:60] = 10  # and a real 1 m x 2 m block
+    with pytest.raises(SceneError, match="no route"):
+        scene_from_image(img, 10.0)
+    scene = scene_from_image(img, 10.0, min_gap=0.2)
+    assert len(scene.obstacles) == 1
+    assert scene.obstacles[0].half_extents == pytest.approx((1.0, 0.5))
+    with pytest.raises(SceneError, match="min_gap"):
+        scene_from_image(img, 10.0, min_gap=-1.0)

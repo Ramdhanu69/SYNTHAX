@@ -60,3 +60,25 @@ def obstacle_mask(image: np.ndarray, dark_is_obstacle: bool = True, threshold: i
         raise ValueError(f"threshold must be 0 to 255, got {threshold}")
     dark = gray <= t
     return dark if dark_is_obstacle else ~dark
+
+
+def _window_sums(m: np.ndarray, k: int) -> np.ndarray:
+    """Sum of every k x k window, indexed by its top-left pixel: shape (h-k+1, w-k+1)."""
+    s = np.zeros((m.shape[0] + 1, m.shape[1] + 1), dtype=np.int64)
+    s[1:, 1:] = np.cumsum(np.cumsum(m, axis=0, dtype=np.int64), axis=1)
+    return s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
+
+
+def open_mask(mask: np.ndarray, k: int) -> np.ndarray:
+    """Morphological opening with a k x k square: keep only pixels that lie in some
+    k x k square entirely inside the mask. Slivers thinner than k pixels vanish."""
+    m = np.asarray(mask, dtype=bool)
+    if k <= 1:
+        return m.copy()
+    h, w = m.shape
+    if h < k or w < k:
+        return np.zeros_like(m)
+    fits = _window_sums(m, k) == k * k  # squares fully inside, by top-left pixel
+    padded = np.zeros((h + k - 1, w + k - 1), dtype=bool)
+    padded[k - 1 : k - 1 + fits.shape[0], k - 1 : k - 1 + fits.shape[1]] = fits
+    return _window_sums(padded, k) > 0
