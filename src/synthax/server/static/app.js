@@ -150,6 +150,7 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!state.scene || !state.view) return;
+  if (builder.active) return drawBuilder();
   drawScene();
   if (state.frame) drawFrame(state.frame);
 }
@@ -193,6 +194,7 @@ async function startSession(request) {
   const view = await api("POST", "/api/sessions", request);
   state.sid = view.id;
   state.scene = view.scene;
+  builder.saved = view.scene;
   state.trails.clear();
   fit();
   showFrame(view.frame);
@@ -312,8 +314,209 @@ function initControls() {
   $("policy-path").addEventListener("change", () => control({ cmd: "driver", name: driverName() }));
 }
 
+// --------------------------------------------------------------- builder
+// Draw a scene by hand: drag boxes, place the start and the goal, export or run it.
+
+/* scene-template */
+const SCENE_TEMPLATE = {
+  "format": "synthax-scene", "version": 1, "name": "built", "description": "Drawn in the live client.",
+  "bounds": {"min": [-5.0, -5.0], "max": [5.0, 5.0], "walls": true},
+  "obstacles": [],
+  "ego": {"vehicle": {"type": "diffdrive", "params": {}}, "pose": [-4.0, 0.0, 0.0], "goal": {"position": [4.0, 0.0], "radius": 0.4}},
+  "actors": [], "paths": [], "metadata": {}
+};
+/* end scene-template */
+
+const builder = { active: false, scene: null, drag: null, saved: null, next: 1 };
+const r3 = (x) => Math.round(x * 1000) / 1000;
+
+function newBuilderScene(width, height) {
+  const scene = JSON.parse(JSON.stringify(SCENE_TEMPLATE));
+  const hw = width / 2, hh = height / 2;
+  scene.bounds.min = [-hw, -hh];
+  scene.bounds.max = [hw, hh];
+  scene.ego.pose = [r3(-hw + 1), 0, 0];
+  scene.ego.goal.position = [r3(hw - 1), 0];
+  return scene;
+}
+
+function builderPayload() {
+  const sc = builder.scene, t = 0.3;
+  const [x0, y0] = sc.bounds.min, [x1, y1] = sc.bounds.max;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+  const wall = (c, h) => ({ shape: "box", center: c, half_extents: h, yaw: 0, tag: "boundary" });
+  const walls = sc.bounds.walls ? [wall([cx, y1 + t / 2], [hw + t, t / 2]), wall([cx, y0 - t / 2], [hw + t, t / 2]),
+    wall([x1 + t / 2, cy], [t / 2, hh + t]), wall([x0 - t / 2, cy], [t / 2, hh + t])] : [];
+  return { name: sc.name, bounds: sc.bounds, obstacles: walls.concat(sc.obstacles || []), paths: sc.paths || [] };
+}
+
+function toWorld(ev) {
+  const dpr = window.devicePixelRatio || 1, v = state.view;
+  return [(ev.offsetX * dpr - v.ox) / v.scale, (v.oy - ev.offsetY * dpr) / v.scale];
+}
+
+function clampToBounds([x, y]) {
+  const b = builder.scene.bounds;
+  return [Math.min(Math.max(x, b.min[0]), b.max[0]), Math.min(Math.max(y, b.min[1]), b.max[1])];
+}
+
+function faceGoal() {
+  const [x, y] = builder.scene.ego.pose, [gx, gy] = builder.scene.ego.goal.position;
+  builder.scene.ego.pose[2] = r3(Math.atan2(gy - y, gx - x));
+}
+
+function drawBuilder() {
+  drawScene();
+  const sc = builder.scene, s = state.view.scale;
+  const [gx, gy] = toScreen(sc.ego.goal.position[0], sc.ego.goal.position[1]);
+  ctx.strokeStyle = css("--goal");
+  ctx.lineWidth = Math.max(2, s * 0.04);
+  ctx.beginPath();
+  ctx.arc(gx, gy, sc.ego.goal.radius * s, 0, 2 * Math.PI);
+  ctx.stroke();
+  const [x, y, yaw] = sc.ego.pose;
+  box(x, y, 0.2, 0.15, yaw, css("--ego"));
+  if (builder.drag) {
+    const [ax, ay] = toScreen(builder.drag.a[0], builder.drag.a[1]), [bx, by] = toScreen(builder.drag.b[0], builder.drag.b[1]);
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = css("--accent");
+    ctx.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
+    ctx.setLineDash([]);
+  }
+}
+
+function refreshBuilderView() {
+  state.scene = builderPayload();
+  fit();
+  render();
+}
+
+function setBuildMode(on) {
+  builder.active = on;
+  canvas.classList.toggle("building", on);
+  if (on) {
+    builder.saved = state.scene;
+    if (!builder.scene) builder.scene = newBuilderScene(Number($("build-width").value), Number($("build-height").value));
+    refreshBuilderView();
+  } else {
+    state.scene = builder.saved;
+    fit();
+    render();
+  }
+}
+
+function onPointerDown(ev) {
+  if (!builder.active) return;
+  const p = clampToBounds(toWorld(ev)), sc = builder.scene, tool = $("build-tool").value;
+  if (tool === "box") {
+    builder.drag = { a: p, b: p };
+    canvas.setPointerCapture(ev.pointerId);
+  } else if (tool === "start") {
+    sc.ego.pose = [r3(p[0]), r3(p[1]), 0];
+    faceGoal();
+  } else if (tool === "goal") {
+    sc.ego.goal.position = [r3(p[0]), r3(p[1])];
+    faceGoal();
+  } else {
+    sc.obstacles = sc.obstacles.filter((o) => !(Math.abs(p[0] - o.center[0]) <= o.half_extents[0] && Math.abs(p[1] - o.center[1]) <= o.half_extents[1]));
+  }
+  refreshBuilderView();
+}
+
+function onPointerMove(ev) {
+  if (!builder.active || !builder.drag) return;
+  builder.drag.b = clampToBounds(toWorld(ev));
+  render();
+}
+
+function onPointerUp() {
+  if (!builder.active || !builder.drag) return;
+  const { a, b } = builder.drag;
+  builder.drag = null;
+  const hx = Math.abs(b[0] - a[0]) / 2, hy = Math.abs(b[1] - a[1]) / 2;
+  if (hx >= 0.025 && hy >= 0.025) {
+    const ids = new Set(builder.scene.obstacles.map((o) => o.id));
+    while (ids.has("b" + builder.next)) builder.next += 1;
+    builder.scene.obstacles.push({ id: "b" + builder.next, shape: "box", center: [r3((a[0] + b[0]) / 2), r3((a[1] + b[1]) / 2)],
+      half_extents: [r3(hx), r3(hy)], yaw: 0, height: 0.5, tag: "builder" });
+  }
+  refreshBuilderView();
+}
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function readFile(input, asDataUrl) {
+  return new Promise((resolve, reject) => {
+    const file = input.files && input.files[0];
+    if (!file) return reject(new Error("choose a file first"));
+    if (file.size > 1500000) return reject(new Error("the file is larger than 1.5 MB"));
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    if (asDataUrl) reader.readAsDataURL(file); else reader.readAsText(file);
+  });
+}
+
+async function runUpload(body) {
+  const up = await api("POST", "/api/scenes", body);
+  if (builder.active) { $("build-mode").checked = false; setBuildMode(false); }
+  await refreshScenes(up.id);
+  await load();
+}
+
+function guard(fn) {
+  return async () => { try { await fn(); } catch (err) { setStatus(err.message, true); } };
+}
+
+function openBuilder() {
+  if (!builder.active) { $("build-mode").checked = true; setBuildMode(true); } else refreshBuilderView();
+}
+
+function initBuilder() {
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  $("build-mode").addEventListener("change", () => setBuildMode($("build-mode").checked));
+  $("build-new").addEventListener("click", () => {
+    builder.scene = newBuilderScene(Number($("build-width").value), Number($("build-height").value));
+    openBuilder();
+  });
+  $("build-export").addEventListener("click", () => {
+    if (!builder.scene) return setStatus("nothing built yet", true);
+    download((builder.scene.name || "scene") + ".json", JSON.stringify(builder.scene, null, 2));
+  });
+  $("build-import").addEventListener("change", guard(async () => {
+    const scene = JSON.parse(await readFile($("build-import"), false));
+    if (!scene || scene.format !== "synthax-scene" || !scene.bounds || !scene.ego) throw new Error("not a synthax scene file");
+    scene.obstacles = scene.obstacles || [];
+    builder.scene = scene;
+    openBuilder();
+  }));
+  $("build-run").addEventListener("click", guard(async () => {
+    if (!builder.scene) throw new Error("nothing built yet");
+    await runUpload({ scene: builder.scene });
+  }));
+  $("image-upload").addEventListener("click", guard(async () => {
+    const dataUrl = await readFile($("image-file"), true);
+    const b64 = String(dataUrl).split(",")[1] || "";
+    const file = $("image-file").files[0];
+    await runUpload({ png_base64: b64, width_m: Number($("image-width").value), invert: $("image-invert").checked,
+      name: file.name.replace(/[.]png$/i, "").slice(0, 100) });
+  }));
+}
+
 async function boot() {
   initControls();
+  initBuilder();
   try {
     await refreshScenes();
     await load();

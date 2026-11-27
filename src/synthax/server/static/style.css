@@ -78,3 +78,13 @@ button:hover { border-color: var(--accent); }
   #stage { min-height: 60vh; }
   #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); }
 }
+#build-width, #build-height { width: 64px; }
+label.file { justify-content: center; margin: 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); cursor: pointer; }
+label.file input { display: none; }
+#image-upload { width: 100%; }
+#view.building { cursor: crosshair; }
+#panel { overflow-x: hidden; }
+#panel select, #panel input[type="number"], #panel input[type="text"] { width: 150px; max-width: 60%; }
+#panel #build-width, #panel #build-height { width: 56px; }
+#panel input[type="file"] { width: 150px; max-width: 60%; font-size: 12px; }
+.buttons button, .buttons label.file { padding: 5px 2px; font-size: 13px; }
