@@ -168,6 +168,7 @@ function showFrame(frame) {
   if (state.frame && frame.step < state.frame.step) state.trails.clear(); // a reset
   state.frame = frame;
   addToTrails(frame);
+  updateHud(frame);
   requestAnimationFrame(render);
 }
 
@@ -204,11 +205,118 @@ window.addEventListener("pagehide", () => {
   if (state.sid) fetch("/api/sessions/" + state.sid, { method: "DELETE", keepalive: true });
 });
 
-async function boot() {
+// -------------------------------------------------------------- controls
+
+const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20];
+const $ = (id) => document.getElementById(id);
+let scenes = [];
+
+function fmt(x, digits, unit) {
+  return x === null || x === undefined ? "-" : x.toFixed(digits) + (unit || "");
+}
+
+function updateHud(frame) {
+  const h = frame.hud;
+  $("hud-time").textContent = fmt(h.time, 2, " s");
+  $("hud-steps").textContent = String(h.steps);
+  $("hud-speed").textContent = fmt(h.speed, 2, " m/s");
+  $("hud-goal").textContent = fmt(h.goal_distance, 2, " m");
+  $("hud-clearance").textContent = fmt(h.clearance, 2, " m");
+  $("hud-min-clearance").textContent = fmt(h.min_clearance, 2, " m");
+  $("hud-return").textContent = fmt(h.return, 2);
+  $("hud-collided").textContent = h.collided_with || "-";
+  $("hud-outcome").textContent = h.success ? "goal" : h.collided_with ? "collision" : frame.done ? "time out" : frame.running ? "running" : "paused";
+}
+
+function selectedScene() {
+  return scenes.find((e) => e.id === $("scene-select").value);
+}
+
+function driverName() {
+  const d = $("driver").value;
+  return d === "policy" ? "policy:" + $("policy-path").value.trim() : d;
+}
+
+function seedValue() {
+  const n = Number($("seed").value);
+  if (!Number.isInteger(n) || n < 0 || n > 2147483647) throw new Error("seed must be a whole number 0 to 2147483647");
+  return n;
+}
+
+function sessionRequest() {
+  const entry = selectedScene();
+  const req = { scene: entry.id, seed: seedValue(), driver: driverName() };
+  if (entry.id === "junction") req.params = { seed: req.seed, traffic_level: Number($("traffic-level").value) };
+  else if (entry.id === "level") req.params = { seed: req.seed };
+  return req;
+}
+
+async function control(command) {
+  if (!state.sid) return;
   try {
-    const { scenes } = await api("GET", "/api/scenes");
-    const first = scenes.find((e) => !e.error);
-    await startSession({ scene: first.id });
+    const { frame } = await api("POST", "/api/sessions/" + state.sid + "/control", command);
+    showFrame(frame);
+    setStatus("live");
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+}
+
+async function load() {
+  try {
+    setStatus("loading");
+    await startSession(sessionRequest());
+    await control({ cmd: "speed", value: SPEEDS[Number($("speed").value)] });
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+}
+
+function fillScenes(selectId) {
+  const select = $("scene-select");
+  select.textContent = "";
+  for (const e of scenes) {
+    const opt = document.createElement("option");
+    opt.value = e.id;
+    opt.textContent = e.error ? e.id + " (invalid)" : e.kind === "generator" ? e.id + " (generator)" : e.name || e.id;
+    opt.disabled = Boolean(e.error);
+    select.appendChild(opt);
+  }
+  if (selectId) select.value = selectId;
+  $("traffic-level").disabled = select.value !== "junction";
+}
+
+async function refreshScenes(selectId) {
+  scenes = (await api("GET", "/api/scenes")).scenes;
+  fillScenes(selectId || (scenes.find((e) => !e.error) || {}).id);
+}
+
+function initControls() {
+  $("scene-select").addEventListener("change", () => { $("traffic-level").disabled = $("scene-select").value !== "junction"; });
+  $("driver").addEventListener("change", () => { $("policy-row").hidden = $("driver").value !== "policy"; });
+  $("start").addEventListener("click", load);
+  $("play").addEventListener("click", () => control({ cmd: "play" }));
+  $("pause").addEventListener("click", () => control({ cmd: "pause" }));
+  $("step").addEventListener("click", () => control({ cmd: "step", n: 1 }));
+  $("reset").addEventListener("click", () => control({ cmd: "reset" }));
+  $("speed").addEventListener("input", () => {
+    const v = SPEEDS[Number($("speed").value)];
+    $("speed-value").textContent = v + "x";
+    control({ cmd: "speed", value: v });
+  });
+  $("seed").addEventListener("change", () => {
+    try { control({ cmd: "seed", seed: seedValue() }); } catch (err) { setStatus(err.message, true); }
+  });
+  $("traffic-level").addEventListener("change", () => control({ cmd: "traffic_level", level: Number($("traffic-level").value) }));
+  $("driver").addEventListener("change", () => { if ($("driver").value !== "policy") control({ cmd: "driver", name: driverName() }); });
+  $("policy-path").addEventListener("change", () => control({ cmd: "driver", name: driverName() }));
+}
+
+async function boot() {
+  initControls();
+  try {
+    await refreshScenes();
+    await load();
   } catch (err) {
     setStatus(err.message, true);
   }

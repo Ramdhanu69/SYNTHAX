@@ -9,9 +9,12 @@ half width], ``active`` false once despawned), ``ego`` (``pose``, ``speed`` m/s,
 ``yaw_rate`` rad/s, ``action``), ``goal`` (``position``, ``radius``), ``lidar`` (one
 segment [x0, y0, x1, y1] per beam, from the ego centre to the hit or the range) and
 ``hud`` (``speed``, ``goal_distance``, ``time``, ``collided_with``, ``clearance`` (m to the
-nearest body now), ``min_clearance`` (smallest so far; the environment's own value when it
-reports one, which for junctions counts actors only), ``reward``, ``return``, ``success``,
+nearest body now), ``min_clearance`` (smallest so far), ``reward``, ``return``, ``success``,
 ``steps``, ``level_seed``, plus ``traffic_level`` and ``intent`` for junctions).
+
+Clearance has the environment's own meaning when it defines one: a car environment
+(junctions) measures it to the traffic only (``CarSceneEnv.clearance``, and its
+``min_clearance``). Otherwise it counts every body except the ground (``clearance`` here).
 """
 
 from __future__ import annotations
@@ -49,6 +52,12 @@ def clearance(world: Any) -> float:
         for point in p.getClosestPoints(ego, body, CLEARANCE_RANGE, physicsClientId=cid):
             best = min(best, point[8])
     return max(best, 0.0)
+
+
+def current_clearance(env: Any) -> float:
+    """The environment's ``clearance()`` if it has one, else ``clearance(env.world)``."""
+    own = getattr(env, "clearance", None)
+    return float(own()) if callable(own) else clearance(env.world)
 
 
 def scene_payload(scene: Scene) -> dict[str, Any]:
@@ -95,7 +104,7 @@ def make_frame(session: Any) -> dict[str, Any]:
             "goal_distance": num(info["distance_to_goal"]),
             "time": num(time),
             "collided_with": info.get("collided_with"),
-            "clearance": num(clearance(world)),
+            "clearance": num(current_clearance(env)),
             "min_clearance": num(session.min_clearance),
             "reward": num(session.reward),
             "return": num(session.total_reward),

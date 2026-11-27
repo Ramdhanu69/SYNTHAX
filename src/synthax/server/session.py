@@ -119,12 +119,12 @@ class SimSession:
 
     def _clearance(self, smallest: float) -> float:
         """The environment's ``min_clearance`` when it reports one, else the running minimum
-        of the ego's clearance to any body (``frames.clearance``)."""
+        of ``frames.current_clearance``."""
         if "min_clearance" in self.info:
             return float(self.info["min_clearance"])
-        from .frames import clearance
+        from .frames import current_clearance
 
-        return min(smallest, clearance(self.env.world))
+        return min(smallest, current_clearance(self.env))
 
     def _on_reset(self) -> None:
         """Hook called after every reset."""

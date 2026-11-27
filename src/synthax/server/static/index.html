@@ -15,6 +15,48 @@
   <section id="stage">
     <canvas id="view" aria-label="Top-down view of the simulation"></canvas>
   </section>
+  <aside id="panel">
+    <fieldset>
+      <legend>Scenario</legend>
+      <label>Scene <select id="scene-select"></select></label>
+      <label>Seed <input id="seed" type="number" min="0" max="2147483647" step="1" value="0"></label>
+      <label>Traffic <select id="traffic-level">
+        <option value="0">0 none</option><option value="1" selected>1 light</option>
+        <option value="2">2 normal</option><option value="3">3 dense</option>
+      </select></label>
+      <label>Driver <select id="driver">
+        <option value="zero">zero</option><option value="random">random</option>
+        <option value="oracle" selected>oracle</option><option value="policy">policy file</option>
+      </select></label>
+      <label id="policy-row" hidden>Model <input id="policy-path" type="text" placeholder="run/best_model.zip"></label>
+      <button id="start" type="button">Load scene</button>
+    </fieldset>
+    <fieldset>
+      <legend>Run</legend>
+      <div class="buttons">
+        <button id="play" type="button">Play</button>
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <label>Speed <input id="speed" type="range" min="0" max="12" step="1" value="4">
+        <output id="speed-value">1x</output></label>
+    </fieldset>
+    <fieldset>
+      <legend>Readout</legend>
+      <dl id="hud">
+        <dt>Time</dt><dd id="hud-time">-</dd>
+        <dt>Steps</dt><dd id="hud-steps">-</dd>
+        <dt>Speed</dt><dd id="hud-speed">-</dd>
+        <dt>Goal distance</dt><dd id="hud-goal">-</dd>
+        <dt>Clearance</dt><dd id="hud-clearance">-</dd>
+        <dt>Min clearance</dt><dd id="hud-min-clearance">-</dd>
+        <dt>Return</dt><dd id="hud-return">-</dd>
+        <dt>Collided with</dt><dd id="hud-collided">-</dd>
+        <dt>Outcome</dt><dd id="hud-outcome">-</dd>
+      </dl>
+    </fieldset>
+  </aside>
 </main>
 <script src="/static/app.js"></script>
 </body>

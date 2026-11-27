@@ -84,3 +84,13 @@ def test_scene_payload_lists_walls_first(two_rooms):
     json.dumps(payload, allow_nan=False)
     assert [o["id"] for o in payload["obstacles"][:4]] == ["wall_top", "wall_bottom", "wall_right", "wall_left"]
     assert len(payload["obstacles"]) == 4 + len(two_rooms.obstacles)
+
+
+def test_junction_clearance_counts_traffic_like_the_environment():
+    s = SimSession(JunctionSpec(level_seed=40000, traffic_level=2), seed=1)
+    for _ in range(6):
+        s.step(20)
+        hud = make_frame(s)["hud"]
+        assert hud["min_clearance"] <= hud["clearance"] + 1e-4
+        assert hud["clearance"] == pytest.approx(s.env.clearance(), abs=1e-4)
+    s.close()
