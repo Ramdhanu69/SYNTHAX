@@ -15,6 +15,7 @@ Route                                       Answer
 ``POST /api/sessions/<id>/control``         ``{"frame"}`` after a command (``controls``)
 ``DELETE /api/sessions/<id>``               ``{"deleted": id}``
 ``GET /api/sessions/<id>/stream``           Server-sent events, see below
+``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
 **Stream**: ``text/event-stream`` of ``event: frame`` messages (``data`` is a frame, ``id``
@@ -26,7 +27,9 @@ that left. Deleting the session (or closing the server) ends the stream with
 ``event: end``. A stream keeps its session from being reaped as idle.
 
 Errors are ``{"error": message}`` with status 400 (bad input), 404, 405, 411, 413 (body over
-``MAX_BODY``), 415 or 503 (too many sessions). Requests whose ``Host`` is not this server's
+``MAX_BODY``), 415 or 503 (too many sessions). Static files are served only by exact name from the package's ``static`` folder
+(letters, digits, ``_`` and ``-``, then ``.html``, ``.js`` or ``.css``), so ``..``, encoded
+separators and absolute paths never reach the file system. Requests whose ``Host`` is not this server's
 loopback address are refused (400), which blocks DNS-rebinding pages. Policy drivers load
 only models inside ``policy_dir``: ``policy:<path>`` is relative to it.
 """
@@ -41,7 +44,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .controls import MAX_SEED, apply_command, parse_command
 from .drivers import POLICY_PREFIX, DriverError, make_driver
@@ -57,6 +60,10 @@ IDLE_TIMEOUT = 600.0  # s without a request before a session is closed
 MIN_FRAME_PERIOD = 1.0 / 60.0  # s between stream frames at most speeds
 PING_PERIOD = 1.0  # s between keep-alive comments while nothing changes
 _SESSION = re.compile(r"^/api/sessions/([0-9a-f]{16})(?:/([a-z]+))?$")
+STATIC_DIR = Path(__file__).parent / "static"
+_STATIC_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(html|js|css)$")
+CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
+CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 
 class ApiError(Exception):
@@ -272,8 +279,20 @@ class Handler(BaseHTTPRequestHandler):
 
     # -------------------------------------------------------------- routes
 
+    def static(self, name: str) -> None:
+        m = _STATIC_NAME.fullmatch(name)
+        files = {p.name: p for p in STATIC_DIR.iterdir() if p.is_file()} if STATIC_DIR.is_dir() else {}
+        if m is None or name not in files:
+            raise ApiError(404, "no such file")
+        extra = {"Content-Security-Policy": CSP} if m.group(1) == "html" else None
+        self.send_bytes(200, files[name].read_bytes(), CONTENT_TYPES[m.group(1)], extra)
+
     def route(self, method: str, path: str) -> None:
         server = self.server
+        if path in ("/", "/index.html") or path.startswith("/static/"):
+            if method != "GET":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            return self.static("index.html" if not path.startswith("/static/") else unquote(path[len("/static/") :]))
         if path == "/api/scenes":
             if method == "GET":
                 return self.send_json(200, {"scenes": server.library.entries()})

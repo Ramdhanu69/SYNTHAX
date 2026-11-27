@@ -1,0 +1,55 @@
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --ink: #1d2330;
+  --muted: #6b7385;
+  --line: #d9dde5;
+  --accent: #2f6fde;
+  --floor: #fbfbfc;
+  --obstacle: #59606e;
+  --wall: #2b303a;
+  --lane: #c9cfdb;
+  --route: #e0a23a;
+  --goal: #2fa86a;
+  --ego: #2f6fde;
+  --actor: #d0573c;
+  --ray: rgba(47, 111, 222, 0.22);
+  --hit: #c23b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d;
+    --panel: #1c2028;
+    --ink: #e6e9ef;
+    --muted: #9aa3b5;
+    --line: #2e3440;
+    --floor: #20242d;
+    --obstacle: #8a93a5;
+    --wall: #b7bfcd;
+    --lane: #3a4150;
+    --ray: rgba(120, 165, 255, 0.25);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+h1 { font-size: 16px; margin: 0; }
+#status { color: var(--muted); }
+#status.error { color: var(--hit); }
+main { flex: 1; display: flex; min-height: 0; }
+#stage { flex: 1; position: relative; min-width: 0; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
