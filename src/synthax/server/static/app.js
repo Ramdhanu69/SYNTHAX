@@ -152,6 +152,7 @@ function render() {
   if (!state.scene || !state.view) return;
   if (builder.active) return drawBuilder();
   drawScene();
+  if (state.replaying) return drawFrame(state.replayFrame);
   if (state.frame) drawFrame(state.frame);
 }
 
@@ -166,9 +167,9 @@ function addToTrails(frame) {
 }
 
 function showFrame(frame) {
-  if (state.frame && frame.step < state.frame.step) state.trails.clear(); // a reset
+  if (state.frame && frame.step < state.frame.step && !state.replaying) state.trails.clear(); // a reset
   state.frame = frame;
-  addToTrails(frame);
+  if (!state.replaying) addToTrails(frame);
   updateHud(frame);
   requestAnimationFrame(render);
 }
@@ -514,9 +515,86 @@ function initBuilder() {
   }));
 }
 
+// ---------------------------------------------------------------- replay
+// Play a trace file (synthax.sim.trace format) back over the current scene.
+
+const replay = { trace: null, index: 0, timer: null };
+
+function checkTrace(t) {
+  if (!t || typeof t !== "object" || Array.isArray(t)) throw new Error("a trace is a JSON object");
+  const keys = Object.keys(t).sort().join(",");
+  if (keys !== "dt,frames,scene") throw new Error("not a trace: expected the keys scene, dt and frames");
+  if (!(t.dt > 0) || !Array.isArray(t.frames) || t.frames.length === 0) throw new Error("the trace has no frames");
+  for (const f of t.frames) if (!f || typeof f.poses !== "object" || !f.poses.ego) throw new Error("a trace frame has no ego pose");
+  return t;
+}
+
+function traceFrame(f) {
+  // A trace frame keeps poses and events only; sizes come from the live frame when ids match.
+  const sizes = new Map(((state.frame && state.frame.vehicles) || []).map((v) => [v.id, v.size]));
+  const vehicles = Object.entries(f.poses).map(([id, pose]) => ({
+    id, kind: id === "ego" ? "ego" : "actor", pose, size: sizes.get(id) || [0.2, 0.15], active: Math.abs(pose[0]) < 900,
+  }));
+  const hit = f.events.find((e) => e.type === "collision");
+  return {
+    step: f.step, vehicles, lidar: [], done: false, running: true,
+    goal: (state.frame && state.frame.goal) || { position: f.poses.ego.slice(0, 2), radius: 0 },
+    hud: { collided_with: hit ? hit.with : null },
+  };
+}
+
+function stopReplay(message) {
+  if (replay.timer) clearInterval(replay.timer);
+  replay.timer = null;
+  state.replaying = false;
+  state.trails.clear();
+  $("trace-info").textContent = message || "";
+  render();
+}
+
+function startReplay() {
+  if (!replay.trace) throw new Error("choose a trace file first");
+  if (builder.active) { $("build-mode").checked = false; setBuildMode(false); }
+  stopReplay();
+  const t = replay.trace;
+  const sceneName = state.scene && state.scene.name;
+  state.replayFrame = traceFrame(t.frames[0]);
+  state.replaying = true;
+  state.trails.clear();
+  replay.index = 0;
+  const speed = SPEEDS[Number($("speed").value)];
+  replay.timer = setInterval(() => {
+    if (replay.index >= t.frames.length) return stopReplay("replayed " + t.frames.length + " frames of " + t.scene);
+    const f = traceFrame(t.frames[replay.index++]);
+    addToTrails(f);
+    state.replayFrame = f;
+    $("trace-info").textContent = "step " + f.step + " of " + (t.frames.length - 1) + (t.scene !== sceneName ? " (trace of " + t.scene + ")" : "");
+    render();
+  }, Math.max(10, (t.dt * 1000) / speed));
+}
+
+function initReplay() {
+  $("trace-download").addEventListener("click", () => {
+    if (!state.sid) return setStatus("no session", true);
+    const a = document.createElement("a");
+    a.href = "/api/sessions/" + state.sid + "/trace";
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+  $("trace-file").addEventListener("change", guard(async () => {
+    replay.trace = checkTrace(JSON.parse(await readFile($("trace-file"), false)));
+    $("trace-info").textContent = replay.trace.frames.length + " frames of " + replay.trace.scene;
+  }));
+  $("trace-play").addEventListener("click", guard(async () => startReplay()));
+  $("trace-stop").addEventListener("click", () => stopReplay());
+}
+
 async function boot() {
   initControls();
   initBuilder();
+  initReplay();
   try {
     await refreshScenes();
     await load();

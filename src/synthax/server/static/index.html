@@ -63,6 +63,16 @@
       <button id="image-upload" type="button">Import image</button>
     </fieldset>
     <fieldset>
+      <legend>Replay</legend>
+      <button id="trace-download" type="button">Download this episode's trace</button>
+      <label>Trace file <input id="trace-file" type="file" accept=".json,application/json"></label>
+      <div class="buttons">
+        <button id="trace-play" type="button">Replay</button>
+        <button id="trace-stop" type="button">Stop</button>
+      </div>
+      <output id="trace-info"></output>
+    </fieldset>
+    <fieldset>
       <legend>Readout</legend>
       <dl id="hud">
         <dt>Time</dt><dd id="hud-time">-</dd>

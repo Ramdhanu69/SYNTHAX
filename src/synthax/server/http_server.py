@@ -15,6 +15,8 @@ Route                                       Answer
 ``POST /api/sessions/<id>/control``         ``{"frame"}`` after a command (``controls``)
 ``DELETE /api/sessions/<id>``               ``{"deleted": id}``
 ``GET /api/sessions/<id>/stream``           Server-sent events, see below
+``GET /api/sessions/<id>/trace``            the episode so far as a ``synthax.sim.trace`` file
+                                            (a download)
 ``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
@@ -314,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
         if m is None:
             raise ApiError(404, f"no route {path}")
         sid, action = m.group(1), m.group(2)
-        allowed = {None: ("GET", "DELETE"), "frame": ("GET",), "control": ("POST",), "stream": ("GET",)}
+        allowed = {None: ("GET", "DELETE"), "frame": ("GET",), "control": ("POST",), "stream": ("GET",), "trace": ("GET",)}
         if action not in allowed:
             raise ApiError(404, f"no route {path}")
         if method not in allowed[action]:
@@ -329,6 +331,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, make_frame(session))
         if action == "stream":
             return self.stream(sid, session)
+        if action == "trace":
+            with session.lock:
+                trace = session.trace.to_dict()
+                name = re.sub(r"[^A-Za-z0-9_-]", "_", trace["scene"] or "scene")[:60]
+                filename = f"{name}_seed{session.seed}_trace.json"
+            data = json.dumps(trace, allow_nan=False, separators=(",", ":")).encode("utf-8")
+            disposition = {"Content-Disposition": f'attachment; filename="{filename}"'}
+            return self.send_bytes(200, data, "application/json; charset=utf-8", disposition)
         command = self.read_json()
         try:
             apply_command(session, parse_command(command), server.resolve_driver)

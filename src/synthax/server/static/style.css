@@ -88,3 +88,5 @@ label.file input { display: none; }
 #panel #build-width, #panel #build-height { width: 56px; }
 #panel input[type="file"] { width: 150px; max-width: 60%; font-size: 12px; }
 .buttons button, .buttons label.file { padding: 5px 2px; font-size: 13px; }
+#trace-download { width: 100%; }
+#trace-info { display: block; color: var(--muted); margin-top: 6px; min-height: 1.4em; }

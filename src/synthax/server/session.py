@@ -8,6 +8,9 @@ driver and the number of steps, never on pacing.
 
 ``driver`` is a factory ``(env, seed) -> policy``; ``policy(observation)`` returns an
 action. ``synthax.server.drivers`` has the named ones.
+
+Every episode is recorded as a ``synthax.sim.trace`` trace (``trace``): one frame after the
+reset and one after every step, so it is bounded by the episode length.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from typing import Any, Callable
 import numpy as np
 
 from synthax.scene.schema import Scene
+from synthax.sim.trace import TraceRecorder
 
 DriverFactory = Callable[[Any, int], Callable[[np.ndarray], np.ndarray]]
 MIN_SPEED, MAX_SPEED = 0.1, 20.0
@@ -127,10 +131,12 @@ class SimSession:
         return min(smallest, current_clearance(self.env))
 
     def _on_reset(self) -> None:
-        """Hook called after every reset."""
+        """Start the episode's trace."""
+        self.trace = TraceRecorder(self.env.scene.name, self.dt)
+        self.trace.record(self.env.world.snapshot(), self.info)
 
     def _on_step(self) -> None:
-        """Hook called after every control step."""
+        self.trace.record(self.env.world.snapshot(), self.info)
 
     # ---------------------------------------------------------- real time
 
