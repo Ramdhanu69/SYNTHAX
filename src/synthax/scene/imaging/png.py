@@ -81,8 +81,11 @@ def _unfilter(raw: bytes, height: int, stride: int, bpp: int) -> np.ndarray:
     return out
 
 
-def read_png(source: str | Path | bytes) -> np.ndarray:
-    """Decode a PNG into a ``(height, width, channels)`` ``uint8`` array."""
+def read_png(source: str | Path | bytes, max_pixels: int = MAX_PIXELS) -> np.ndarray:
+    """Decode a PNG into a ``(height, width, channels)`` ``uint8`` array.
+
+    Images with more than ``max_pixels`` pixels are refused before any decoding.
+    """
     data = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
     if not data.startswith(SIGNATURE):
         raise PngError("not a PNG file (bad signature)")
@@ -108,7 +111,7 @@ def read_png(source: str | Path | bytes) -> np.ndarray:
         raise PngError("unknown compression or filter method")
     if interlace != 0:
         raise PngError("interlaced PNGs are not supported")
-    if width == 0 or height == 0 or width * height > MAX_PIXELS:
+    if width == 0 or height == 0 or width * height > max_pixels:
         raise PngError(f"image size {width}x{height} is out of range")
     if not idat:
         raise PngError("missing IDAT chunk")

@@ -4,6 +4,9 @@
 Route                                       Answer
 =========================================== ==================================================
 ``GET /api/scenes``                         ``{"scenes": [...]}`` (``SceneLibrary.entries``)
+``POST /api/scenes``                        201 ``{"id": "upload:<hex>", "scene"}``: an uploaded
+                                            scene JSON or PNG plan (``uploads``), kept in
+                                            memory for this server run
 ``POST /api/sessions``                      201 ``{"id", "scene", "frame"}``; body ``{"scene": id,
                                             "params": {...}, "seed": int, "driver": name}``
                                             (only ``scene`` is required)
@@ -43,8 +46,9 @@ from urllib.parse import urlsplit
 from .controls import MAX_SEED, apply_command, parse_command
 from .drivers import POLICY_PREFIX, DriverError, make_driver
 from .frames import make_frame, scene_payload
-from .library import LibraryError, SceneLibrary
+from .library import LibraryError, SceneLibrary, describe
 from .session import DriverFactory, SimSession
+from .uploads import UploadError, scene_from_upload
 
 HOST = "127.0.0.1"
 MAX_BODY = 2 * 1024 * 1024  # bytes
@@ -176,6 +180,15 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not a number")
 
 
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict:
+    d: dict = {}
+    for key, value in pairs:
+        if key in d:
+            raise ValueError(f"duplicate key {key!r}")
+        d[key] = value
+    return d
+
+
 class Handler(BaseHTTPRequestHandler):
     server: SimServer
     server_version = "synthax"
@@ -221,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
         if ctype != "application/json":
             raise ApiError(415, "expected Content-Type: application/json")
         try:
-            return json.loads(self.read_body().decode("utf-8"), parse_constant=_reject_constant)
+            text = self.read_body().decode("utf-8")
+            return json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_no_duplicates)
         except (UnicodeDecodeError, ValueError) as e:
             raise ApiError(400, f"body: not valid JSON ({e})") from None
 
@@ -263,6 +277,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/scenes":
             if method == "GET":
                 return self.send_json(200, {"scenes": server.library.entries()})
+            if method == "POST":
+                try:
+                    scene = scene_from_upload(self.read_json())
+                except UploadError as e:
+                    raise ApiError(400, str(e)) from e
+                uid = secrets.token_hex(8)
+                server.library.add(uid, scene)
+                return self.send_json(201, {"id": f"upload:{uid}", "summary": describe(scene), "scene": scene_payload(scene)})
             raise ApiError(405, f"{method} is not allowed on {path}")
         if path == "/api/sessions":
             if method == "POST":
