@@ -95,6 +95,7 @@ class SimSession:
             self.total_reward = 0.0
             self.steps = 0
             self.done = False
+            self.min_clearance = self._clearance(float("inf"))
             self._on_reset()
 
     def step(self, n: int = 1) -> int:
@@ -108,11 +109,21 @@ class SimSession:
                 self.total_reward += self.reward
                 self.steps += 1
                 self.done = bool(terminated or truncated)
+                self.min_clearance = self._clearance(self.min_clearance)
                 ran += 1
                 self._on_step()
             if self.done:
                 self.running = False
             return ran
+
+    def _clearance(self, smallest: float) -> float:
+        """The environment's ``min_clearance`` when it reports one, else the running minimum
+        of the ego's clearance to any body (``frames.clearance``)."""
+        if "min_clearance" in self.info:
+            return float(self.info["min_clearance"])
+        from .frames import clearance
+
+        return min(smallest, clearance(self.env.world))
 
     def _on_reset(self) -> None:
         """Hook called after every reset."""
