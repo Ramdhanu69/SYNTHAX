@@ -55,6 +55,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #view, #demo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #view[hidden], #demo[hidden] { display: none; }
 #demo { background: #0b0f17; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 #panel {
   width: 300px;
   overflow-y: auto;
