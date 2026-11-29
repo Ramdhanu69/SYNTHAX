@@ -144,8 +144,28 @@ def frame_objects(world: Any, scene: Scene) -> list[dict[str, Any]]:
     return detect_objects((ego.x, ego.y, ego.yaw, *_world_velocity(world, EGO)), others)
 
 
+def overlays(scene: Scene) -> dict[str, Any]:
+    """Static guides for the demo view: ``route`` (the ego's planned polyline: the
+    ``ego_route`` path, else the first ``route`` path, else start to goal), ``stop_line``
+    (two points) and ``zone`` (the conflict zone, [min, max]) from a junction's metadata or
+    None, ``lanes`` (the lane centre polylines) and ``intent`` (or None)."""
+    routes = [path for path in scene.paths if path.kind == "route"]
+    route = next((path for path in routes if path.id == "ego_route"), routes[0] if routes else None)
+    points = route.points if route is not None else (scene.ego.pose[:2], scene.ego.goal.position)
+    meta = scene.metadata
+    stop_line, zone = meta.get("stop_line"), meta.get("zone")
+    return {
+        "route": [_nums(pt) for pt in points],
+        "stop_line": [_nums(pt) for pt in stop_line] if stop_line else None,
+        "zone": [_nums(pt) for pt in zone] if zone else None,
+        "lanes": [[_nums(pt) for pt in path.points] for path in scene.paths if path.kind == "lane"],
+        "intent": meta.get("intent"),
+    }
+
+
 def scene_payload(scene: Scene) -> dict[str, Any]:
-    """What a viewer needs to draw the static scene: bounds, every solid (walls first), paths."""
+    """What a viewer needs to draw the static scene: bounds, every solid (walls first), paths,
+    and the demo view's ``overlays``."""
     return {
         "name": scene.name,
         "description": scene.description,
@@ -154,6 +174,7 @@ def scene_payload(scene: Scene) -> dict[str, Any]:
         "paths": [path.to_dict() for path in scene.paths],
         "ego": {"type": scene.ego.vehicle.type, "goal": scene.ego.goal.to_dict()},
         "actors": [{"id": a.id, "type": a.vehicle.type} for a in scene.actors],
+        "overlays": overlays(scene),
     }
 
 
