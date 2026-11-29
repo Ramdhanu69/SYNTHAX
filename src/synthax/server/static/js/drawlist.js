@@ -55,10 +55,10 @@ function centroid(points) {
 // An extruded footprint from z0 to z1: the sides facing the camera, then the top (when the
 // camera is above it). Every face gets the solid's depth (its centre's), so solids sort
 // against each other as wholes and their faces keep this order. `style` has top, side
-// (fill colours) and optional stroke, alpha, shadow.
-export function prism(cam, footprint, z0, z1, style, order = 0) {
+// (fill colours) and optional stroke, alpha. Parts of one model pass the model's `depth`.
+export function prism(cam, footprint, z0, z1, style, order = 0, depth = undefined) {
   const [cx, cy] = centroid(footprint);
-  const depth = toCamera(cam, [cx, cy, (z0 + z1) / 2])[2];
+  depth ??= toCamera(cam, [cx, cy, (z0 + z1) / 2])[2];
   const items = [];
   const n = footprint.length;
   for (let i = 0; i < n; i++) {
