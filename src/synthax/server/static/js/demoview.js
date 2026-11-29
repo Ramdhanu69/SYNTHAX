@@ -7,6 +7,34 @@ import { drawDemo, egoOf } from "./compose.js";
 import { makeFollow, followStep } from "./camera.js";
 import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
+import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
+
+function initCapture(doc, win, canvas, topDown) {
+  const shot = doc.getElementById("shot"), record = doc.getElementById("record"), info = doc.getElementById("rec-info");
+  const support = recordingSupport(win, canvas);
+  if (!support.ok) {
+    record.disabled = true;
+    info.textContent = support.message;
+  }
+  shot.addEventListener("click", () => {
+    const target = canvas.hidden ? topDown : canvas;
+    screenshot(target, doc, win, fileName("synthax", new Date(), "png")).catch((e) => { info.textContent = e.message; });
+  });
+  let rec = null;
+  record.addEventListener("click", () => {
+    try {
+      rec ??= makeRecorder(canvas, win, (blob) => {
+        downloadBlob(doc, win, blob, fileName("synthax-demo", new Date(), "webm"));
+        info.textContent = `saved a ${(blob.size / 1e6).toFixed(1)} MB WebM`;
+      });
+      if (rec.recording) rec.stop(); else { rec.start(); info.textContent = "recording the demo view"; }
+      record.textContent = rec.recording ? "Stop" : "Record";
+      record.classList.toggle("recording", rec.recording);
+    } catch (e) {
+      info.textContent = e.message;
+    }
+  });
+}
 
 export function startDemoView(doc, win) {
   const canvas = doc.getElementById("demo"), topDown = doc.getElementById("view"), kind = doc.getElementById("view-kind");
@@ -70,6 +98,7 @@ export function startDemoView(doc, win) {
   doc.getElementById("build-mode").addEventListener("change", (e) => {
     if (e.target.checked && kind.value === "demo") { kind.value = "top"; show(false); }
   });
+  initCapture(doc, win, canvas, topDown);
   show(kind.value === "demo");
   win.dispatchEvent(new Event("synthax:ready"));
   return st;

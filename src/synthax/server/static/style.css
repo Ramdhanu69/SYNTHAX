@@ -56,6 +56,9 @@ main { flex: 1; display: flex; min-height: 0; }
 #view[hidden], #demo[hidden] { display: none; }
 #demo { background: #0b0f17; }
 .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.buttons.two { grid-template-columns: repeat(2, 1fr); margin-top: 8px; }
+#rec-info { display: block; min-height: 1.2em; }
+#record.recording { border-color: var(--hit); color: var(--hit); }
 #panel {
   width: 300px;
   overflow-y: auto;
