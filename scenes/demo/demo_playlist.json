@@ -1,0 +1,78 @@
+{
+  "format": "synthax-demo-playlist",
+  "version": 1,
+  "entries": [
+    {
+      "scene": "junction",
+      "seed": 40000,
+      "traffic_level": 1,
+      "category": "clean",
+      "title": "Clean crossing: traffic level 1, seed 40000",
+      "caption": "The car goes straight on with no conflict and arrives in 8.7 s."
+    },
+    {
+      "scene": "junction",
+      "seed": 40001,
+      "traffic_level": 1,
+      "category": "clean",
+      "title": "Clean crossing: traffic level 1, seed 40001",
+      "caption": "The car turns left with no conflict and arrives in 7.8 s."
+    },
+    {
+      "scene": "junction",
+      "seed": 40002,
+      "traffic_level": 1,
+      "category": "clean",
+      "title": "Clean crossing: traffic level 1, seed 40002",
+      "caption": "The car turns right with no conflict and arrives in 8.9 s."
+    },
+    {
+      "scene": "junction",
+      "seed": 40055,
+      "traffic_level": 1,
+      "category": "long_wait",
+      "title": "Long wait: traffic level 1, seed 40055",
+      "caption": "The car waits 7.5 s at the line for a gap in cross traffic, then turns right."
+    },
+    {
+      "scene": "junction",
+      "seed": 40002,
+      "traffic_level": 2,
+      "category": "long_wait",
+      "title": "Long wait: traffic level 2, seed 40002",
+      "caption": "The car waits 11.5 s at the line for a gap in cross traffic, then turns right."
+    },
+    {
+      "scene": "junction",
+      "seed": 40011,
+      "traffic_level": 2,
+      "category": "long_wait",
+      "title": "Long wait: traffic level 2, seed 40011",
+      "caption": "The car waits 7.8 s at the line for a gap in cross traffic, then turns right."
+    },
+    {
+      "scene": "junction",
+      "seed": 40048,
+      "traffic_level": 1,
+      "category": "close_call",
+      "title": "Close call: traffic level 1, seed 40048",
+      "caption": "The car turns left; the nearest bot passes 0.30 m away. Arrives in 7.8 s."
+    },
+    {
+      "scene": "junction",
+      "seed": 40050,
+      "traffic_level": 1,
+      "category": "close_call",
+      "title": "Close call: traffic level 1, seed 40050",
+      "caption": "The car turns left; the nearest bot passes 0.24 m away. Arrives in 10.0 s."
+    },
+    {
+      "scene": "junction",
+      "seed": 40051,
+      "traffic_level": 1,
+      "category": "close_call",
+      "title": "Close call: traffic level 1, seed 40051",
+      "caption": "The car goes straight on; the nearest bot passes 0.29 m away. Arrives in 8.7 s."
+    }
+  ]
+}
