@@ -121,6 +121,9 @@ export function drawHud(ctx, frame, width, height, theme) {
   ctx.fillStyle = theme.muted;
   ctx.fillText(m.gap, tx, cy + 10);
   ctx.textAlign = "right";
+  const tw = ctx.measureText(m.time).width + 16;
+  ctx.fillStyle = theme.panel;
+  ctx.fillRect(width - 8 - tw, 8, tw, 24);
   ctx.fillStyle = theme.text;
   ctx.fillText(m.time, width - 16, 20);
 

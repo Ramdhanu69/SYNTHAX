@@ -78,4 +78,6 @@ test("annotations colour brackets and labels by risk", () => {
   assert.ok(items.every((i) => i.layer === LAYER.LABEL));
   assert.equal(items.filter((i) => i.kind === "line" && i.stroke === "r2").length, 8);
   assert.ok(labels.every((l) => l.background === "bg"));
+  const glyphs = items.filter((i) => i.glyph);
+  assert.deepEqual(glyphs.map((g) => [g.glyph, g.pts.length, g.fill]).sort(), [["circle", 12, "r0"], ["diamond", 4, "r2"], ["triangle", 3, "r1"]]);
 });

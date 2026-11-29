@@ -69,6 +69,6 @@ test("the model reads a live frame, and drawing paints every part", () => {
   assert.equal(ctx.calls[ctx.calls.length - 1][0], "restore");
   const quiet = fakeContext();
   drawHud(quiet, { hud: { speed: 0 }, objects: [] }, 800, 450, THEME);
-  assert.equal(quiet.calls.filter((c) => c[0] === "fillRect").length, 1, "the text plate only, no banner");
-  assert.equal(ctx.calls.filter((c) => c[0] === "fillRect").length, 2);
+  assert.equal(quiet.calls.filter((c) => c[0] === "fillRect").length, 2, "the text and time plates only, no banner");
+  assert.equal(ctx.calls.filter((c) => c[0] === "fillRect").length, 3);
 });

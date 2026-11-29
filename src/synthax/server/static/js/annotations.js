@@ -4,6 +4,7 @@
 import { LAYER, OBSTACLE_HEIGHT, boxFootprint, circleFootprint } from "./drawlist.js";
 import { PEDESTRIAN, POLE_HEIGHT } from "./figures.js";
 import { project, toCamera } from "./projection.js";
+import { RISK_SHAPES, riskGlyph } from "./theme.js";
 import { BODY_HEIGHT, CABIN_HEIGHT } from "./vehicles.js";
 
 export const MAX_LABELS = 6;
@@ -76,10 +77,11 @@ export function annotationItems(cam, frame, scene, theme) {
     const color = theme.risk[obj.risk];
     const width = obj.risk === 2 ? 2.5 : 1.5;
     for (const pts of bracketLines(box)) items.push({ kind: "line", layer: LAYER.LABEL, depth, order: 0, pts, stroke: color, width });
-    items.push({
-      kind: "text", layer: LAYER.LABEL, depth, order: 1, x: (box[0] + box[2]) / 2, y: box[1] - 8,
-      text: labelText(obj), color, size: 12, align: "center", background: theme.labelBackground, risk: obj.risk,
-    });
+    const label = labelText(obj), x = (box[0] + box[2]) / 2, y = box[1] - 10;
+    items.push({ kind: "text", layer: LAYER.LABEL, depth, order: 1, x, y, text: label, color, size: 12, align: "center", background: theme.labelBackground, risk: obj.risk });
+    // The risk shape left of the label, so risk does not rest on colour alone.
+    const gx = x - (label.length * 0.55 * 12) / 2 - 14;
+    items.push({ kind: "poly", layer: LAYER.LABEL, depth, order: 2, pts: riskGlyph(obj.risk, gx, y, 6), fill: color, stroke: theme.labelBackground, glyph: RISK_SHAPES[obj.risk] });
   }
   return items;
 }

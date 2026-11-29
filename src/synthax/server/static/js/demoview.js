@@ -3,7 +3,7 @@
 // app.js sends "synthax:scene", "synthax:frame" and "synthax:trace" window events and
 // answers "synthax:ready" by sending the current scene and frame.
 
-import { THEME } from "./theme.js";
+import { THEME, prefersReducedMotion } from "./theme.js";
 import { drawDemo, egoOf } from "./compose.js";
 import { makeFollow, followStep } from "./camera.js";
 import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
@@ -176,7 +176,8 @@ export function startDemoView(doc, win) {
     const frame = st.replay ? st.replay.frames[st.replay.player.index] : st.frame;
     const ego = frame && egoOf(frame);
     if (st.scene && ego) {
-      st.follow = followStep(st.follow, { pose: ego.pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
+      // With reduced motion the camera jumps to its place instead of gliding there.
+      st.follow = followStep(st.reduced ? makeFollow() : st.follow, { pose: ego.pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3;
       const ratio = pixelRatio(win, st.monitor.tier);
       if (fitCanvas(canvas, ratio) || st.dirty || moving) {
@@ -210,6 +211,10 @@ export function startDemoView(doc, win) {
     if (e.target.checked && kind.value === "demo") { kind.value = "top"; show(false); }
   });
   demoButton.addEventListener("click", toggleDemo);
+  st.reduced = prefersReducedMotion(win);
+  if (typeof win.matchMedia === "function") {
+    win.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { st.reduced = prefersReducedMotion(win); st.dirty = true; });
+  }
   initCapture(doc, win, canvas, topDown);
   show(kind.value === "demo");
   win.dispatchEvent(new Event("synthax:ready"));
