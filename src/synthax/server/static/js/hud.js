@@ -113,6 +113,9 @@ export function drawHud(ctx, frame, width, height, theme) {
   ctx.textAlign = "left";
   ctx.font = "600 13px system-ui, sans-serif";
   const tx = cx + r + 64;
+  const plate = Math.max(ctx.measureText(m.status).width, ctx.measureText(m.gap).width) + 16;
+  ctx.fillStyle = theme.panel;
+  ctx.fillRect(tx - 8, cy - 22, plate, 44);
   ctx.fillStyle = theme.text;
   if (m.status) ctx.fillText(m.status, tx, cy - 10);
   ctx.fillStyle = theme.muted;

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeCamera } from "../../src/synthax/server/static/js/projection.js";
 import {
-  LAYER, OBSTACLE_HEIGHT, sortItems, prism, boxFootprint, circleFootprint, strip, sceneItems, groundLine, text,
+  LAYER, OBSTACLE_HEIGHT, sortItems, prism, boxFootprint, circleFootprint, strip, sceneItems, groundLine, dashes, text,
 } from "../../src/synthax/server/static/js/drawlist.js";
 
 const COLORS = { ground: "g", road: "r", laneLine: "l", obstacleTop: "ot", obstacleSide: "os", wallTop: "wt", wallSide: "ws" };
@@ -63,9 +63,10 @@ test("the scene gives ground, roads, dashed lane edges and low nearby obstacles"
   const by = (pred) => items.filter(pred);
   assert.equal(by((i) => i.fill === "g").length, 1);
   assert.equal(by((i) => i.fill === "r" && i.layer === LAYER.ROAD).length, 2); // one lane quad and the zone
-  const lines = by((i) => i.kind === "line");
-  assert.equal(lines.length, 2);
-  assert.ok(lines.every((l) => l.stroke === "l" && l.dash && l.width >= 1 && l.layer === LAYER.MARKING));
+  const dashed = by((i) => i.lane);
+  // Two 3.7 m edges in 0.24 m dash periods (16 each), less the dashes behind the camera.
+  assert.ok(dashed.length >= 10 && dashed.length < 2 * 16, String(dashed.length));
+  assert.ok(dashed.every((l) => l.kind === "poly" && l.fill === "l" && l.layer === LAYER.MARKING));
   assert.ok(by((i) => i.fill === "ot").length >= 1, "the near building is drawn");
   assert.ok(by((i) => i.fill === "wt" || i.fill === "ws").length >= 1, "the wall is drawn");
   // The far building is out of range: only the near one's faces (at most two sides and a top).
@@ -77,10 +78,18 @@ test("obstacles are low prisms whatever their height", () => {
   assert.deepEqual(sceneItems(cam(), SCENE, COLORS), sceneItems(cam(), low, COLORS));
 });
 
-test("ground lines and text project, and vanish behind the camera", () => {
+test("dashes cover a line in painted pieces", () => {
+  const d = dashes([0, 0], [1, 0], 0.3, 0.2);
+  assert.deepEqual(d.map(([a, b]) => [a[0], b[0]]), [[0, 0.3], [0.5, 0.8]]);
+  assert.deepEqual(dashes([0, 0], [0, 0.25], 0.3, 0.2), [[[0, 0], [0, 0.25]]]);
+});
+
+test("ground lines are quads that narrow with distance; text projects; both vanish behind", () => {
   const c = cam();
-  assert.ok(groundLine(c, [0, 0], [0, 1], 0.1, { stroke: "w" }).width > 1);
-  assert.equal(groundLine(c, [0, -5], [0, -4], 0.1, { stroke: "w" }), null);
+  const near = groundLine(c, [-0.5, 0], [0.5, 0], 0.05, { fill: "w" }), far = groundLine(c, [-0.5, 3], [0.5, 3], 0.05, { fill: "w" });
+  const height = (i) => Math.max(...i.pts.map((p) => p[1])) - Math.min(...i.pts.map((p) => p[1]));
+  assert.ok(near.kind === "poly" && height(near) > height(far));
+  assert.equal(groundLine(c, [0, -5], [0, -4], 0.1, { fill: "w" }), null);
   const t = text(c, [0, 0, 0], "hi", { color: "w" });
   assert.equal(t.kind, "text"); assert.equal(t.text, "hi"); assert.equal(t.layer, LAYER.LABEL);
   assert.equal(text(c, [0, -5, 0], "behind", {}), null);

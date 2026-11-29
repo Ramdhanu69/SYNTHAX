@@ -45,15 +45,17 @@ test("a glowing ribbon fades ahead; stop line and zone are drawn", () => {
   assert.ok(ribbon.every((i) => i.glow === "R" && i.layer === LAYER.OVERLAY));
   const alphas = ribbon.map((i) => i.alpha);
   assert.deepEqual(alphas, [...alphas].sort((a, b) => b - a));
-  assert.ok(items.some((i) => i.kind === "line" && i.stroke === "S"));
+  assert.ok(items.some((i) => i.stopLine && i.kind === "poly" && i.fill === "S"));
   const zone = items.find((i) => i.zone);
-  assert.ok(zone && zone.alpha < 0.2 && !zone.glow, "the zone is quiet far from the ego");
-  assert.equal(items.filter((i) => i.stroke === "E").length, 4);
+  const edges = items.filter((i) => i.zoneEdge);
+  assert.ok(zone && zone.alpha < 0.1, "the zone is quiet far from the ego");
+  assert.ok(edges.length >= 20 && edges.every((e) => e.fill === "E" && !e.glow));
 });
 
 test("the zone is highlighted when the ego comes near", () => {
-  const zone = overlayItems(camAt(-1.2), OVERLAYS, [-0.275, -1.2], THEME).find((i) => i.zone);
-  assert.ok(zone.alpha > 0.3 && zone.glow === "Z");
+  const items = overlayItems(camAt(-1.2), OVERLAYS, [-0.275, -1.2], THEME);
+  assert.ok(items.find((i) => i.zone).alpha >= 0.2);
+  assert.ok(items.filter((i) => i.zoneEdge).every((e) => e.glow === "E" && e.alpha === 1));
 });
 
 test("scenes without junction overlays draw only the route", () => {

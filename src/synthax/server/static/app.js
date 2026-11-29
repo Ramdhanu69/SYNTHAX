@@ -172,7 +172,14 @@ function showFrame(frame) {
   if (!state.replaying) addToTrails(frame);
   updateHud(frame);
   requestAnimationFrame(render);
+  window.dispatchEvent(new CustomEvent("synthax:frame", { detail: frame }));
 }
+
+// The demo view (static/js/demoview.js) draws the same session from these events.
+window.addEventListener("synthax:ready", () => {
+  if (state.sid && state.scene) window.dispatchEvent(new CustomEvent("synthax:scene", { detail: state.scene }));
+  if (state.frame) window.dispatchEvent(new CustomEvent("synthax:frame", { detail: state.frame }));
+});
 
 // --------------------------------------------------------------- session
 
@@ -198,6 +205,7 @@ async function startSession(request) {
   builder.saved = view.scene;
   state.trails.clear();
   fit();
+  window.dispatchEvent(new CustomEvent("synthax:scene", { detail: view.scene }));
   showFrame(view.frame);
   openStream();
   return view;

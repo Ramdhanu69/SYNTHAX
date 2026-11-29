@@ -8,7 +8,7 @@
 // sortItems orders them for the painter's algorithm: by layer, then far to near, then by
 // `order` (the faces of one solid share its depth and keep their build order).
 
-import { projectPolygon, projectSegment, project, toCamera, scaleAt } from "./projection.js";
+import { projectPolygon, project, toCamera } from "./projection.js";
 
 export const LAYER = { GROUND: 0, ROAD: 1, MARKING: 2, OVERLAY: 3, SOLID: 4, LABEL: 5 };
 export const OBSTACLE_HEIGHT = 0.3; // m: obstacles are drawn as low prisms
@@ -25,11 +25,19 @@ export function groundPoly(cam, world, style, layer = LAYER.GROUND, z = 0) {
   return p && { kind: "poly", layer, depth: p.depth, order: 0, pts: p.pts, ...style };
 }
 
-// A ground line `widthM` metres wide, drawn as a stroke of the width at its mean depth.
+// A painted ground line `widthM` metres wide: a ground quad, so it narrows with distance.
 export function groundLine(cam, a, b, widthM, style, layer = LAYER.MARKING, z = 0) {
-  const s = projectSegment(cam, [a[0], a[1], z], [b[0], b[1], z]);
-  if (!s) return null;
-  return { kind: "line", layer, depth: s.depth, order: 0, pts: s.pts, width: Math.max(1, widthM * scaleAt(cam, s.depth)), ...style };
+  return groundPoly(cam, strip([a, b], widthM)[0], style, layer, z);
+}
+
+// The painted pieces of a dashed line from a to b: [[start, end], ...], `on` m painted then
+// `off` m bare, starting painted at a.
+export function dashes(a, b, on, off) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const at = (s) => [a[0] + ((b[0] - a[0]) * s) / len, a[1] + ((b[1] - a[1]) * s) / len];
+  const out = [];
+  for (let s = 0; s < len; s += on + off) out.push([at(s), at(Math.min(len, s + on))]);
+  return out;
 }
 
 export function text(cam, p, str, style, layer = LAYER.LABEL) {
@@ -113,7 +121,7 @@ export function sceneItems(cam, scene, colors, opts = {}) {
   for (const lane of lanes) {
     for (const side of [-1, 1]) {
       for (const [a, b2] of offset(lane.points, (side * lane.width) / 2)) {
-        items.push(groundLine(cam, a, b2, 0.015, { stroke: colors.laneLine, dash: [10, 10] }));
+        for (const [p, q] of dashes(a, b2, 0.12, 0.12)) items.push(groundLine(cam, p, q, 0.015, { fill: colors.laneLine, lane: true }));
       }
     }
   }

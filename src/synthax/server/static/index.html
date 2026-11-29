@@ -14,8 +14,15 @@
 <main>
   <section id="stage">
     <canvas id="view" aria-label="Top-down view of the simulation"></canvas>
+    <canvas id="demo" aria-label="Chase view of what the car perceives" hidden></canvas>
   </section>
   <aside id="panel">
+    <fieldset>
+      <legend>View</legend>
+      <label>Picture <select id="view-kind">
+        <option value="demo" selected>demo (chase camera)</option><option value="top">top-down map</option>
+      </select></label>
+    </fieldset>
     <fieldset>
       <legend>Scenario</legend>
       <label>Scene <select id="scene-select"></select></label>
@@ -89,5 +96,6 @@
   </aside>
 </main>
 <script src="/static/app.js"></script>
+<script type="module" src="/static/js/demoview.js"></script>
 </body>
 </html>

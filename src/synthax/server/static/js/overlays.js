@@ -2,7 +2,7 @@
 // ahead of the ego as a glowing ribbon that fades with distance, the stop line, and the
 // conflict zone, highlighted while the ego is near it. Pure functions, no DOM.
 
-import { LAYER, groundPoly, groundLine, strip } from "./drawlist.js";
+import { LAYER, dashes, groundPoly, groundLine, strip } from "./drawlist.js";
 
 export const RIBBON_WIDTH = 0.16; // m
 export const STOP_LINE_WIDTH = 0.05; // m
@@ -60,18 +60,20 @@ export function overlayItems(cam, overlays, ego, theme, length = 6) {
   });
   if (overlays.stop_line) {
     const [a, b] = overlays.stop_line;
-    const line = groundLine(cam, a, b, STOP_LINE_WIDTH, { stroke: theme.stopLine }, LAYER.OVERLAY, 0.002);
+    const line = groundLine(cam, a, b, STOP_LINE_WIDTH, { fill: theme.stopLine, stopLine: true }, LAYER.OVERLAY, 0.002);
     if (line) items.push(line);
   }
   if (overlays.zone) {
     const [[x0, y0], [x1, y1]] = overlays.zone;
     const active = distanceToRect(overlays.zone, x, y) <= ZONE_NEAR;
     const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    const fill = groundPoly(cam, corners, { fill: theme.zone, alpha: active ? 0.32 : 0.12, glow: active ? theme.zone : undefined, zone: true }, LAYER.MARKING, 0.001);
+    const fill = groundPoly(cam, corners, { fill: theme.zone, alpha: active ? 0.2 : 0.07, zone: true }, LAYER.MARKING, 0.001);
     if (fill) items.push(fill);
     for (let i = 0; i < 4; i++) {
-      const edge = groundLine(cam, corners[i], corners[(i + 1) % 4], 0.02, { stroke: theme.zoneEdge, dash: [8, 6], alpha: active ? 1 : 0.5 }, LAYER.MARKING, 0.001);
-      if (edge) items.push(edge);
+      for (const [p, q] of dashes(corners[i], corners[(i + 1) % 4], 0.1, 0.08)) {
+        const edge = groundLine(cam, p, q, 0.025, { fill: theme.zoneEdge, alpha: active ? 1 : 0.45, glow: active ? theme.zoneEdge : undefined, zoneEdge: true }, LAYER.MARKING, 0.001);
+        if (edge) items.push(edge);
+      }
     }
   }
   return items;

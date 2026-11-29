@@ -32,7 +32,8 @@ that left. Deleting the session (or closing the server) ends the stream with
 
 Errors are ``{"error": message}`` with status 400 (bad input), 404, 405, 411, 413 (body over
 ``MAX_BODY``), 415 or 503 (too many sessions). Static files are served only by exact name from the package's ``static`` folder
-(letters, digits, ``_`` and ``-``, then ``.html``, ``.js`` or ``.css``), so ``..``, encoded
+(letters, digits, ``_`` and ``-``, then ``.html``, ``.js`` or ``.css``; or ``js/`` and such a
+name ending ``.js`` from its ``js`` subfolder), so ``..``, encoded
 separators and absolute paths never reach the file system. Requests whose ``Host`` is not this server's
 loopback address are refused (400), which blocks DNS-rebinding pages. Policy drivers load
 only models inside ``policy_dir``: ``policy:<path>`` is relative to it.
@@ -67,6 +68,7 @@ PING_PERIOD = 1.0  # s between keep-alive comments while nothing changes
 _SESSION = re.compile(r"^/api/sessions/([0-9a-f]{16})(?:/([a-z]+))?$")
 STATIC_DIR = Path(__file__).parent / "static"
 _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(html|js|css)$")
+_MODULE_NAME = re.compile(r"^js/[A-Za-z0-9_-]+\.(js)$")  # the demo view's ES modules
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
@@ -285,8 +287,11 @@ class Handler(BaseHTTPRequestHandler):
     # -------------------------------------------------------------- routes
 
     def static(self, name: str) -> None:
-        m = _STATIC_NAME.fullmatch(name)
+        m = _STATIC_NAME.fullmatch(name) or _MODULE_NAME.fullmatch(name)
         files = {p.name: p for p in STATIC_DIR.iterdir() if p.is_file()} if STATIC_DIR.is_dir() else {}
+        modules = STATIC_DIR / "js"
+        if modules.is_dir():
+            files.update({f"js/{p.name}": p for p in modules.iterdir() if p.is_file()})
         if m is None or name not in files:
             raise ApiError(404, "no such file")
         extra = {"Content-Security-Policy": CSP} if m.group(1) == "html" else None

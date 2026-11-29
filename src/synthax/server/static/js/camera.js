@@ -9,7 +9,7 @@ export const LOOK_AHEAD = 0.3; // m ahead of the ego at rest
 export const LOOK_AHEAD_PER_SPEED = 0.5; // s: more ahead the faster it goes
 export const LOOK_TURN = 0.5; // s of yaw rate added to the heading: look into turns
 export const SNAP = 2.0; // m: a bigger jump (a reset) moves the camera at once
-export const CHASE = { back: 1.0, height: 0.5, pitch: 0.34, fov: 1.05 };
+export const CHASE = { back: 1.35, height: 0.62, pitch: 0.36, fov: 1.0 };
 export const BIRD = { height: 4.5, fov: 1.0 };
 
 // One exact step of x'' = -2 w x' - w^2 (x - target): stable for any dt.
