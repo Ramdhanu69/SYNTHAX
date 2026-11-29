@@ -1,6 +1,7 @@
-// The demo view in the page: a pseudo-3D chase view of the live session on #demo. DOM glue
-// only; the picture comes from compose.js. app.js sends "synthax:scene" and
-// "synthax:frame" window events and answers "synthax:ready" by sending the current ones.
+// The demo view in the page: a pseudo-3D chase view of the live session on #demo, and
+// replays of traces with a scrubber. DOM glue only; the picture comes from compose.js.
+// app.js sends "synthax:scene", "synthax:frame" and "synthax:trace" window events and
+// answers "synthax:ready" by sending the current scene and frame.
 
 import { THEME } from "./theme.js";
 import { drawDemo, egoOf } from "./compose.js";
@@ -8,6 +9,7 @@ import { makeFollow, followStep } from "./camera.js";
 import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
+import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, markerFraction, playerCommand, seek } from "./replay.js";
 
 function initCapture(doc, win, canvas, topDown) {
   const shot = doc.getElementById("shot"), record = doc.getElementById("record"), info = doc.getElementById("rec-info");
@@ -36,22 +38,74 @@ function initCapture(doc, win, canvas, topDown) {
   });
 }
 
+// The scrubber bar: shows a replay's position and markers and seeks on input.
+function makeScrubber(doc, onSeek, onCommand) {
+  const bar = doc.getElementById("scrub"), range = doc.getElementById("scrub-range"), marks = doc.getElementById("scrub-marks");
+  const label = doc.getElementById("scrub-step"), play = doc.getElementById("scrub-play");
+  range.addEventListener("input", () => onSeek(Number(range.value)));
+  play.addEventListener("click", () => onCommand("toggle-play"));
+  doc.getElementById("scrub-exit").addEventListener("click", () => onCommand("exit"));
+  return {
+    open(count, markers) {
+      range.max = String(count - 1);
+      marks.textContent = "";
+      for (const m of markers) {
+        const tick = doc.createElement("span");
+        tick.className = m.type;
+        tick.title = `${m.label} (step ${m.step})`;
+        tick.style.left = `${100 * markerFraction(m.index, count)}%`;
+        marks.appendChild(tick);
+      }
+      bar.hidden = false;
+    },
+    show(player, frame, note) {
+      range.value = String(player.index);
+      play.textContent = player.playing ? "Pause" : "Play";
+      label.textContent = `step ${frame.step} · ${player.rate}x${note}`;
+    },
+    close() { bar.hidden = true; },
+  };
+}
+
 export function startDemoView(doc, win) {
   const canvas = doc.getElementById("demo"), topDown = doc.getElementById("view"), kind = doc.getElementById("view-kind");
   const modeSelect = doc.getElementById("view-mode");
   const ctx = canvas.getContext("2d");
   const st = {
     scene: null, frame: null, follow: makeFollow(), monitor: makeMonitor(), view: initialView(modeSelect.value),
-    visible: false, raf: 0, last: 0, drew: false, dirty: true,
+    replay: null, visible: false, raf: 0, last: 0, drew: false, dirty: true,
   };
+  const scrubber = makeScrubber(doc, (i) => { st.replay.player = seek(st.replay.player, i); st.dirty = true; }, replayCommand);
 
-  // View commands change the view here; the rest go to app.js as "synthax:command".
+  function replayCommand(cmd) {
+    if (cmd === "exit") {
+      st.replay = null;
+      scrubber.close();
+    } else {
+      st.replay.player = playerCommand(st.replay.player, cmd);
+    }
+    st.dirty = true;
+  }
+
+  function startReplay(trace) {
+    if (!st.scene) return;
+    const frames = framesFromTrace(trace, st.scene);
+    const note = trace.scene !== st.scene.name ? ` · trace of ${trace.scene}` : "";
+    st.replay = { frames, player: makePlayer(frames.length, trace.dt), note };
+    st.follow = makeFollow();
+    scrubber.open(frames.length, extractMarkers(trace));
+    st.dirty = true;
+  }
+
+  // View commands change the view; in a replay the others drive it, else they go to app.js.
   function command(cmd) {
     const out = reduce(st.view, cmd);
     st.view = out.state;
     modeSelect.value = st.view.mode;
     st.dirty = true;
-    if (out.forward) win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: out.forward } }));
+    if (!out.forward) return;
+    if (st.replay) replayCommand(out.forward);
+    else win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: out.forward } }));
   }
 
   function show(on) {
@@ -70,13 +124,20 @@ export function startDemoView(doc, win) {
     if (st.drew && dt > 0) st.monitor.sample(dt * 1000); // the interval between drawn frames
     st.last = now;
     st.drew = false;
-    const ego = st.frame && egoOf(st.frame);
+    if (st.replay) {
+      const before = st.replay.player;
+      st.replay.player = advancePlayer(before, dt);
+      if (st.replay.player !== before) st.dirty = true;
+    }
+    const frame = st.replay ? st.replay.frames[st.replay.player.index] : st.frame;
+    const ego = frame && egoOf(frame);
     if (st.scene && ego) {
-      st.follow = followStep(st.follow, { pose: ego.pose, speed: st.frame.ego.speed, yaw_rate: st.frame.ego.yaw_rate }, dt);
+      st.follow = followStep(st.follow, { pose: ego.pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3;
       const ratio = pixelRatio(win, st.monitor.tier);
       if (fitCanvas(canvas, ratio) || st.dirty || moving) {
-        drawDemo(ctx, st.scene, st.frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, st.monitor.tier, ratio);
+        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, st.monitor.tier, ratio);
+        if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;
       }
@@ -84,8 +145,14 @@ export function startDemoView(doc, win) {
     st.raf = win.requestAnimationFrame(tick);
   }
 
-  win.addEventListener("synthax:scene", (e) => { st.scene = e.detail; st.follow = makeFollow(); st.dirty = true; });
+  win.addEventListener("synthax:scene", (e) => {
+    st.scene = e.detail;
+    st.follow = makeFollow();
+    if (st.replay) replayCommand("exit");
+    st.dirty = true;
+  });
   win.addEventListener("synthax:frame", (e) => { st.frame = e.detail; st.dirty = true; });
+  win.addEventListener("synthax:trace", (e) => startReplay(e.detail));
   kind.addEventListener("change", () => show(kind.value === "demo"));
   modeSelect.addEventListener("change", () => command("mode:" + modeSelect.value));
   doc.addEventListener("keydown", (ev) => {

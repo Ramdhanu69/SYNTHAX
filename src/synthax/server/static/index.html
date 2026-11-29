@@ -15,6 +15,15 @@
   <section id="stage">
     <canvas id="view" aria-label="Top-down view of the simulation"></canvas>
     <canvas id="demo" aria-label="Chase view of what the car perceives" hidden></canvas>
+    <div id="scrub" hidden>
+      <button id="scrub-play" type="button">Pause</button>
+      <div id="scrub-track">
+        <input id="scrub-range" type="range" min="0" max="0" step="1" value="0" aria-label="Replay position">
+        <div id="scrub-marks"></div>
+      </div>
+      <output id="scrub-step"></output>
+      <button id="scrub-exit" type="button">Live</button>
+    </div>
   </section>
   <aside id="panel">
     <fieldset>
@@ -81,6 +90,7 @@
     <fieldset>
       <legend>Replay</legend>
       <button id="trace-download" type="button">Download this episode's trace</button>
+      <button id="trace-episode" type="button">Replay this episode in the demo view</button>
       <label>Trace file <input id="trace-file" type="file" accept=".json,application/json"></label>
       <div class="buttons">
         <button id="trace-play" type="button">Replay</button>

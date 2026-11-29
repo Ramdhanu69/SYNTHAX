@@ -59,6 +59,19 @@ main { flex: 1; display: flex; min-height: 0; }
 .buttons.two { grid-template-columns: repeat(2, 1fr); margin-top: 8px; }
 #rec-info { display: block; min-height: 1.2em; }
 #record.recording { border-color: var(--hit); color: var(--hit); }
+#trace-episode { width: 100%; margin-top: 6px; }
+#scrub { position: absolute; left: 12px; right: 12px; top: 58px; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 6px; background: rgba(8, 11, 17, 0.8); color: #eef2f8; }
+#scrub[hidden] { display: none; }
+#scrub button { background: #1c2230; color: #eef2f8; border-color: #3a4456; }
+#scrub-track { position: relative; flex: 1; }
+#scrub-range { width: 100%; display: block; }
+#scrub-marks { position: absolute; left: 0; right: 0; top: -6px; height: 0; pointer-events: none; }
+#scrub-marks span { position: absolute; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); }
+#scrub-marks .collision { background: #ff8a5c; }
+#scrub-marks .near-miss { background: #f0e442; }
+#scrub-marks .goal { background: #56b4e9; border-radius: 50%; transform: none; }
+#scrub-step { min-width: 9em; font-variant-numeric: tabular-nums; font-size: 12px; }
 #panel {
   width: 300px;
   overflow-y: auto;

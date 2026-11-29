@@ -607,7 +607,17 @@ function initReplay() {
     replay.trace = checkTrace(JSON.parse(await readFile($("trace-file"), false)));
     $("trace-info").textContent = replay.trace.frames.length + " frames of " + replay.trace.scene;
   }));
-  $("trace-play").addEventListener("click", guard(async () => startReplay()));
+  $("trace-play").addEventListener("click", guard(async () => {
+    if ($("view-kind").value !== "demo") return startReplay();
+    if (!replay.trace) throw new Error("choose a trace file first");
+    window.dispatchEvent(new CustomEvent("synthax:trace", { detail: replay.trace }));
+  }));
+  $("trace-episode").addEventListener("click", guard(async () => {
+    if (!state.sid) throw new Error("no session");
+    const trace = checkTrace(await api("GET", "/api/sessions/" + state.sid + "/trace"));
+    if ($("view-kind").value !== "demo") { $("view-kind").value = "demo"; $("view-kind").dispatchEvent(new Event("change")); }
+    window.dispatchEvent(new CustomEvent("synthax:trace", { detail: trace }));
+  }));
   $("trace-stop").addEventListener("click", () => stopReplay());
 }
 
