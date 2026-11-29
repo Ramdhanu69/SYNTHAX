@@ -178,13 +178,26 @@ function showFrame(frame) {
 // Keyboard commands from the demo view (static/js/viewmode.js) for the live session.
 window.addEventListener("synthax:command", (ev) => {
   const c = ev.detail.command;
-  if (c === "toggle-play") control({ cmd: state.frame && state.frame.running ? "pause" : "play" });
+  if (c === "play") control({ cmd: "play" });
+  else if (c === "toggle-play") control({ cmd: state.frame && state.frame.running ? "pause" : "play" });
   else if (c === "step-forward") control({ cmd: "step", n: 1 });
   else if (c === "reset") control({ cmd: "reset" });
   else if (c === "faster" || c === "slower") {
     const s = $("speed"), v = Math.max(0, Math.min(SPEEDS.length - 1, Number(s.value) + (c === "faster" ? 1 : -1)));
     if (v !== Number(s.value)) { s.value = String(v); s.dispatchEvent(new Event("input")); }
   } else if (c === "step-back") setStatus("stepping back works in replays");
+});
+
+// Demo mode (static/js/demo.js) asks for its playlist sessions through the scenario form.
+window.addEventListener("synthax:load", (ev) => {
+  const req = ev.detail;
+  $("scene-select").value = req.scene;
+  $("seed").value = String(req.seed);
+  $("traffic-level").value = String(req.params.traffic_level);
+  $("traffic-level").disabled = false;
+  $("driver").value = req.driver;
+  $("policy-row").hidden = true;
+  load();
 });
 
 // The demo view (static/js/demoview.js) draws the same session from these events.

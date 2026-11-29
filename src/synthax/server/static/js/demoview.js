@@ -10,6 +10,11 @@ import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, markerFraction, playerCommand, seek } from "./replay.js";
+import { captionFor, demoStep, startDemo } from "./demo.js";
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
 
 function initCapture(doc, win, canvas, topDown) {
   const shot = doc.getElementById("shot"), record = doc.getElementById("record"), info = doc.getElementById("rec-info");
@@ -73,9 +78,47 @@ export function startDemoView(doc, win) {
   const ctx = canvas.getContext("2d");
   const st = {
     scene: null, frame: null, follow: makeFollow(), monitor: makeMonitor(), view: initialView(modeSelect.value),
-    replay: null, visible: false, raf: 0, last: 0, drew: false, dirty: true,
+    replay: null, demo: null, visible: false, raf: 0, last: 0, drew: false, dirty: true,
   };
   const scrubber = makeScrubber(doc, (i) => { st.replay.player = seek(st.replay.player, i); st.dirty = true; }, replayCommand);
+  const demoButton = doc.getElementById("demo-mode"), caption = doc.getElementById("caption"), info = doc.getElementById("rec-info");
+
+  // Demo mode: demo.js decides; this applies its actions and shows the caption.
+  function applyDemo({ state, action }) {
+    st.demo = state;
+    if (action && action.type === "load") {
+      st.frame = null;
+      win.dispatchEvent(new CustomEvent("synthax:load", { detail: action.request }));
+    } else if (action && action.type === "play") {
+      win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: "play" } }));
+    }
+    const c = captionFor(state);
+    setText(doc.getElementById("caption-title"), c.title);
+    setText(doc.getElementById("caption-text"), c.caption);
+    setText(doc.getElementById("caption-count"), c.counter);
+    doc.getElementById("caption-progress").value = state.progress;
+  }
+
+  async function toggleDemo() {
+    if (st.demo) {
+      st.demo = null;
+      caption.hidden = true;
+      demoButton.textContent = "Start demo mode";
+      return;
+    }
+    try {
+      const resp = await win.fetch("/api/demo");
+      const playlist = await resp.json();
+      if (!resp.ok) throw new Error(playlist.error || "the demo playlist could not be read");
+      if (st.replay) replayCommand("exit");
+      if (kind.value !== "demo") { kind.value = "demo"; show(true); }
+      applyDemo(startDemo(playlist.entries));
+      caption.hidden = false;
+      demoButton.textContent = "Stop demo mode";
+    } catch (e) {
+      info.textContent = e.message;
+    }
+  }
 
   function replayCommand(cmd) {
     if (cmd === "exit") {
@@ -124,6 +167,7 @@ export function startDemoView(doc, win) {
     if (st.drew && dt > 0) st.monitor.sample(dt * 1000); // the interval between drawn frames
     st.last = now;
     st.drew = false;
+    if (st.demo && !st.replay) applyDemo(demoStep(st.demo, st.frame, dt));
     if (st.replay) {
       const before = st.replay.player;
       st.replay.player = advancePlayer(before, dt);
@@ -165,6 +209,7 @@ export function startDemoView(doc, win) {
   doc.getElementById("build-mode").addEventListener("change", (e) => {
     if (e.target.checked && kind.value === "demo") { kind.value = "top"; show(false); }
   });
+  demoButton.addEventListener("click", toggleDemo);
   initCapture(doc, win, canvas, topDown);
   show(kind.value === "demo");
   win.dispatchEvent(new Event("synthax:ready"));

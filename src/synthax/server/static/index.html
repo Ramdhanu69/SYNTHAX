@@ -15,6 +15,11 @@
   <section id="stage">
     <canvas id="view" aria-label="Top-down view of the simulation"></canvas>
     <canvas id="demo" aria-label="Chase view of what the car perceives" hidden></canvas>
+    <div id="caption" hidden>
+      <div class="caption-head"><strong id="caption-title"></strong><span id="caption-count"></span></div>
+      <p id="caption-text"></p>
+      <progress id="caption-progress" max="1" value="0"></progress>
+    </div>
     <div id="scrub" hidden>
       <button id="scrub-play" type="button">Pause</button>
       <div id="scrub-track">
@@ -40,6 +45,7 @@
         <button id="record" type="button">Record</button>
       </div>
       <output id="rec-info" class="hint"></output>
+      <button id="demo-mode" type="button">Start demo mode</button>
     </fieldset>
     <fieldset>
       <legend>Scenario</legend>
