@@ -37,6 +37,20 @@ def test_the_page_loads_the_demo_view_as_a_module():
     assert 'id="demo"' in html and 'id="view-kind"' in html
 
 
+def test_the_exported_page_has_every_element_its_modules_look_up():
+    from synthax.server.export import render_html
+
+    trace = {"scene": "junction_1_level1", "dt": 0.1, "frames": [{"step": 0, "poses": {"ego": [0.0, 0.0, 0.0]}, "events": []}]}
+    page = render_html(trace, {"name": "junction_1_level1"})
+    ids = set()
+    for name in ("standalone.js", "scrubber.js"):
+        ids.update(re.findall(r'getElementById\("([\w-]+)"\)', (STATIC_DIR / "js" / name).read_text(encoding="utf-8")))
+    ids.discard("scrub-exit")  # optional: the exported page has no live session to return to
+    assert len(ids) >= 8
+    for element_id in ids:
+        assert f'id="{element_id}"' in page, element_id
+
+
 @pytest.mark.parametrize(
     "path",
     [
