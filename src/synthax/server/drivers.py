@@ -51,6 +51,29 @@ def oracle_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
     return SceneOracle(base)
 
 
+def driver_status(policy: Any, info: dict[str, Any]) -> str:
+    """A short text of what the driver is doing; empty for drivers that do not say.
+
+    For ``JunctionOracle``: ``approaching``, ``stopped at the line, yielding to cross
+    traffic``, ``going``, ``clearing the junction`` (any part of the car in the conflict
+    zone) and ``arrived`` (the goal is reached)."""
+    from synthax.sim.junction_oracle import JunctionOracle
+    from synthax.sim.vehicles.car import HALF_EXTENTS
+
+    if not isinstance(policy, JunctionOracle):
+        return ""
+    if info.get("success"):
+        return "arrived"
+    if policy.phase == "approach":
+        return "approaching"
+    if policy.phase == "wait":
+        return "stopped at the line, yielding to cross traffic"
+    enter, leave = policy.span
+    if policy.progress + HALF_EXTENTS[0] >= enter and policy.progress - HALF_EXTENTS[0] <= leave:
+        return "clearing the junction"
+    return "going"
+
+
 def vecnormalize_path(model: Path) -> Path | None:
     """The VecNormalize statistics saved with a model, or None."""
     stem = model.stem

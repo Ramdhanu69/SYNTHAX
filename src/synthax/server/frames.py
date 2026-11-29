@@ -3,7 +3,8 @@
 Every number in a frame is a finite float rounded to 4 decimals (or an int, or None for
 "unknown"), so ``json.dumps(frame, allow_nan=False)`` always works.
 
-A frame: ``step``, ``time`` (s), ``done``, ``running``, ``speed``, ``driver``, ``seed``,
+A frame: ``step``, ``time`` (s), ``done``, ``running``, ``speed``, ``driver``,
+``driver_status`` (``drivers.driver_status``), ``seed``,
 ``vehicles`` (``id``, ``kind`` ego or actor, ``pose`` [x, y, yaw], ``size`` [half length,
 half width], ``active`` false once despawned), ``ego`` (``pose``, ``speed`` m/s,
 ``yaw_rate`` rad/s, ``action``), ``goal`` (``position``, ``radius``), ``lidar`` (one
@@ -36,6 +37,8 @@ import numpy as np
 import pybullet as p
 
 from synthax.scene.schema import Scene
+
+from .drivers import driver_status
 
 CLEARANCE_RANGE = 6.0  # m: farther clearances are reported as this
 EGO = "ego"
@@ -227,6 +230,7 @@ def make_frame(session: Any) -> dict[str, Any]:
             "running": session.running,
             "speed": num(session.speed),
             "driver": session.driver_name,
+            "driver_status": driver_status(session.policy, info),
             "seed": session.seed,
             "scene": scene.name,
             "vehicles": vehicles,
