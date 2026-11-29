@@ -1,4 +1,5 @@
-"""``python -m synthax.server [--port 8000] [--scenes DIR] [--policies DIR]``.
+"""``python -m synthax.server [--port 8000] [--scenes DIR] [--policies DIR]``, or
+``python -m synthax.server export-html TRACE.json OUT.html [--scene SCENE.json]`` (see export.py).
 
 Serves the API and the browser client on http://127.0.0.1:PORT/ (loopback only; there is
 no option to listen elsewhere). ``--port 0`` picks a free port. Prints one line with the
@@ -14,6 +15,11 @@ from .http_server import HOST, SimServer
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["export-html"]:
+        from .export import main as export_main
+
+        return export_main(argv[1:])
     parser = argparse.ArgumentParser(prog="python -m synthax.server")
     parser.add_argument("--port", type=int, default=8000, help="TCP port on 127.0.0.1 (0: any free port)")
     parser.add_argument("--scenes", default="scenes", help="folder of scene files to offer (default: scenes)")

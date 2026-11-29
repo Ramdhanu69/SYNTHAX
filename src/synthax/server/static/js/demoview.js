@@ -9,7 +9,8 @@ import { makeFollow, followStep } from "./camera.js";
 import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
-import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, markerFraction, playerCommand, seek } from "./replay.js";
+import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
+import { makeScrubber } from "./scrubber.js";
 import { captionFor, demoStep, startDemo } from "./demo.js";
 
 function setText(el, text) {
@@ -41,35 +42,6 @@ function initCapture(doc, win, canvas, topDown) {
       info.textContent = e.message;
     }
   });
-}
-
-// The scrubber bar: shows a replay's position and markers and seeks on input.
-function makeScrubber(doc, onSeek, onCommand) {
-  const bar = doc.getElementById("scrub"), range = doc.getElementById("scrub-range"), marks = doc.getElementById("scrub-marks");
-  const label = doc.getElementById("scrub-step"), play = doc.getElementById("scrub-play");
-  range.addEventListener("input", () => onSeek(Number(range.value)));
-  play.addEventListener("click", () => onCommand("toggle-play"));
-  doc.getElementById("scrub-exit").addEventListener("click", () => onCommand("exit"));
-  return {
-    open(count, markers) {
-      range.max = String(count - 1);
-      marks.textContent = "";
-      for (const m of markers) {
-        const tick = doc.createElement("span");
-        tick.className = m.type;
-        tick.title = `${m.label} (step ${m.step})`;
-        tick.style.left = `${100 * markerFraction(m.index, count)}%`;
-        marks.appendChild(tick);
-      }
-      bar.hidden = false;
-    },
-    show(player, frame, note) {
-      range.value = String(player.index);
-      play.textContent = player.playing ? "Pause" : "Play";
-      label.textContent = `step ${frame.step} · ${player.rate}x${note}`;
-    },
-    close() { bar.hidden = true; },
-  };
 }
 
 export function startDemoView(doc, win) {
