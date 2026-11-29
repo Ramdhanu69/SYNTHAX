@@ -7,7 +7,9 @@ Route                                       Answer
 ``POST /api/scenes``                        201 ``{"id": "upload:<hex>", "scene"}``: an uploaded
                                             scene JSON or PNG plan (``uploads``), kept in
                                             memory for this server run
-``POST /api/sessions``                      201 ``{"id", "scene", "frame"}``; body ``{"scene": id,
+``GET /api/demo``                           the demo playlist (``demo``; no entries when the
+                                            scenes folder has none; 500 if it is broken)
+``POST /api/sessions``                     201 ``{"id", "scene", "frame"}``; body ``{"scene": id,
                                             "params": {...}, "seed": int, "driver": name}``
                                             (only ``scene`` is required)
 ``GET /api/sessions/<id>``                  ``{"id", "scene", "frame"}``
@@ -49,6 +51,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from .controls import MAX_SEED, apply_command, parse_command
+from .demo import PlaylistError, load_playlist
 from .drivers import POLICY_PREFIX, DriverError, make_driver
 from .frames import make_frame, scene_payload
 from .library import LibraryError, SceneLibrary, describe
@@ -307,6 +310,13 @@ class Handler(BaseHTTPRequestHandler):
                 server.library.add(uid, scene)
                 return self.send_json(201, {"id": f"upload:{uid}", "summary": describe(scene), "scene": scene_payload(scene)})
             raise ApiError(405, f"{method} is not allowed on {path}")
+        if path == "/api/demo":
+            if method != "GET":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            try:
+                return self.send_json(200, load_playlist(server.library.scenes_dir))
+            except PlaylistError as e:
+                raise ApiError(500, str(e)) from e
         if path == "/api/sessions":
             if method == "POST":
                 sid, session = server.create_session(self.read_json())
