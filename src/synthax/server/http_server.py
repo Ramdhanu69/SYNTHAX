@@ -26,6 +26,13 @@ Route                                       Answer
                                             octet-stream`` body of at most 20 MB, validated
                                             as a ``NumpyMLP`` file and saved under a
                                             generated name (the file name is only checked)
+``POST /api/eval``                          202 a job view: starts an ``evaljobs`` job (409
+                                            while another job or training runs)
+``GET /api/eval/<id>``                      the job view: ``status``, ``progress``, ``results``
+                                            per model, ``comparisons``, ``episodes``
+``POST /api/eval/<id>/cancel``              the job view; the job stops after its episode
+``GET /api/eval/<id>/episode?model=&seed=`` one episode of the job re-run, with its
+                                            ``trace`` and ``scene``
 ``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
@@ -69,6 +76,7 @@ from synthax.models.registry import ModelRegistry, env_dims
 from .controls import MAX_SEED, apply_command, parse_command
 from .demo import PlaylistError, load_playlist
 from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, make_driver, model_driver
+from .evaljobs import EvalJobs, JobError
 from .frames import make_frame, scene_payload
 from .library import LibraryError, SceneLibrary, describe
 from .session import DriverFactory, SimSession, make_env
@@ -87,6 +95,7 @@ _MODULE_NAME = re.compile(r"^js/[A-Za-z0-9_-]+\.(js)$")  # the demo view's ES mo
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 _UPLOAD_NAME = re.compile(r"[A-Za-z0-9 ._()-]{1,200}\.npz", re.IGNORECASE)
+_EVAL = re.compile(r"^/api/eval/([0-9a-f]{16})(?:/(cancel|episode))?$")
 
 
 class ApiError(Exception):
@@ -113,6 +122,7 @@ class SimServer(ThreadingHTTPServer):
     ) -> None:
         self.library = SceneLibrary(scenes_dir)
         self.models = ModelRegistry(models_dir, policy_file)
+        self.evaljobs = EvalJobs(self.library, self.models.factory)
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
         self.idle_timeout = idle_timeout
@@ -217,6 +227,9 @@ class SimServer(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         super().server_close()
+        with self.evaljobs.lock:
+            for job in self.evaljobs.jobs.values():
+                job.cancel.set()
         with self.sessions_lock:
             sessions = list(self.sessions.values())
             self.sessions.clear()
@@ -398,6 +411,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, str(e)) from e
             entry = next(e for e in server.models.entries() if e["id"] == mid)
             return self.send_json(201, {"id": mid, "model": entry})
+        if path == "/api/eval" or path.startswith("/api/eval/"):
+            try:
+                return self.eval_route(method, path)
+            except JobError as e:
+                raise ApiError(e.status, str(e)) from e
         m = _SESSION.match(path)
         if m is None:
             raise ApiError(404, f"no route {path}")
@@ -431,6 +449,29 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:  # ControlError, DriverError
             raise ApiError(400, str(e)) from e
         return self.send_json(200, {"frame": make_frame(session)})
+
+    def eval_route(self, method: str, path: str) -> None:
+        jobs = self.server.evaljobs
+        if path == "/api/eval":
+            if method != "POST":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            return self.send_json(202, jobs.start(self.read_json()).view())
+        m = _EVAL.match(path)
+        if m is None:
+            raise ApiError(404, f"no route {path}")
+        jid, action = m.group(1), m.group(2)
+        if method != {None: "GET", "cancel": "POST", "episode": "GET"}[action]:
+            raise ApiError(405, f"{method} is not allowed on {path}")
+        job = jobs.get(jid)
+        if action is None:
+            return self.send_json(200, job.view())
+        if action == "cancel":
+            job.cancel.set()
+            return self.send_json(200, job.view())
+        q = self.query({"model", "seed"})
+        if "model" not in q or not re.fullmatch(r"[0-9]{1,10}", q.get("seed", "")) or int(q["seed"]) > MAX_SEED:
+            raise ApiError(400, f"query: expected model=<id> and seed=<integer 0 to {MAX_SEED}>")
+        return self.send_json(200, jobs.replay(jid, q["model"], int(q["seed"])))
 
     # -------------------------------------------------------------- stream
 
