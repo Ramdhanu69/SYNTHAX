@@ -1,5 +1,5 @@
 """``python -m synthax.server [--port 8000] [--scenes DIR] [--policies DIR] [--models DIR]
-[--policy-file FILE.py]``, or
+[--policy-file FILE.py] [--allow-train]``, or
 ``python -m synthax.server export-html TRACE.json OUT.html [--scene SCENE.json]`` (see export.py).
 
 Serves the API and the browser client on http://127.0.0.1:PORT/ (loopback only; there is
@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--models", default="models", help="folder of .npz models and uploads (default: models)")
     parser.add_argument("--policy-file", default=None,
                         help="your own Python file defining act(obs) and optionally reset(); it runs with your rights")
+    parser.add_argument("--allow-train", action="store_true",
+                        help="let the page start scripts/train_junction.py runs (off by default)")
     parser.add_argument("--verbose", action="store_true", help="log every request")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
@@ -45,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server = SimServer(
             port=args.port, scenes_dir=args.scenes, policy_dir=args.policies, quiet=not args.verbose,
-            models_dir=args.models, policy_file=policy_file,
+            models_dir=args.models, policy_file=policy_file, allow_train=args.allow_train,
         )
     except OSError as e:
         print(f"error: cannot listen on {HOST}:{args.port}: {e}", file=sys.stderr)

@@ -262,8 +262,8 @@ class EvalJobs:
         except ModelError as e:
             env.close()
             raise JobError(str(e)) from e
+        other = self.busy()  # outside our lock: the training launcher takes it while holding its own
         with self.lock:
-            other = self.busy()
             if other or any(j.status == "running" for j in self.jobs.values()):
                 env.close()
                 raise JobError(f"busy: {other or 'another evaluation job is running'}; wait or cancel it", 409)

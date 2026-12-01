@@ -33,6 +33,13 @@ Route                                       Answer
 ``POST /api/eval/<id>/cancel``              the job view; the job stops after its episode
 ``GET /api/eval/<id>/episode?model=&seed=`` one episode of the job re-run, with its
                                             ``trace`` and ``scene``
+``POST /api/train``                         202 the launcher view: starts
+                                            ``scripts/train_junction.py`` (``training``; 409
+                                            while a run or a job runs)
+``GET /api/train/log``                      ``{"running", "returncode", "args", "lines"}``
+``POST /api/train/stop``                    the launcher view after stopping the run
+                                            (the three ``/api/train`` routes answer 403
+                                            unless the server allows training)
 ``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
@@ -80,6 +87,7 @@ from .evaljobs import EvalJobs, JobError
 from .frames import make_frame, scene_payload
 from .library import LibraryError, SceneLibrary, describe
 from .session import DriverFactory, SimSession, make_env
+from .training import TrainLauncher
 from .uploads import UploadError, scene_from_upload
 
 HOST = "127.0.0.1"
@@ -119,10 +127,14 @@ class SimServer(ThreadingHTTPServer):
         quiet: bool = True,
         models_dir: str | Path = "models",
         policy_file: PolicyFile | None = None,
+        allow_train: bool = False,
+        train_command: list[str] | None = None,
     ) -> None:
         self.library = SceneLibrary(scenes_dir)
         self.models = ModelRegistry(models_dir, policy_file)
-        self.evaljobs = EvalJobs(self.library, self.models.factory)
+        self.allow_train = allow_train
+        self.training = TrainLauncher(train_command)
+        self.evaljobs = EvalJobs(self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None)
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
         self.idle_timeout = idle_timeout
@@ -230,6 +242,7 @@ class SimServer(ThreadingHTTPServer):
         with self.evaljobs.lock:
             for job in self.evaljobs.jobs.values():
                 job.cancel.set()
+        self.training.stop()
         with self.sessions_lock:
             sessions = list(self.sessions.values())
             self.sessions.clear()
@@ -414,6 +427,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/eval" or path.startswith("/api/eval/"):
             try:
                 return self.eval_route(method, path)
+            except JobError as e:
+                raise ApiError(e.status, str(e)) from e
+        train = {"/api/train": "POST", "/api/train/log": "GET", "/api/train/stop": "POST"}
+        if path in train:
+            if not server.allow_train:
+                raise ApiError(403, "training is off; start the server with --allow-train")
+            if method != train[path]:
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            if path == "/api/train/log":
+                return self.send_json(200, server.training.view())
+            if path == "/api/train/stop":
+                return self.send_json(200, server.training.stop())
+            try:
+                return self.send_json(202, server.training.start(self.read_json(), lambda: server.evaljobs.running() is not None))
             except JobError as e:
                 raise ApiError(e.status, str(e)) from e
         m = _SESSION.match(path)
