@@ -29,6 +29,23 @@
       <output id="scrub-step"></output>
       <button id="scrub-exit" type="button">Live</button>
     </div>
+    <section id="compare" hidden aria-label="Two models on the same scene and seed">
+      <div class="compare-bar">
+        <label>A <select id="compare-a"></select></label>
+        <label>B <select id="compare-b"></select></label>
+        <button id="compare-load" type="button">Load</button>
+        <button id="compare-play" type="button">Play</button>
+        <button id="compare-step" type="button">Step</button>
+        <button id="compare-reset" type="button">Reset</button>
+        <output id="compare-clock"></output>
+        <button id="compare-close" type="button">Close</button>
+      </div>
+      <p class="hint">Scene, seed and traffic come from the Scenario panel. Keys: Space play/pause, Right step, Up/Down speed, R reset.</p>
+      <div class="compare-views">
+        <figure><canvas id="compare-view-a" aria-label="Model A"></canvas><figcaption id="compare-status-a"></figcaption></figure>
+        <figure><canvas id="compare-view-b" aria-label="Model B"></canvas><figcaption id="compare-status-b"></figcaption></figure>
+      </div>
+    </section>
   </section>
   <aside id="panel">
     <fieldset>
@@ -67,6 +84,7 @@
       <ul id="model-list" class="model-list"></ul>
       <label class="file">Upload a model (.npz)<input id="model-file" type="file" accept=".npz"></label>
       <output id="model-info" class="hint"></output>
+      <button id="compare-open" type="button">Compare two models side by side</button>
     </fieldset>
     <fieldset id="eval-panel">
       <legend>Evaluate</legend>

@@ -6,8 +6,15 @@ import { badge, modelLabel, driverName, uploadProblem, uploadUrl, drivable } fro
 import {
   SERIES, TILE, chartHeight, drawBars, drawTile, formatComparison, jobRequest, progress, resultRows,
 } from "./evalpanel.js";
+import { SIDES, clockText, keyEvent, makeSync, sessionRequest, syncReduce } from "./compare.js";
+import { THEME } from "./theme.js";
+import { drawDemo, egoOf } from "./compose.js";
+import { makeFollow, followStep } from "./camera.js";
+import { TIERS, fitCanvas, pixelRatio } from "./renderer.js";
+import { keyCommand, viewports } from "./viewmode.js";
 
 const POLL_MS = 400;
+const CONTROL_DT = 1 / 30; // s per control step (every environment's control rate)
 
 async function api(win, method, path, body) {
   const init = { method, headers: {} };
@@ -126,6 +133,7 @@ export function startDashboard(doc, win) {
     for (const m of drivable(models)) {
       const label = el(doc, "label", "check"), input = el(doc, "input");
       input.type = "checkbox";
+      input.name = "eval-model";
       input.value = m.id;
       input.checked = checked.has(m.id);
       label.append(input, el(doc, "span", "", modelLabel(m)));
@@ -211,6 +219,129 @@ export function startDashboard(doc, win) {
     } catch (e) {
       evalInfo.textContent = e.message;
     }
+  });
+
+  // ------------------------------------------------------- A/B compare
+  // Two sessions of the scenario form's scene and seed; compare.js keeps them in step.
+  const cmp = { sync: makeSync(CONTROL_DT), sids: {}, scenes: {}, frames: {}, follow: {}, models: {}, raf: 0, last: 0 };
+  const box = $("compare");
+
+  function apply(ev) {
+    if (!ev) return;
+    const out = syncReduce(cmp.sync, ev);
+    cmp.sync = out.state;
+    for (const c of out.commands) send(c);
+  }
+
+  async function send({ side, body }) {
+    const sid = cmp.sids[side];
+    try {
+      const { frame } = await api(win, "POST", `/api/sessions/${sid}/control`, body);
+      if (cmp.sids[side] !== sid) return;
+      cmp.frames[side] = frame;
+      apply({ type: "frame", side, frame });
+    } catch (e) {
+      setText($("compare-status-" + side), e.message);
+      apply({ type: "error", side });
+    }
+  }
+
+  async function dropSessions() {
+    const old = Object.values(cmp.sids).filter(Boolean);
+    cmp.sids = {};
+    await Promise.all(old.map((sid) => api(win, "DELETE", "/api/sessions/" + sid).catch(() => {})));
+  }
+
+  async function loadCompare() {
+    const models = { a: $("compare-a").value, b: $("compare-b").value };
+    const seed = Number($("seed").value), level = Number($("traffic-level").value), scene = $("scene-select").value;
+    await dropSessions();
+    apply({ type: "load" });
+    cmp.models = models;
+    await Promise.all(SIDES.map(async (s) => {
+      try {
+        const view = await api(win, "POST", "/api/sessions", sessionRequest(scene, seed, level, models[s]));
+        cmp.sids[s] = view.id;
+        cmp.scenes[s] = view.scene;
+        cmp.frames[s] = view.frame;
+        cmp.follow[s] = makeFollow();
+        setText($("compare-status-" + s), "");
+        apply({ type: "loaded", side: s, frame: view.frame, dt: CONTROL_DT });
+      } catch (e) {
+        setText($("compare-status-" + s), e.message);
+      }
+    }));
+  }
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function drawSide(s, dt) {
+    const canvas = $("compare-view-" + s), scene = cmp.scenes[s], frame = cmp.frames[s];
+    if (!scene || !frame || !egoOf(frame)) return;
+    const ratio = pixelRatio(win, TIERS.high);
+    fitCanvas(canvas, ratio);
+    cmp.follow[s] = followStep(cmp.follow[s], { pose: egoOf(frame).pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
+    drawDemo(canvas.getContext("2d"), scene, frame, cmp.follow[s], viewports("chase", canvas.width, canvas.height), THEME, TIERS.high, ratio);
+    const v = cmp.sync[s];
+    setText($("compare-status-" + s), `${cmp.models[s]} · step ${frame.step}${v.outcome ? " · " + v.outcome : ""}`);
+  }
+
+  function frameLoop(ms) {
+    cmp.raf = 0;
+    if (box.hidden) return;
+    const now = ms / 1000, dt = cmp.last ? Math.min(0.1, now - cmp.last) : 0;
+    cmp.last = now;
+    apply({ type: "tick", now });
+    for (const s of SIDES) drawSide(s, dt);
+    setText($("compare-clock"), clockText(cmp.sync, now));
+    $("compare-play").textContent = cmp.sync.phase === "running" ? "Pause" : "Play";
+    cmp.raf = win.requestAnimationFrame(frameLoop);
+  }
+
+  function fillCompareModels() {
+    for (const s of SIDES) {
+      const select = $("compare-" + s), current = select.value;
+      select.textContent = "";
+      for (const m of drivable(st.models)) {
+        const opt = el(doc, "option", "", modelLabel(m));
+        opt.value = m.id;
+        select.appendChild(opt);
+      }
+      if ([...select.options].some((o) => o.value === current)) select.value = current;
+      else if (s === "b" && select.options.length > 1) select.selectedIndex = 1;
+    }
+  }
+
+  const nowS = () => win.performance.now() / 1000;
+  $("compare-open").addEventListener("click", () => {
+    fillCompareModels();
+    box.hidden = false;
+    cmp.last = 0;
+    if (!cmp.raf) cmp.raf = win.requestAnimationFrame(frameLoop);
+  });
+  $("compare-close").addEventListener("click", async () => {
+    box.hidden = true;
+    apply({ type: "close" });
+    await dropSessions();
+  });
+  $("compare-load").addEventListener("click", loadCompare);
+  $("compare-play").addEventListener("click", () => apply({ type: "toggle", now: nowS() }));
+  $("compare-step").addEventListener("click", () => apply({ type: "step", now: nowS() }));
+  $("compare-reset").addEventListener("click", () => apply({ type: "reset", now: nowS() }));
+  // While the compare view is open its keys (the demo view's) go to it alone.
+  win.addEventListener("keydown", (ev) => {
+    if (box.hidden) return;
+    const t = ev.target, editable = t && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName));
+    const cmd = keyCommand(ev, editable);
+    if (!cmd) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    apply(keyEvent(cmp.sync, cmd, nowS()));
+  }, true);
+  win.addEventListener("pagehide", () => {
+    for (const sid of Object.values(cmp.sids)) if (sid) win.fetch("/api/sessions/" + sid, { method: "DELETE", keepalive: true });
   });
 
   refreshModels();
