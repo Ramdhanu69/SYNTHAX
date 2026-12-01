@@ -7,6 +7,7 @@ import {
   SERIES, TILE, chartHeight, drawBars, drawTile, formatComparison, jobRequest, progress, resultRows,
 } from "./evalpanel.js";
 import { SIDES, clockText, keyEvent, makeSync, sessionRequest, syncReduce } from "./compare.js";
+import { FAILURES, browsable, episodeLabel, episodeUrl, failedEpisodes, failureCounts } from "./episodes.js";
 import { THEME } from "./theme.js";
 import { drawDemo, egoOf } from "./compose.js";
 import { makeFollow, followStep } from "./camera.js";
@@ -342,6 +343,72 @@ export function startDashboard(doc, win) {
   }, true);
   win.addEventListener("pagehide", () => {
     for (const sid of Object.values(cmp.sids)) if (sid) win.fetch("/api/sessions/" + sid, { method: "DELETE", keepalive: true });
+  });
+
+  // --------------------------------------------------- episode browser
+  // Failed episodes of the last finished job; a replay re-runs one on the server and shows
+  // its trace in the demo view, on its own scene until "Live" brings the session back.
+  const browser = { view: null, replaying: false };
+
+  function fillOptions(select, values, labels) {
+    const current = select.value;
+    select.textContent = "";
+    values.forEach((v, i) => {
+      const opt = el(doc, "option", "", labels[i]);
+      opt.value = v;
+      select.appendChild(opt);
+    });
+    select.value = values.includes(current) ? current : "all";
+  }
+
+  function showEpisodes() {
+    const view = browser.view, list = $("episode-list");
+    list.textContent = "";
+    if (!view) return;
+    const counts = failureCounts(view), models = view.spec.models;
+    const total = (m) => FAILURES.reduce((n, k) => n + counts[m][k], 0);
+    fillOptions($("episode-model"), ["all", ...models], ["all models", ...models.map((m) => `${m} (${total(m)})`)]);
+    fillOptions($("episode-outcome"), ["all", ...FAILURES], ["all failures", ...FAILURES]);
+    const eps = failedEpisodes(view, { model: $("episode-model").value, outcome: $("episode-outcome").value });
+    setText($("episode-info"), eps.length ? `${eps.length} failed episodes` : "no failed episodes");
+    for (const ep of eps) {
+      const li = el(doc, "li"), go = el(doc, "button", "", "Replay");
+      go.type = "button";
+      go.addEventListener("click", () => replayEpisode(ep));
+      li.append(el(doc, "span", "", episodeLabel(ep)), go);
+      list.appendChild(li);
+    }
+  }
+
+  async function replayEpisode(ep) {
+    try {
+      setText($("episode-info"), `re-running ${ep.model} on seed ${ep.seed}`);
+      const out = await api(win, "GET", episodeUrl(browser.view.id, ep.model, ep.seed));
+      const kind = $("view-kind");
+      if (kind.value !== "demo") { kind.value = "demo"; kind.dispatchEvent(new Event("change")); }
+      browser.replaying = true;
+      win.dispatchEvent(new CustomEvent("synthax:scene", { detail: out.scene }));
+      win.dispatchEvent(new CustomEvent("synthax:trace", { detail: out.trace }));
+      setText($("episode-info"), `replaying ${episodeLabel(ep)}; press Live to go back`);
+    } catch (e) {
+      setText($("episode-info"), e.message);
+    }
+  }
+
+  win.addEventListener("synthax:job", (ev) => {
+    const finished = browsable(ev.detail);
+    $("episodes-panel").hidden = !finished;
+    if (finished && (!browser.view || browser.view.id !== ev.detail.id || browser.view.status !== ev.detail.status)) {
+      browser.view = ev.detail;
+      showEpisodes();
+    }
+  });
+  $("episode-model").addEventListener("change", showEpisodes);
+  $("episode-outcome").addEventListener("change", showEpisodes);
+  $("scrub-exit").addEventListener("click", () => {
+    if (!browser.replaying) return;
+    browser.replaying = false;
+    win.dispatchEvent(new Event("synthax:ready")); // app.js sends the live scene and frame again
   });
 
   refreshModels();
