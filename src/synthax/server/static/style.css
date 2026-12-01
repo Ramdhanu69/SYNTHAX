@@ -116,3 +116,11 @@ label.file input { display: none; }
 .buttons button, .buttons label.file { padding: 5px 2px; font-size: 13px; }
 #trace-download { width: 100%; }
 #trace-info { display: block; color: var(--muted); margin-top: 6px; min-height: 1.4em; }
+.model-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.model-list li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; }
+.badge.ok { color: #1b7f4b; }
+.badge.bad { color: var(--hit); border-style: dashed; }
+.badge.unknown { color: var(--muted); border-style: dotted; }
+#model-info, #eval-info { display: block; min-height: 1.2em; overflow-wrap: anywhere; }

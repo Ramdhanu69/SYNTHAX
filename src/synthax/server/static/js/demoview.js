@@ -12,6 +12,7 @@ import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } fr
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
 import { makeScrubber } from "./scrubber.js";
 import { captionFor, demoStep, startDemo } from "./demo.js";
+import { startDashboard } from "./dashboard.js";
 
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
@@ -193,4 +194,7 @@ export function startDemoView(doc, win) {
   return st;
 }
 
-if (typeof document !== "undefined") startDemoView(document, window);
+if (typeof document !== "undefined") {
+  startDemoView(document, window);
+  startDashboard(document, window);
+}

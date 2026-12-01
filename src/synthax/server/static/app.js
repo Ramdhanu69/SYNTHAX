@@ -171,6 +171,7 @@ function showFrame(frame) {
   state.frame = frame;
   if (!state.replaying) addToTrails(frame);
   updateHud(frame);
+  if (frame.driver_error) setStatus("the model stopped: " + frame.driver_error, true);
   requestAnimationFrame(render);
   window.dispatchEvent(new CustomEvent("synthax:frame", { detail: frame }));
 }
@@ -292,7 +293,7 @@ async function control(command) {
   try {
     const { frame } = await api("POST", "/api/sessions/" + state.sid + "/control", command);
     showFrame(frame);
-    setStatus("live");
+    if (!frame.driver_error) setStatus("live");
   } catch (err) {
     setStatus(err.message, true);
   }

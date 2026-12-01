@@ -62,6 +62,12 @@
       <label id="policy-row" hidden>Model <input id="policy-path" type="text" placeholder="run/best_model.zip"></label>
       <button id="start" type="button">Load scene</button>
     </fieldset>
+    <fieldset id="models-panel">
+      <legend>Models</legend>
+      <ul id="model-list" class="model-list"></ul>
+      <label class="file">Upload a model (.npz)<input id="model-file" type="file" accept=".npz"></label>
+      <output id="model-info" class="hint"></output>
+    </fieldset>
     <fieldset>
       <legend>Run</legend>
       <div class="buttons">
