@@ -124,3 +124,9 @@ label.file input { display: none; }
 .badge.bad { color: var(--hit); border-style: dashed; }
 .badge.unknown { color: var(--muted); border-style: dotted; }
 #model-info, #eval-info { display: block; min-height: 1.2em; overflow-wrap: anywhere; }
+.checks label.check { justify-content: flex-start; margin: 2px 0; }
+#eval-progress, #eval-chart { display: block; width: 100%; margin-top: 6px; }
+.eval-results { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; }
+.eval-results li { margin: 4px 0; overflow-wrap: anywhere; }
+.eval-results .swatch { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
+.eval-results .comparison { color: var(--muted); }

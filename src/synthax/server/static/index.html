@@ -68,6 +68,28 @@
       <label class="file">Upload a model (.npz)<input id="model-file" type="file" accept=".npz"></label>
       <output id="model-info" class="hint"></output>
     </fieldset>
+    <fieldset id="eval-panel">
+      <legend>Evaluate</legend>
+      <div id="eval-models" class="checks"></div>
+      <label>Scene <select id="eval-scene"></select></label>
+      <label>Traffic <select id="eval-traffic">
+        <option value="mixed" selected>0 to 2 by seed</option><option value="0">0 none</option>
+        <option value="1">1 light</option><option value="2">2 normal</option><option value="3">3 dense</option>
+      </select></label>
+      <label>World <select id="eval-world">
+        <option value="D" selected>D nominal</option><option value="R">R randomized (k = 1)</option><option value="E">E extreme (k = 3)</option>
+      </select></label>
+      <label>Episodes <input id="eval-episodes" type="number" min="1" max="200" step="1" value="20"></label>
+      <label>First seed <input id="eval-seed" type="number" min="0" max="2147483647" step="1" value="60000"></label>
+      <div class="buttons two">
+        <button id="eval-start" type="button">Start</button>
+        <button id="eval-cancel" type="button" disabled>Cancel</button>
+      </div>
+      <progress id="eval-progress" max="1" value="0"></progress>
+      <canvas id="eval-chart" height="0" aria-label="Success rate per model with 95% Wilson intervals"></canvas>
+      <ul id="eval-results" class="eval-results"></ul>
+      <output id="eval-info" class="hint"></output>
+    </fieldset>
     <fieldset>
       <legend>Run</legend>
       <div class="buttons">

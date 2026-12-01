@@ -3,6 +3,11 @@
 // through the #driver select and the page's synthax:* window events.
 
 import { badge, modelLabel, driverName, uploadProblem, uploadUrl, drivable } from "./models.js";
+import {
+  SERIES, TILE, chartHeight, drawBars, drawTile, formatComparison, jobRequest, progress, resultRows,
+} from "./evalpanel.js";
+
+const POLL_MS = 400;
 
 async function api(win, method, path, body) {
   const init = { method, headers: {} };
@@ -77,7 +82,7 @@ export function startDashboard(doc, win) {
       st.models = (await api(win, "GET", "/api/models?scene=" + encodeURIComponent(scene))).models;
       showModels();
       fillDrivers();
-      win.dispatchEvent(new CustomEvent("synthax:models", { detail: st.models }));
+      if ($("eval-scene").value) await refreshEvalModels();
     } catch (e) {
       info.textContent = e.message;
     }
@@ -100,7 +105,115 @@ export function startDashboard(doc, win) {
   });
   $("scene-select").addEventListener("change", refreshModels);
   win.addEventListener("synthax:scene", refreshModels);
-  refreshModels();
 
+  // -------------------------------------------------------- evaluation
+  const evalInfo = $("eval-info");
+  const tiles = SERIES.map((s) => {
+    const c = doc.createElement("canvas");
+    c.width = c.height = TILE;
+    drawTile(c.getContext("2d"), s);
+    return c;
+  });
+
+  // Models to evaluate: those that fit the evaluation's scene, the checked ones kept.
+  async function refreshEvalModels() {
+    const scene = $("eval-scene").value;
+    const models = (await api(win, "GET", "/api/models?scene=" + encodeURIComponent(scene))).models;
+    const box = $("eval-models");
+    const checked = new Set([...box.querySelectorAll("input:checked")].map((i) => i.value));
+    if (!box.childElementCount) checked.add("oracle");
+    box.textContent = "";
+    for (const m of drivable(models)) {
+      const label = el(doc, "label", "check"), input = el(doc, "input");
+      input.type = "checkbox";
+      input.value = m.id;
+      input.checked = checked.has(m.id);
+      label.append(input, el(doc, "span", "", modelLabel(m)));
+      box.appendChild(label);
+    }
+  }
+
+  async function fillEvalScenes() {
+    const select = $("eval-scene");
+    const scenes = (await api(win, "GET", "/api/scenes")).scenes.filter((s) => !s.error && s.id !== "level");
+    select.textContent = "";
+    for (const s of scenes) {
+      const opt = el(doc, "option", "", s.kind === "generator" ? s.id + " (generated per seed)" : s.name || s.id);
+      opt.value = s.id;
+      select.appendChild(opt);
+    }
+    select.value = "junction";
+    $("eval-traffic").disabled = select.value !== "junction";
+    await refreshEvalModels();
+  }
+
+  function showJob(view) {
+    st.job = view;
+    $("eval-progress").value = progress(view);
+    $("eval-cancel").disabled = view.status !== "running";
+    $("eval-start").disabled = view.status === "running";
+    const rows = resultRows(view), chart = $("eval-chart");
+    chart.width = chart.clientWidth || 276;
+    chart.height = chartHeight(rows);
+    const ctx = chart.getContext("2d");
+    const ink = win.getComputedStyle(doc.documentElement).getPropertyValue("--ink").trim() || "#1d2330";
+    drawBars(ctx, rows, chart.width, tiles.map((t) => ctx.createPattern(t, "repeat")), ink);
+    const list = $("eval-results");
+    list.textContent = "";
+    for (const row of rows) {
+      const li = el(doc, "li"), swatch = el(doc, "canvas", "swatch");
+      swatch.width = swatch.height = 14;
+      const sctx = swatch.getContext("2d");
+      sctx.fillStyle = sctx.createPattern(tiles[row.i % tiles.length], "repeat");
+      sctx.fillRect(0, 0, 14, 14);
+      li.append(swatch, el(doc, "strong", "", row.model + ": "), el(doc, "span", "", row.text));
+      list.appendChild(li);
+    }
+    for (const c of view.comparisons) list.appendChild(el(doc, "li", "comparison", formatComparison(c)));
+    const { done, total } = view.progress;
+    evalInfo.textContent = view.status === "running" ? `${done} of ${total} episodes` : `${view.status}: ${done} of ${total} episodes` + (view.error ? ` (${view.error})` : "");
+    win.dispatchEvent(new CustomEvent("synthax:job", { detail: view }));
+  }
+
+  async function poll(id) {
+    try {
+      const view = await api(win, "GET", "/api/eval/" + id);
+      showJob(view);
+      if (view.status === "running") win.setTimeout(() => poll(id), POLL_MS);
+    } catch (e) {
+      evalInfo.textContent = e.message;
+      $("eval-start").disabled = false;
+    }
+  }
+
+  $("eval-scene").addEventListener("change", () => {
+    $("eval-traffic").disabled = $("eval-scene").value !== "junction";
+    refreshEvalModels().catch((e) => { evalInfo.textContent = e.message; });
+  });
+  $("eval-start").addEventListener("click", async () => {
+    try {
+      const body = jobRequest({
+        models: [...$("eval-models").querySelectorAll("input:checked")].map((i) => i.value),
+        scene: $("eval-scene").value, trafficLevel: $("eval-traffic").value, world: $("eval-world").value,
+        episodes: Number($("eval-episodes").value), seedStart: Number($("eval-seed").value),
+      });
+      const view = await api(win, "POST", "/api/eval", body);
+      showJob(view);
+      win.setTimeout(() => poll(view.id), POLL_MS);
+    } catch (e) {
+      evalInfo.textContent = e.message;
+    }
+  });
+  $("eval-cancel").addEventListener("click", async () => {
+    if (!st.job) return;
+    try {
+      showJob(await api(win, "POST", `/api/eval/${st.job.id}/cancel`));
+    } catch (e) {
+      evalInfo.textContent = e.message;
+    }
+  });
+
+  refreshModels();
+  fillEvalScenes().catch((e) => { evalInfo.textContent = e.message; });
   return st;
 }
