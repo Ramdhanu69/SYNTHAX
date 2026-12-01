@@ -12,6 +12,8 @@
   ``best_model.zip`` and ``best_vecnormalize.pkl``, ``model_N_steps.zip`` and
   ``model_vecnormalize_N_steps.pkl``) or as ``<stem>_vecnormalize.pkl``. Actions are
   deterministic. Model files are pickles: load only your own.
+- ``model:<id>``: a model of the server's ``synthax.models`` registry (built-ins,
+  ``.npz`` files, the ``--policy-file``); the server resolves the id (``model_driver``).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from .session import DriverFactory, zero_driver
 
 NAMES = ("zero", "random", "oracle")
 POLICY_PREFIX = "policy:"
+MODEL_PREFIX = "model:"
 
 
 class DriverError(ValueError):
@@ -60,6 +63,7 @@ def driver_status(policy: Any, info: dict[str, Any]) -> str:
     from synthax.sim.junction_oracle import JunctionOracle
     from synthax.sim.vehicles.car import HALF_EXTENTS
 
+    policy = getattr(policy, "oracle", policy)  # the built-in oracle model wraps one
     if not isinstance(policy, JunctionOracle):
         return ""
     if info.get("success"):
@@ -123,6 +127,22 @@ def policy_driver(path: str | Path) -> DriverFactory:
         return act
 
     return factory
+
+
+def model_driver(factory: Callable[[Any, int], Any]) -> DriverFactory:
+    """A driver from a ``synthax.models`` factory: the adapter, reset for the episode. A model
+    that does not fit the environment raises ``DriverError``."""
+    from synthax.models.adapter import ModelError
+
+    def make(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
+        try:
+            adapter = factory(env, seed)
+            adapter.reset()
+        except ModelError as e:
+            raise DriverError(str(e)) from e
+        return adapter
+
+    return make
 
 
 def make_driver(name: str) -> DriverFactory:

@@ -19,6 +19,13 @@ Route                                       Answer
 ``GET /api/sessions/<id>/stream``           Server-sent events, see below
 ``GET /api/sessions/<id>/trace``            the episode so far as a ``synthax.sim.trace`` file
                                             (a download)
+``GET /api/models?scene=<id>``              ``{"scene", "obs_dim", "action_dim", "models"}``:
+                                            ``ModelRegistry.entries`` with ``compatible`` and
+                                            ``reason`` for that scene (default ``junction``)
+``POST /api/models/upload?filename=<n>.npz`` 201 ``{"id", "model"}``: an ``application/
+                                            octet-stream`` body of at most 20 MB, validated
+                                            as a ``NumpyMLP`` file and saved under a
+                                            generated name (the file name is only checked)
 ``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
@@ -36,7 +43,10 @@ Errors are ``{"error": message}`` with status 400 (bad input), 404, 405, 411, 41
 name ending ``.js`` from its ``js`` subfolder), so ``..``, encoded
 separators and absolute paths never reach the file system. Requests whose ``Host`` is not this server's
 loopback address are refused (400), which blocks DNS-rebinding pages. Policy drivers load
-only models inside ``policy_dir``: ``policy:<path>`` is relative to it.
+only models inside ``policy_dir``: ``policy:<path>`` is relative to it. ``model:<id>``
+drivers use the ``ModelRegistry`` of ``models_dir``. The API never runs uploaded code: a
+model upload is a weights-only ``.npz``, and a Python policy file is loaded only from the
+command line (``policy_file``).
 """
 
 from __future__ import annotations
@@ -49,14 +59,19 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from synthax.models.adapter import ModelError
+from synthax.models.numpy_mlp import MAX_FILE as MAX_MODEL_FILE
+from synthax.models.policy_file import PolicyFile
+from synthax.models.registry import ModelRegistry, env_dims
 
 from .controls import MAX_SEED, apply_command, parse_command
 from .demo import PlaylistError, load_playlist
-from .drivers import POLICY_PREFIX, DriverError, make_driver
+from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, make_driver, model_driver
 from .frames import make_frame, scene_payload
 from .library import LibraryError, SceneLibrary, describe
-from .session import DriverFactory, SimSession
+from .session import DriverFactory, SimSession, make_env
 from .uploads import UploadError, scene_from_upload
 
 HOST = "127.0.0.1"
@@ -71,6 +86,7 @@ _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(html|js|css)$")
 _MODULE_NAME = re.compile(r"^js/[A-Za-z0-9_-]+\.(js)$")  # the demo view's ES modules
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+_UPLOAD_NAME = re.compile(r"[A-Za-z0-9 ._()-]{1,200}\.npz", re.IGNORECASE)
 
 
 class ApiError(Exception):
@@ -92,8 +108,11 @@ class SimServer(ThreadingHTTPServer):
         max_sessions: int = MAX_SESSIONS,
         idle_timeout: float = IDLE_TIMEOUT,
         quiet: bool = True,
+        models_dir: str | Path = "models",
+        policy_file: PolicyFile | None = None,
     ) -> None:
         self.library = SceneLibrary(scenes_dir)
+        self.models = ModelRegistry(models_dir, policy_file)
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
         self.idle_timeout = idle_timeout
@@ -119,7 +138,26 @@ class SimServer(ThreadingHTTPServer):
             if not path.is_relative_to(self.policy_dir):
                 raise DriverError("policy: the path leaves the policy folder")
             return make_driver(POLICY_PREFIX + str(path))
+        if name.startswith(MODEL_PREFIX):
+            try:
+                return model_driver(self.models.factory(name[len(MODEL_PREFIX) :]))
+            except ModelError as e:
+                raise DriverError(str(e)) from e
         return make_driver(name)
+
+    def model_list(self, scene_id: str) -> dict[str, Any]:
+        """The models, with their fit to a scene's environment (built and reset once)."""
+        try:
+            source = self.library.resolve(scene_id)
+        except LibraryError as e:
+            raise ApiError(400, str(e)) from e
+        env, level_seed = make_env(source)
+        try:
+            env.reset(seed=0, options={"level_seed": level_seed})
+            obs_dim, action_dim = env_dims(env)
+            return {"scene": scene_id, "obs_dim": obs_dim, "action_dim": action_dim, "models": self.models.entries(env)}
+        finally:
+            env.close()
 
     def reap(self) -> None:
         """Close sessions idle for longer than ``idle_timeout``."""
@@ -229,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
         self.send_bytes(status, data, "application/json; charset=utf-8")
 
-    def read_body(self) -> bytes:
+    def read_body(self, limit: int = MAX_BODY) -> bytes:
         length = self.headers.get("Content-Length")
         if length is None:
             raise ApiError(411, "a Content-Length header is required")
@@ -239,9 +277,24 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad Content-Length") from None
         if n < 0:
             raise ApiError(400, "bad Content-Length")
-        if n > MAX_BODY:
-            raise ApiError(413, f"body too large: {n} bytes, at most {MAX_BODY}")
+        if n > limit:
+            raise ApiError(413, f"body too large: {n} bytes, at most {limit}")
         return self.rfile.read(n)
+
+    def query(self, allowed: set[str]) -> dict[str, str]:
+        """The query string's parameters: each at most once, and only ``allowed`` ones."""
+        try:
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, strict_parsing=False, max_num_fields=8)
+        except ValueError as e:
+            raise ApiError(400, f"query: {e}") from None
+        out: dict[str, str] = {}
+        for key, value in pairs:
+            if key not in allowed:
+                raise ApiError(400, f"{key[:40]}: unknown query parameter")
+            if key in out:
+                raise ApiError(400, f"{key}: given twice")
+            out[key] = value
+        return out
 
     def read_json(self) -> Any:
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -327,6 +380,24 @@ class Handler(BaseHTTPRequestHandler):
                 sid, session = server.create_session(self.read_json())
                 return self.send_json(201, session_view(sid, session))
             raise ApiError(405, f"{method} is not allowed on {path}")
+        if path == "/api/models":
+            if method != "GET":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            return self.send_json(200, server.model_list(self.query({"scene"}).get("scene", "junction")))
+        if path == "/api/models/upload":
+            if method != "POST":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            if not _UPLOAD_NAME.fullmatch(self.query({"filename"}).get("filename", "")):
+                raise ApiError(400, "filename: expected a plain file name ending in .npz")
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/octet-stream":
+                raise ApiError(415, "expected Content-Type: application/octet-stream")
+            data = self.read_body(MAX_MODEL_FILE)
+            try:
+                mid = server.models.add(data)
+            except ModelError as e:
+                raise ApiError(400, str(e)) from e
+            entry = next(e for e in server.models.entries() if e["id"] == mid)
+            return self.send_json(201, {"id": mid, "model": entry})
         m = _SESSION.match(path)
         if m is None:
             raise ApiError(404, f"no route {path}")

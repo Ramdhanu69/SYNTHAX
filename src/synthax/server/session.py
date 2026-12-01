@@ -7,7 +7,9 @@ double-step. What happens in an episode depends only on the seed, the level seed
 driver and the number of steps, never on pacing.
 
 ``driver`` is a factory ``(env, seed) -> policy``; ``policy(observation)`` returns an
-action. ``synthax.server.drivers`` has the named ones.
+action. ``synthax.server.drivers`` has the named ones. A policy that raises ``ModelError``
+(``synthax.models``) pauses the session and leaves the message in ``driver_error`` until
+the next reset or driver change.
 
 Every episode is recorded as a ``synthax.sim.trace`` trace (``trace``): one frame after the
 reset and one after every step, so it is bounded by the episode length.
@@ -22,6 +24,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from synthax.models.adapter import ModelError
 from synthax.scene.schema import Scene
 from synthax.sim.trace import TraceRecorder
 
@@ -94,6 +97,7 @@ class SimSession:
                 self.seed = int(seed)
             self.running = False
             self.observation, self.info = self.env.reset(seed=self.seed, options={"level_seed": self.level_seed})
+            self.driver_error: str | None = None
             self.policy = self.driver(self.env, self.seed)
             self.action = np.zeros(self.env.action_space.shape, dtype=np.float32)
             self.reward = 0.0
@@ -108,7 +112,12 @@ class SimSession:
         with self.lock:
             ran = 0
             while ran < n and not self.done:
-                self.action = np.asarray(self.policy(self.observation), dtype=np.float32)
+                try:
+                    self.action = np.asarray(self.policy(self.observation), dtype=np.float32)
+                except ModelError as e:
+                    self.driver_error = str(e)
+                    self.running = False
+                    break
                 self.observation, reward, terminated, truncated, self.info = self.env.step(self.action)
                 self.reward = float(reward)
                 self.total_reward += self.reward
@@ -188,6 +197,7 @@ class SimSession:
         with self.lock:
             self.policy = driver(self.env, self.seed)
             self.driver, self.driver_name = driver, name
+            self.driver_error = None
 
     def set_source(self, source: Scene | JunctionSpec) -> None:
         """Load another scene or junction (a new environment) and reset."""

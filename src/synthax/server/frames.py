@@ -4,7 +4,8 @@ Every number in a frame is a finite float rounded to 4 decimals (or an int, or N
 "unknown"), so ``json.dumps(frame, allow_nan=False)`` always works.
 
 A frame: ``step``, ``time`` (s), ``done``, ``running``, ``speed``, ``driver``,
-``driver_status`` (``drivers.driver_status``), ``seed``,
+``driver_status`` (``drivers.driver_status``, or the model error), ``driver_error`` (the
+message of a model that failed, else None), ``seed``,
 ``vehicles`` (``id``, ``kind`` ego or actor, ``pose`` [x, y, yaw], ``size`` [half length,
 half width], ``active`` false once despawned), ``ego`` (``pose``, ``speed`` m/s,
 ``yaw_rate`` rad/s, ``action``), ``goal`` (``position``, ``radius``), ``lidar`` (one
@@ -230,7 +231,8 @@ def make_frame(session: Any) -> dict[str, Any]:
             "running": session.running,
             "speed": num(session.speed),
             "driver": session.driver_name,
-            "driver_status": driver_status(session.policy, info),
+            "driver_status": f"model error: {session.driver_error}" if session.driver_error else driver_status(session.policy, info),
+            "driver_error": session.driver_error,
             "seed": session.seed,
             "scene": scene.name,
             "vehicles": vehicles,
