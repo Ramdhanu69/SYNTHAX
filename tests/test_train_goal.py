@@ -55,10 +55,10 @@ def test_map_run_progress_stop_resume_and_export(tmp_path):
         assert all(r is None for r in rates) or sum(rates) == pytest.approx(1.0)
 
     # Export: the .npz acts like the PPO policy and its record names the map, seed and steps.
-    record = json.loads((tmp_path / "models" / "goal_run.json").read_text())
+    record = json.loads((tmp_path / "models" / "run.json").read_text())
     assert record["env_id"] == "Synthax-Goal-v0" and record["obs_dim"] == 24 and record["seed"] == 3
     assert record["map_hash"] == source.map_hash and record["steps"] == json.loads((run / "best.json").read_text())["step"]
-    mlp = load_mlp(tmp_path / "models" / "goal_run.npz")
+    mlp = load_mlp(tmp_path / "models" / "run.npz")
     assert mlp.manifest["env_id"] == "Synthax-Goal-v0" and mlp.manifest["obs_dim"] == 24
     env = GoalEnv(source)
     obs, _ = env.reset(seed=0)
@@ -83,7 +83,7 @@ def test_map_run_progress_stop_resume_and_export(tmp_path):
 def test_junction_run_exports_the_tracks_layout(tmp_path):
     run = tmp_path / "junction"
     train(tmp_path, "--junction", "--out", str(run), "--total-timesteps", "200", "--n-envs", "1")
-    record = json.loads((tmp_path / "models" / "goal_junction.json").read_text())
+    record = json.loads((tmp_path / "models" / "junction.json").read_text())
     assert record["obs_dim"] == 36 and record["map_hash"] is None and record["map"] == "junction"
     assert progress(run)[-1]["stage"] == "a"
 

@@ -19,7 +19,7 @@ before their next reset. Writes RUN_DIR/:
 - model.zip, vecnormalize.pkl: the final model.
 
 A file named STOP in RUN_DIR ends the run cleanly (the file is removed). At the end the best
-model is exported to models/goal_<run>.npz, with models/goal_<run>.json recording the env id,
+model is exported to models/<run>.npz (the run folder's name), with models/<run>.json recording the env id,
 observation size, map hash, seed and steps. --resume continues from the newest checkpoint with
 the run's saved settings; pass the new --total-timesteps.
 """
@@ -166,8 +166,8 @@ class CurriculumProgress(BaseCallback):
 
 
 def export_best(run_dir: Path, goal: dict, seed: int, models_dir: Path = Path("models")) -> Path:
-    """Export best_model.zip to models/goal_<run>.npz with its .json record; returns the .npz path."""
-    stem = "goal_" + re.sub(r"[^A-Za-z0-9_-]", "_", run_dir.name)[:59]
+    """Export best_model.zip to models/<run>.npz with its .json record; returns the .npz path."""
+    stem = re.sub(r"[^A-Za-z0-9_-]", "_", run_dir.name)[:64]
     best = json.loads((run_dir / "best.json").read_text())
     mlp = export_ppo(run_dir / "best_model.zip", run_dir / "best_vecnormalize.pkl", f"goal {run_dir.name}", ENV_ID)
     models_dir.mkdir(parents=True, exist_ok=True)
