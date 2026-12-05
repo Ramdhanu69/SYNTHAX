@@ -2,7 +2,7 @@
 
 One row per training run, failures included. Run folders (`runs/<name>/`, git-ignored) hold the
 full `config.json`, `train.log`, `validation.csv` and TensorBoard files. Validation success is on
-levels 20000 to 20049 (`docs/seeds.md`; 20000 to 20099 for `model_a_v4` and `model_a_v5`), deterministic policy. Held-out success (levels 10000 to
+levels 20000 to 20049 (`docs/seeds.md`; 20000 to 20099 for `model_a_v4`, `model_a_v5` and the Phase 5 runs), deterministic policy. Held-out success (levels 10000 to
 10999) is run once, for the final configuration only.
 
 Machine for all rows: AMD64 Family 25 Model 80 (Ryzen 5 5600H), 12 logical CPUs, Windows 11,
@@ -20,6 +20,15 @@ randomization off.
 | `model_a_v4` | `model_a_v3` plus `--lr-schedule linear` (3e-4 to 0); validation on all 100 levels every 250,000 steps (Phase 4B configuration 1 of 2) | 5,001,216 | 84.0% at 4,250,000 on 100 levels (collision 12.0%, timeout 4.0%); final 80.0% | **80.8%** (808 / 1000, Wilson 95%: 78.2% to 83.1%; 154 collisions, 38 timeouts) | Final Model A (`best_model.zip`, 4,250,000 steps). Below the 90% target. 3,049 s wall-clock. `docs/model_a.md`. |
 | `model_a_v5` | `model_a_v4` plus `--net-arch 128,128` (Phase 4B configuration 2 of 2) | 5,001,216 | 82.0% at 3,750,000 on 100 levels (collision 12.0%, timeout 6.0%); final 80.0% | not run | Below the 90% target and below `model_a_v4`. Slower and noisier learning; 3,048 s wall-clock. |
 | `smoke_b` | `model_a_v4` configuration with `--randomization on`, 200,000 steps (Phase 5 Stage S smoke run) | 200,704 | 45.0% on 100 levels in its own training world (randomized, k = 1; collision 50.0%) | not run | Pipeline check for Model B, not a result. One validation pass at the end. About 173 s wall-clock, slowed by two oracle runs at the same time. |
+| `model_a_s1` | `model_a_v4` configuration, seed 1 (Model A, Phase 5) | 5,001,216 | 74.0% at 3,500,000 on 100 levels, nominal (collision 16.0%, timeout 10.0%); final 68.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,165 s wall-clock. |
+| `model_a_s2` | `model_a_v4` configuration, seed 2 (Model A, Phase 5) | 5,001,216 | 86.0% at 4,750,000 on 100 levels, nominal (collision 11.0%, timeout 3.0%); final 84.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,055 s wall-clock. |
+| `model_a_s3` | `model_a_v4` configuration, seed 3 (Model A, Phase 5) | 5,001,216 | 85.0% at 4,750,000 on 100 levels, nominal (collision 9.0%, timeout 6.0%); final 85.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,117 s wall-clock. |
+| `model_a_s4` | `model_a_v4` configuration, seed 4 (Model A, Phase 5) | 5,001,216 | 74.0% at 4,500,000 on 100 levels, nominal (collision 4.0%, timeout 22.0%); final 74.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,743 s wall-clock. |
+| `model_b_s0` | `model_a_v4` configuration, seed 0, `--randomization on` (Model B, Phase 5) | 5,001,216 | 71.0% at 5,000,000 on 100 levels, randomized, k = 1 (collision 16.0%, timeout 13.0%); final 71.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,944 s wall-clock. |
+| `model_b_s1` | `model_a_v4` configuration, seed 1, `--randomization on` (Model B, Phase 5) | 5,001,216 | 70.0% at 3,500,000 on 100 levels, randomized, k = 1 (collision 17.0%, timeout 13.0%); final 65.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 3,463 s wall-clock. |
+| `model_b_s2` | `model_a_v4` configuration, seed 2, `--randomization on` (Model B, Phase 5) | 5,001,216 | 84.0% at 5,000,000 on 100 levels, randomized, k = 1 (collision 12.0%, timeout 4.0%); final 84.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 2,583 s wall-clock. Retrained from scratch: the first attempt was interrupted when the laptop slept and its partial folder was deleted. |
+| `model_b_s3` | `model_a_v4` configuration, seed 3, `--randomization on` (Model B, Phase 5) | 5,001,216 | 60.0% at 5,000,000 on 100 levels, randomized, k = 1 (collision 24.0%, timeout 16.0%); final 60.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 2,725 s wall-clock. |
+| `model_b_s4` | `model_a_v4` configuration, seed 4, `--randomization on` (Model B, Phase 5) | 5,001,216 | 66.0% at 3,750,000 on 100 levels, randomized, k = 1 (collision 10.0%, timeout 24.0%); final 64.0% | n/a (Phase 5 evaluation: `docs/report.md`) | 2,627 s wall-clock. |
 
 ## sanity_200k
 
@@ -409,3 +418,35 @@ strengths were fixed and committed before it ran). `best_model.zip` with `best_v
 6,000 episodes in 419.6 s, so the 10 models need about 70 minutes; the curve keeps 500 levels per
 point (the 90-minute rule does not apply). Every episode resets with its own seed, so Stage E should reproduce
 these numbers for `model_a_v4` (not checked yet).
+
+## Phase 5 Stage T: model_a_s1 to model_a_s4, model_b_s0 to model_b_s4
+
+Command: `python scripts/run_phase5_training.py > runs/phase5_training.log 2>&1`, which runs
+`scripts/train.py --run-name <name> --total-timesteps 5000000 --seed <s> --n-envs 8 --vec-normalize
+--lr-schedule linear --eval-episodes 100 --eval-freq 250000`, plus `--randomization on` for Model B.
+Every `config.json` matches `model_a_v4`'s training and environment settings apart from the run name,
+the seed and the randomization. The training, environment and evaluation code did not change between
+the first run (commit `6609c15`) and the last (`ad86b0b`).
+
+All nine runs are healthy: exit status 0, 5,001,216 steps, `model.zip`, `best_model.zip`,
+`best_vecnormalize.pkl` and `vecnormalize.pkl` present, and 21 validation rows (every 250,000 steps
+plus the final model). Validation is on all 100 levels 20000 to 20099, in each model's own training
+world. Wall-clock is the time `run_phase5_training.py` reports per run. `model_a_s1` to `model_b_s1`
+ran on 2026-11-21. `model_b_s2` to `model_b_s4` ran on 2026-12-05. `model_b_s2` was retrained from
+scratch after the laptop slept during the first attempt. That attempt was deleted and produced no
+result.
+
+| Run | Seed | Best checkpoint | Best validation | Final validation | Wall-clock |
+| --- | --- | --- | --- | --- | --- |
+| `model_a_s1` | 1 | 3,500,000 | 74% | 68% | 3,165 s |
+| `model_a_s2` | 2 | 4,750,000 | 86% | 84% | 3,055 s |
+| `model_a_s3` | 3 | 4,750,000 | 85% | 85% | 3,117 s |
+| `model_a_s4` | 4 | 4,500,000 | 74% | 74% | 3,743 s |
+| `model_b_s0` | 0 | 5,000,000 | 71% | 71% | 3,944 s |
+| `model_b_s1` | 1 | 3,500,000 | 70% | 65% | 3,463 s |
+| `model_b_s2` | 2 | 5,000,000 | 84% | 84% | 2,583 s |
+| `model_b_s3` | 3 | 5,000,000 | 60% | 60% | 2,725 s |
+| `model_b_s4` | 4 | 3,750,000 | 66% | 64% | 2,627 s |
+
+These are selection scores on validation levels in each model's own training world. They are not the Phase 5
+result and are not comparable between the groups, because Model B is validated in the randomized world.

@@ -10,10 +10,19 @@ Phase 3 section says otherwise.
 Phase 6 (scene platform) and Phase 7 (junction) are described in `docs/PHASE6_STATUS.md` and
 `docs/PHASE7_STATUS.md`. Phase 7 Stage 7C is not done.
 
-Phase 5 Stage T remaining: `model_b_s2` to `model_b_s4` (restarted by the owner), then Stage E. The
-Stage T list below predates the training that has run since.
+Phase 5 Stage T is done (2026-12-05): all nine runs finished healthy; see "Stage T done" below. Next is
+Stage E.
 
-## Phase 5 status (updated 2026-11-21)
+## Phase 5 status (updated 2026-12-05)
+
+### Stage T done (2026-12-05)
+
+All nine runs (`model_a_s1` to `model_a_s4`, `model_b_s0` to `model_b_s4`) finished with exit status 0
+at 5,001,216 steps. Each has `model.zip`, `best_model.zip`, both VecNormalize files and 21 validation
+rows. Nothing was tuned, and no held-out evaluation was looked at during training. `model_b_s2` was retrained from
+scratch after the laptop slept during the first attempt. The partial folder was deleted. Entries,
+best checkpoints and wall-clock times are in `docs/training_log.md`. The next stage is **Stage E**.
+
 
 **Stage S is done. Stage T (training) and Stage E (evaluation and report) are not done.** The next
 session is **Stage T**. Nothing is pushed. Nothing is BLOCKED. The prompt is `PHASE5_PROMPT.md`
