@@ -106,6 +106,23 @@
     </section>
   </section>
   <aside id="panel">
+    <section id="console" aria-label="Car controls">
+      <h3>Pick a situation</h3>
+      <div id="situations" class="cards"></div>
+      <h3>Who drives?</h3>
+      <div id="drivers" class="cards"></div>
+      <label id="model-pick-row" hidden>Model <select id="model-pick"></select></label>
+      <p id="model-none" class="hint" hidden>No trained model yet. Open Advanced, then Models, to add one.</p>
+      <div class="big-buttons">
+        <button id="c-play" type="button">Play</button>
+        <button id="c-pause" type="button">Pause</button>
+        <button id="c-restart" type="button">Restart</button>
+      </div>
+      <label>Speed <select id="c-speed"></select></label>
+      <p id="plain-status" class="plain-status" role="status">Getting ready</p>
+    </section>
+    <details id="advanced">
+    <summary>Advanced</summary>
     <fieldset>
       <legend>View</legend>
       <label>Picture <select id="view-kind">
@@ -229,6 +246,7 @@
         <dt>Outcome</dt><dd id="hud-outcome">-</dd>
       </dl>
     </fieldset>
+    </details>
   </aside>
 </section>
 </main>

@@ -1,0 +1,71 @@
+// The simple console of Car mode: situations, who drives, speeds and the status line in
+// plain words, and how each choice maps onto a session. Pure; shell.js does the DOM.
+
+import { drivable, driverName, modelLabel, modelOfDriver } from "./models.js";
+
+export const SITUATIONS = [
+  { id: "quiet", title: "Quiet road", text: "A few other cars and plenty of room.", traffic: 1 },
+  { id: "busy", title: "Busy junction", text: "Steady traffic crossing from every side.", traffic: 2 },
+  { id: "rush", title: "Rush hour", text: "Dense traffic with short gaps.", traffic: 3 },
+];
+
+export const DRIVERS = [
+  { id: "expert", title: "Expert driver", text: "Follows the rules and sees every car.", driver: "oracle" },
+  { id: "model", title: "A trained model", text: "Drives from what its sensors pick up.", driver: null },
+  { id: "random", title: "Random driver", text: "Steers and presses the pedals at random.", driver: "random" },
+];
+
+// The speed slider's steps in app.js (SPEEDS), and the few the console offers.
+export const RANGE_SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20];
+export const SPEED_CHOICES = [
+  { label: "Slow", value: 0.5 }, { label: "Normal", value: 1 }, { label: "Fast", value: 2 }, { label: "Very fast", value: 4 },
+];
+
+// The session a situation asks for: the junction at its traffic level.
+export function situationRequest(situation, seed, driver) {
+  return { scene: "junction", seed, driver, params: { seed, traffic_level: situation.traffic } };
+}
+
+// The situation of a frame, or null: only junction frames carry hud.traffic_level, and
+// level 0 is in Advanced only.
+export function situationOf(frame) {
+  const traffic = frame && frame.hud ? frame.hud.traffic_level : undefined;
+  return SITUATIONS.find((s) => s.traffic === traffic) || null;
+}
+
+// The driver card of a driver name, or null for drivers only Advanced offers.
+export function driverChoice(name) {
+  if (modelOfDriver(name)) return "model";
+  const d = DRIVERS.find((x) => x.driver === name);
+  return d ? d.id : null;
+}
+
+// Trained models that can drive the scene: { driver, label } for the picker.
+export function trainedModels(models) {
+  return drivable(models).filter((m) => m.kind !== "builtin").map((m) => ({ driver: driverName(m.id), label: modelLabel(m) }));
+}
+
+// The slider step for a speed, or -1 when the slider has no such step.
+export function speedIndex(value) {
+  return RANGE_SPEEDS.indexOf(value);
+}
+
+const STATUS_WORDS = {
+  approaching: "Driving up to the junction",
+  "stopped at the line, yielding to cross traffic": "Waiting for cross traffic",
+  going: "Driving on",
+  "clearing the junction": "Crossing the junction",
+  arrived: "Arrived safely",
+};
+
+// What is happening, for the status line: outcome first, then the driver's own words.
+export function plainStatus(frame) {
+  if (!frame) return "Getting ready";
+  const hud = frame.hud || {};
+  if (frame.driver_error) return "The model stopped working: " + frame.driver_error;
+  if (hud.success) return "Arrived safely";
+  if (hud.collided_with) return hud.collided_with === "wall" ? "Crashed into a wall" : "Crashed into another car";
+  if (frame.done) return "Ran out of time";
+  if (!frame.running) return frame.step === 0 ? "Ready: press Play" : "Paused";
+  return STATUS_WORDS[frame.driver_status] || "Driving";
+}

@@ -177,3 +177,19 @@ label.file input { display: none; }
 .compare-views canvas { flex: 1; width: 100%; min-height: 0; background: #0b0f17; border-radius: 4px; }
 .compare-views figcaption { font-size: 12px; padding: 4px 2px; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .compare-views { grid-template-columns: 1fr; } }
+/* Car mode: the simple console, with the rest under Advanced. */
+#console h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0 8px; }
+.cards { display: grid; gap: 6px; margin-bottom: 14px; }
+.card { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+.card strong { font-size: 15px; }
+.card span { color: var(--muted); font-size: 12.5px; }
+.card[aria-pressed="true"] { border-color: var(--accent); background: #16243d; box-shadow: inset 3px 0 0 var(--accent); }
+#model-pick-row[hidden], #model-none[hidden] { display: none; }
+#model-none { margin: -8px 0 12px; }
+.big-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
+.big-buttons button { padding: 10px 4px; font-size: 15px; font-weight: 600; }
+#c-play { background: var(--accent); border-color: var(--accent); color: #fff; }
+.plain-status { margin: 10px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 15px; font-weight: 600; min-height: 1.4em; }
+#advanced { border-top: 1px solid var(--line); padding-top: 8px; }
+#advanced summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0 8px; }
+#panel { width: 320px; }

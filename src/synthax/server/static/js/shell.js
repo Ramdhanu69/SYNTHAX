@@ -8,6 +8,9 @@ import { makeRouter, registerScreen, startRouter } from "./router.js";
 import { PREVIEW, TILES, drawCustomPreview, drawDronePreview, drawIcon } from "./home.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
+import {
+  DRIVERS, RANGE_SPEEDS, SITUATIONS, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
+} from "./carconsole.js";
 
 export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom" };
 const ICON_SIZE = 96; // px, the tile icons' canvases
@@ -38,6 +41,125 @@ function initSettings(doc, win) {
     }
   });
   doc.addEventListener("fullscreenchange", syncMode);
+}
+
+// Car mode's simple console. It drives the session through the Advanced controls that
+// app.js already owns (#driver, #seed, #speed) and its synthax:load / synthax:command events.
+function initConsole(doc, win) {
+  const $ = (id) => doc.getElementById(id);
+  const driverSelect = $("driver"), picker = $("model-pick"), status = $("plain-status");
+  const cmd = (command) => win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command } }));
+  const st = { models: [], choice: null, driver: null };
+
+  function card(parent, item, onClick) {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.className = "card";
+    b.dataset.id = item.id;
+    b.setAttribute("aria-pressed", "false");
+    const title = doc.createElement("strong"), text = doc.createElement("span");
+    title.textContent = item.title;
+    text.textContent = item.text;
+    b.append(title, text);
+    b.addEventListener("click", () => onClick(item));
+    parent.appendChild(b);
+  }
+
+  function press(parent, id) {
+    for (const b of parent.children) b.setAttribute("aria-pressed", String(b.dataset.id === id));
+  }
+
+  // Choose a driver through #driver, adding its option when the dashboard has not yet.
+  function useDriver(name) {
+    if (![...driverSelect.options].some((o) => o.value === name)) {
+      const opt = doc.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      driverSelect.appendChild(opt);
+    }
+    driverSelect.value = name;
+    driverSelect.dispatchEvent(new Event("change"));
+  }
+
+  function showPicker() {
+    const choices = trainedModels(st.models);
+    $("model-pick-row").hidden = !choices.length;
+    $("model-none").hidden = choices.length > 0;
+    picker.textContent = "";
+    for (const m of choices) {
+      const opt = doc.createElement("option");
+      opt.value = m.driver;
+      opt.textContent = m.label;
+      picker.appendChild(opt);
+    }
+    if (choices.some((m) => m.driver === driverSelect.value)) picker.value = driverSelect.value;
+    return choices;
+  }
+
+  function chooseDriver(d) {
+    st.choice = d.id;
+    press($("drivers"), d.id);
+    if (d.driver) {
+      $("model-pick-row").hidden = $("model-none").hidden = true;
+      useDriver(d.driver);
+    } else if (showPicker().length) {
+      useDriver(picker.value);
+    }
+  }
+
+  async function refreshModels() {
+    try {
+      const resp = await win.fetch("/api/models?scene=junction");
+      if (resp.ok) st.models = (await resp.json()).models;
+    } catch {
+      st.models = [];
+    }
+    if (st.choice === "model") showPicker();
+  }
+
+  SITUATIONS.forEach((s) => card($("situations"), s, () => {
+    press($("situations"), s.id);
+    const seed = Number($("seed").value) || 0;
+    win.dispatchEvent(new CustomEvent("synthax:load", { detail: situationRequest(s, seed, driverSelect.value) }));
+  }));
+  DRIVERS.forEach((d) => card($("drivers"), d, chooseDriver));
+  picker.addEventListener("change", () => useDriver(picker.value));
+  $("c-play").addEventListener("click", () => cmd("play"));
+  $("c-pause").addEventListener("click", () => cmd("pause"));
+  $("c-restart").addEventListener("click", () => cmd("reset"));
+  const speed = $("c-speed"), slider = $("speed");
+  for (const s of SPEED_CHOICES) {
+    const opt = doc.createElement("option");
+    opt.value = String(s.value);
+    opt.textContent = s.label;
+    speed.appendChild(opt);
+  }
+  const syncSpeed = () => {
+    const value = String(RANGE_SPEEDS[Number(slider.value)]);
+    speed.value = [...speed.options].some((o) => o.value === value) ? value : "";
+  };
+  speed.addEventListener("change", () => {
+    slider.value = String(speedIndex(Number(speed.value)));
+    slider.dispatchEvent(new Event("input"));
+  });
+  slider.addEventListener("input", syncSpeed);
+  syncSpeed();
+  win.addEventListener("synthax:frame", (e) => {
+    const f = e.detail, text = plainStatus(f);
+    if (status.textContent !== text) status.textContent = text;
+    const s = situationOf(f);
+    press($("situations"), s ? s.id : null);
+    // Follow the session's driver when it changes (a card picked with no model to drive keeps its hint).
+    if (f.driver !== st.driver) {
+      st.driver = f.driver;
+      st.choice = driverChoice(f.driver);
+      press($("drivers"), st.choice);
+      if (st.choice === "model") showPicker();
+      else $("model-pick-row").hidden = $("model-none").hidden = true;
+    }
+  });
+  win.addEventListener("synthax:scene", refreshModels);
+  refreshModels();
 }
 
 export function startShell(doc, win) {
@@ -94,6 +216,7 @@ export function startShell(doc, win) {
   screen("drone", { enter: () => preview($("drone-preview"), drawDronePreview, PREVIEW.drone), leave: stopPreview });
   screen("custom", { enter: () => preview($("custom-preview"), drawCustomPreview, PREVIEW.custom), leave: stopPreview });
   initSettings(doc, win);
+  initConsole(doc, win);
   startRouter(router, win);
   return router;
 }
