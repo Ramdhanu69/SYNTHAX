@@ -1,4 +1,4 @@
-"""Named drivers for sessions: ``zero``, ``random``, ``oracle`` and ``policy:<path.zip>``.
+"""Named drivers for sessions: ``zero``, ``random``, ``oracle``, ``path`` and ``policy:<path.zip>``.
 
 ``make_driver(name)`` returns a factory ``(env, seed) -> policy`` for ``SimSession``.
 
@@ -6,6 +6,8 @@
 - ``random``: uniform actions in [-1, 1] from ``default_rng(seed)``.
 - ``oracle``: ``JunctionOracle`` for a car ego (the scene needs an ``ego_route`` path),
   ``SceneOracle`` otherwise.
+- ``path``: ``EgoPathFollower`` for a car ego on the scene's ``ego_route`` path; it stops
+  for what its own rays see on the route.
 - ``policy:<path.zip>``: a Stable-Baselines3 PPO model, loaded lazily (torch is imported
   only here). Observation statistics are applied when a VecNormalize file sits next to
   the model under the training script's name (``model.zip`` and ``vecnormalize.pkl``,
@@ -26,7 +28,7 @@ import numpy as np
 
 from .session import DriverFactory, zero_driver
 
-NAMES = ("zero", "random", "oracle")
+NAMES = ("zero", "random", "oracle", "path")
 POLICY_PREFIX = "policy:"
 MODEL_PREFIX = "model:"
 
@@ -54,15 +56,28 @@ def oracle_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
     return SceneOracle(base)
 
 
+def path_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
+    from synthax.sim.path_follower import EgoPathFollower
+
+    try:
+        return EgoPathFollower(env)
+    except ValueError as e:
+        raise DriverError(str(e)) from e
+
+
 def driver_status(policy: Any, info: dict[str, Any]) -> str:
     """A short text of what the driver is doing; empty for drivers that do not say.
 
     For ``JunctionOracle``: ``approaching``, ``stopped at the line, yielding to cross
     traffic``, ``going``, ``clearing the junction`` (any part of the car in the conflict
-    zone) and ``arrived`` (the goal is reached)."""
+    zone) and ``arrived`` (the goal is reached). For ``EgoPathFollower``: its ``status``,
+    or ``arrived`` once the goal is reached."""
     from synthax.sim.junction_oracle import JunctionOracle
+    from synthax.sim.path_follower import EgoPathFollower
     from synthax.sim.vehicles.car import HALF_EXTENTS
 
+    if isinstance(policy, EgoPathFollower):
+        return "arrived" if info.get("success") else policy.status
     policy = getattr(policy, "oracle", policy)  # the built-in oracle model wraps one
     if not isinstance(policy, JunctionOracle):
         return ""
@@ -155,6 +170,8 @@ def make_driver(name: str) -> DriverFactory:
         return random_driver
     if name == "oracle":
         return oracle_driver
+    if name == "path":
+        return path_driver
     if name.startswith(POLICY_PREFIX):
         return policy_driver(name[len(POLICY_PREFIX) :])
     raise DriverError(f"driver: unknown {name!r}; expected one of {', '.join(NAMES)} or policy:<path.zip>")

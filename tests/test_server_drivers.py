@@ -78,3 +78,16 @@ def test_vecnormalize_names(tmp_path):
         assert vecnormalize_path(d / model) is None
         (d / stats).write_bytes(b"")
         assert vecnormalize_path(d / model) == d / stats
+
+
+def test_path_follower_drives_a_junction_and_says_what_it_does(corridor):
+    from synthax.server.drivers import driver_status
+
+    s = SimSession(JunctionSpec(level_seed=40000, traffic_level=0), driver=make_driver("path"), driver_name="path")
+    start = s.info["distance_to_goal"]
+    s.step(60)
+    assert s.info["distance_to_goal"] < start - 0.5 and not s.info["collided"]
+    assert driver_status(s.policy, s.info) in ("following the route", "slowing for a bend", "slowing for an obstacle ahead")
+    s.close()
+    with pytest.raises(DriverError, match="car"):
+        SimSession(corridor, driver=make_driver("path"))
