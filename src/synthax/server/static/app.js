@@ -202,6 +202,20 @@ window.addEventListener("synthax:load", (ev) => {
   load();
 });
 
+// The map editor (static/js/editorview.js) hands over the session of a custom map, to play.
+window.addEventListener("synthax:adopt", async (ev) => {
+  const view = ev.detail;
+  try {
+    await refreshScenes(view.scene_id);
+    if ([...$("driver").options].some((o) => o.value === view.frame.driver)) $("driver").value = view.frame.driver;
+    await adoptSession(view);
+    await control({ cmd: "speed", value: SPEEDS[Number($("speed").value)] });
+    await control({ cmd: "play" });
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
 // The demo view (static/js/demoview.js) draws the same session from these events.
 window.addEventListener("synthax:ready", () => {
   if (state.sid && state.scene) window.dispatchEvent(new CustomEvent("synthax:scene", { detail: state.scene }));
@@ -220,13 +234,22 @@ function openStream() {
   state.stream = es;
 }
 
-async function startSession(request) {
+async function dropSession() {
   if (state.sid) {
     const old = state.sid;
     state.sid = null;
     await api("DELETE", "/api/sessions/" + old).catch(() => {});
   }
-  const view = await api("POST", "/api/sessions", request);
+}
+
+async function startSession(request) {
+  await dropSession();
+  return adoptSession(await api("POST", "/api/sessions", request));
+}
+
+// Show a session that already exists (a view from POST /api/sessions or /api/custom/load).
+async function adoptSession(view) {
+  await dropSession();
   state.sid = view.id;
   state.scene = view.scene;
   builder.saved = view.scene;

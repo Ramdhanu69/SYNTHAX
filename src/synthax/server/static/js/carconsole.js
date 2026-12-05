@@ -56,6 +56,10 @@ const STATUS_WORDS = {
   going: "Driving on",
   "clearing the junction": "Crossing the junction",
   arrived: "Arrived safely",
+  "following the route": "Following the route",
+  "slowing for a bend": "Slowing for a bend",
+  "slowing for an obstacle ahead": "Slowing: something is in the way",
+  "stopped, the route is blocked": "Stopped: the route is blocked",
 };
 
 // What is happening, for the status line: outcome first, then the driver's own words.

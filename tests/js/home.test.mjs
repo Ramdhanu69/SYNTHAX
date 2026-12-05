@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
 import {
-  CUSTOM_ROUTE, DRONE_CYCLE, PREVIEW, TILES, contrastFailures, dronePose, drawCustomPreview, drawDronePreview, drawIcon,
-  pointAlong, tilePairs,
+  DRONE_CYCLE, PREVIEW, TILES, contrastFailures, dronePose, drawDronePreview, drawIcon, tilePairs,
 } from "../../src/synthax/server/static/js/home.js";
 import { SCREEN_TITLES } from "../../src/synthax/server/static/js/shell.js";
 import { contrastRatio } from "../../src/synthax/server/static/js/theme.js";
@@ -55,21 +54,6 @@ test("the drone preview takes off from one pad and lands on the other", () => {
   const ctx = fakeContext();
   drawDronePreview(ctx, 2, w, h, PREVIEW.drone);
   assert.deepEqual(ctx.calls.find((c) => c[0] === "fillRect").slice(1), [0, 0, w, h]);
-});
-
-test("points along the custom route run from start to goal", () => {
-  const pts = [[0, 0], [10, 0], [10, 10]];
-  assert.deepEqual(pointAlong(pts, 0), { x: 0, y: 0, heading: 0 });
-  const half = pointAlong(pts, 0.5);
-  assert.deepEqual([half.x, half.y], [10, 0]);
-  const end = pointAlong(pts, 1);
-  assert.deepEqual([end.x, end.y], [10, 10]);
-  assert.equal(end.heading, Math.PI / 2);
-  assert.deepEqual(pointAlong(pts, 2), end);
-  const ctx = fakeContext();
-  drawCustomPreview(ctx, 5, 480, 240, PREVIEW.custom);
-  assert.ok(ctx.calls.some((c) => c[0] === "rotate"), "the car drives once the route is drawn");
-  assert.equal(CUSTOM_ROUTE.length, 5);
 });
 
 test("the page has every element the shell looks up, and the settings dialog", () => {

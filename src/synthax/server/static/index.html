@@ -33,8 +33,7 @@
     <a class="tile" id="tile-custom" href="#/custom">
       <canvas class="tile-icon" width="96" height="96" aria-hidden="true"></canvas>
       <span class="tile-title">Custom</span>
-      <span class="tile-text">Design your own map and route.</span>
-      <span class="tile-badge">Coming soon</span>
+      <span class="tile-text">Design your own map and route, then watch a car drive it.</span>
     </a>
   </div>
   <p class="hint">Tab moves between the tiles; Enter opens one.</p>
@@ -54,19 +53,35 @@
     </div>
   </div>
 </section>
-<section id="screen-custom" class="screen info" aria-labelledby="custom-title" hidden>
-  <div class="info-card">
-    <canvas id="custom-preview" width="480" height="240" aria-label="Preview: a route is drawn on a map and a car drives it"></canvas>
-    <div class="info-text">
-      <span class="tile-badge">Coming soon</span>
-      <h2 id="custom-title" tabindex="-1">Design your own map and route</h2>
-      <p>Draw roads and buildings, place the start and the goal, and send one or more cars along your route.</p>
-      <ul>
-        <li>Until then, the Build tools in Car bot let you draw a simple map and run it.</li>
-      </ul>
-      <a class="button" href="#/home">Back to home</a>
-    </div>
+<section id="screen-custom" class="screen custom" aria-labelledby="custom-title" hidden>
+  <h2 id="custom-title" class="visually-hidden" tabindex="-1">Custom map editor</h2>
+  <div class="editor-stage">
+    <div id="editor-tools" class="editor-tools" role="toolbar" aria-label="Map tools"></div>
+    <canvas id="editor-canvas" aria-label="The map seen from above: obstacles, the start, the goal and the route"></canvas>
   </div>
+  <aside id="editor-panel">
+    <h3>Map</h3>
+    <label>Name <input id="editor-name" type="text" maxlength="64" placeholder="my map"></label>
+    <label>Size (m) <span><input id="editor-width" type="number" min="4" max="30" step="0.25"> x
+      <input id="editor-height" type="number" min="4" max="30" step="0.25"></span></label>
+    <h3>Selected</h3>
+    <p id="editor-selection" class="hint">Nothing selected</p>
+    <label id="editor-size-row" hidden>Width x depth (m) <span><input id="editor-w" type="number" min="0.05" max="20" step="0.25"> x
+      <input id="editor-h" type="number" min="0.05" max="20" step="0.25"></span></label>
+    <div class="buttons">
+      <button id="editor-rotate-left" type="button" title="Turn left 15 degrees (Q)">Turn left</button>
+      <button id="editor-rotate-right" type="button" title="Turn right 15 degrees (E)">Turn right</button>
+      <button id="editor-delete" type="button" title="Delete the selected object or waypoint (Delete)">Delete</button>
+      <button id="editor-fit" type="button" title="Show the whole map">Fit</button>
+    </div>
+    <div class="buttons two">
+      <button id="editor-undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="editor-redo" type="button" title="Redo (Ctrl+Y)">Redo</button>
+    </div>
+    <button id="editor-test" class="primary" type="button" title="Load this map and watch the car drive it">Test it</button>
+    <p id="editor-info" role="status"></p>
+    <ul id="editor-errors" class="editor-errors"></ul>
+  </aside>
 </section>
 <section id="screen-car" class="screen car" aria-labelledby="car-title" hidden>
   <h2 id="car-title" class="visually-hidden" tabindex="-1">Car bot</h2>
@@ -123,6 +138,7 @@
       </div>
       <label>Speed <select id="c-speed"></select></label>
       <p id="plain-status" class="plain-status" role="status">Getting ready</p>
+      <a id="back-editor" class="button" href="#/custom" hidden>Back to the map editor</a>
     </section>
     <details id="advanced">
     <summary>Advanced</summary>
@@ -153,7 +169,8 @@
       </select></label>
       <label>Driver <select id="driver">
         <option value="zero">zero</option><option value="random">random</option>
-        <option value="oracle" selected>oracle</option><option value="policy">policy file</option>
+        <option value="oracle" selected>oracle</option><option value="path">path follower</option>
+        <option value="policy">policy file</option>
       </select></label>
       <label id="policy-row" hidden>Model <input id="policy-path" type="text" placeholder="run/best_model.zip"></label>
       <button id="start" type="button">Load scene</button>

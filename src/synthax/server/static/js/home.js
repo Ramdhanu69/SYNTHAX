@@ -106,24 +106,9 @@ export function drawIcon(ctx, kind, size, color, background) {
   ctx.restore();
 }
 
-// The point at fraction f (0 to 1) of a polyline's length, and the heading there.
-export function pointAlong(points, f) {
-  const segs = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
-  let left = Math.min(1, Math.max(0, f)) * segs.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < segs.length; i++) {
-    const [a, b] = [points[i], points[i + 1]];
-    if (left <= segs[i] || i === segs.length - 1) {
-      const t = segs[i] ? Math.min(1, left / segs[i]) : 0;
-      return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, heading: Math.atan2(b[1] - a[1], b[0] - a[0]) };
-    }
-    left -= segs[i];
-  }
-  return { x: points[0][0], y: points[0][1], heading: 0 };
-}
-
 export const PREVIEW = {
   drone: { bg: "#10162a", ground: "#1b2338", pad: "#f0c43c", body: "#e3d4ff", rotor: "#c7a6ff", shadow: "rgba(0,0,0,0.45)" },
-  custom: { bg: "#0f1d1a", grid: "#1d3530", block: "#2c4a42", route: "#7fe0b8", car: "#e8edf5", start: "#56b4e9", goal: "#ff7043" },
+  custom: { bg: "#0f1d1a", grid: "#1d3530", block: "#2c4a42", route: "#7fe0b8", car: "#e8edf5", start: "#56b4e9", goal: "#ff7043" }, // the map editor
 };
 
 export const DRONE_CYCLE = 8; // s: take off, fly to the far pad, land, and back
@@ -166,53 +151,4 @@ export function drawDronePreview(ctx, t, w, h, c) {
     lines(ctx, [[x - blade, p.y - 6], [x + blade, p.y - 6]]);
     ctx.stroke();
   }
-}
-
-export const CUSTOM_ROUTE = [[0.12, 0.85], [0.12, 0.5], [0.5, 0.5], [0.5, 0.2], [0.88, 0.2]]; // fractions of the box
-export const CUSTOM_CYCLE = 7; // s: draw the route, drive it, pause
-
-// One frame of the Custom screen's preview: a map grid, blocks, a route being drawn and
-// then driven. `c`: bg, grid, block, route, car, start, goal.
-export function drawCustomPreview(ctx, t, w, h, c) {
-  ctx.fillStyle = c.bg;
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = c.grid;
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= w; x += 20) { lines(ctx, [[x, 0], [x, h]]); ctx.stroke(); }
-  for (let y = 0; y <= h; y += 20) { lines(ctx, [[0, y], [w, y]]); ctx.stroke(); }
-  ctx.fillStyle = c.block;
-  for (const [x, y, bw, bh] of [[0.22, 0.6, 0.2, 0.3], [0.6, 0.32, 0.3, 0.5], [0.22, 0.08, 0.2, 0.3]]) ctx.fillRect(x * w, y * h, bw * w, bh * h);
-  const pts = CUSTOM_ROUTE.map(([x, y]) => [x * w, y * h]);
-  const phase = ((t % CUSTOM_CYCLE) + CUSTOM_CYCLE) % CUSTOM_CYCLE;
-  const drawn = Math.min(1, phase / 2.5), driven = Math.min(1, Math.max(0, (phase - 3) / 3));
-  ctx.fillStyle = c.start;
-  circle(ctx, pts[0][0], pts[0][1], 6);
-  ctx.fill();
-  ctx.fillStyle = c.goal;
-  const g = pts[pts.length - 1];
-  ctx.fillRect(g[0] - 6, g[1] - 6, 12, 12);
-  const end = pointAlong(pts, drawn);
-  const shown = pts.filter((_, i) => segmentDone(pts, i, drawn));
-  ctx.strokeStyle = c.route;
-  ctx.lineWidth = 4;
-  ctx.setLineDash([10, 6]);
-  lines(ctx, [...shown, [end.x, end.y]]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  if (driven > 0) {
-    const car = pointAlong(pts, driven);
-    ctx.save();
-    ctx.translate(car.x, car.y);
-    ctx.rotate(car.heading);
-    ctx.fillStyle = c.car;
-    ctx.fillRect(-11, -6, 22, 12);
-    ctx.restore();
-  }
-}
-
-// True when vertex i lies within the first fraction f of the route's length.
-function segmentDone(points, i, f) {
-  const total = points.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0);
-  const upTo = points.slice(1, i + 1).reduce((s, p, k) => s + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0);
-  return upTo <= f * total;
 }

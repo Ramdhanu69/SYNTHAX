@@ -86,3 +86,10 @@ test("the default view has no jargon; everything else sits under a closed Advanc
     assert.ok(consoleHtml.includes(`id="${id}"`), id);
   }
 });
+
+test("the path follower's status reads in plain words", () => {
+  const frame = (driver_status) => ({ running: true, step: 5, hud: {}, driver_status });
+  assert.equal(plainStatus(frame("following the route")), "Following the route");
+  assert.equal(plainStatus(frame("stopped, the route is blocked")), "Stopped: the route is blocked");
+  assert.equal(plainStatus(frame("slowing for an obstacle ahead")), "Slowing: something is in the way");
+});

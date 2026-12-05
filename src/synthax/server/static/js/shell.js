@@ -1,11 +1,12 @@
 // The app shell: the screens behind the hash routes (home, car, drone, custom), the home
-// tiles, the previews on the Drone and Custom screens, and the settings dialog. DOM glue
-// only; routes are router.js, drawings home.js. It tells the other modules which screen
+// tiles, the preview on the Drone screen, and the settings dialog. DOM glue only; routes
+// are router.js, drawings home.js, the Custom screen's map editor editorview.js. It tells the other modules which screen
 // is showing with a "synthax:screen" window event, and the demo view the quality with
 // "synthax:quality".
 
 import { makeRouter, registerScreen, startRouter } from "./router.js";
-import { PREVIEW, TILES, drawCustomPreview, drawDronePreview, drawIcon } from "./home.js";
+import { PREVIEW, TILES, drawDronePreview, drawIcon } from "./home.js";
+import { startEditor } from "./editorview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
 import {
@@ -147,6 +148,7 @@ function initConsole(doc, win) {
   win.addEventListener("synthax:frame", (e) => {
     const f = e.detail, text = plainStatus(f);
     if (status.textContent !== text) status.textContent = text;
+    $("back-editor").hidden = !String(f.scene).startsWith("custom");
     const s = situationOf(f);
     press($("situations"), s ? s.id : null);
     // Follow the session's driver when it changes (a card picked with no model to drive keeps its hint).
@@ -214,7 +216,7 @@ export function startShell(doc, win) {
   screen("home");
   screen("car", { leave: () => win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: "pause" } })) });
   screen("drone", { enter: () => preview($("drone-preview"), drawDronePreview, PREVIEW.drone), leave: stopPreview });
-  screen("custom", { enter: () => preview($("custom-preview"), drawCustomPreview, PREVIEW.custom), leave: stopPreview });
+  screen("custom", startEditor(doc, win));
   initSettings(doc, win);
   initConsole(doc, win);
   startRouter(router, win);
