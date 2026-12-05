@@ -22,6 +22,10 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   file), batch evaluation jobs, A/B compare, opt-in training launcher.
 - Scene utilities: stats, diff, ASCII preview, SVG export, validation script, parking lot and lane change generators,
   trace summary and CSV.
+- 01 app shell: `python -m synthax.app` (native window), home screen with Car bot / Drone bot / Custom tiles and hash
+  routes, simple Car console (the old panels under Advanced), chase / cockpit / bird's-eye / free cameras, fixed 1080p
+  backing store with quality tiers, the new look (sky glow, fog, lighting, kerbs, buildings, car models). `docs/app.md`.
+  Drone and Custom are "coming soon" screens.
 
 **Running or pending**
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
@@ -29,8 +33,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
 
 **Plan to the 15 December submission**
-1. 01 app shell: native window, home screen with Car bot / Drone bot / Custom tiles, simple console, cameras, 1080p
-   look.
+1. 01 app shell: done.
 2. 02 Custom map editor, path follower, multiple bots at the junction.
 3. 03 Blank learner with staged training and a live training view.
 4. 04 Minimal drone.
@@ -46,6 +49,8 @@ training runs, models and `worlds.json` results: do not touch it.
 ## Repository map
 ### `src/synthax`
 - `__init__.py`: version 0.1.0; registers `Synthax-v0`.
+- `app/__main__.py`: `python -m synthax.app` (`main`, `open_window`, `find_browser`): the server in a thread and a
+  pywebview window (lazy, optional), else a chromeless Edge or Chrome `--app` window, else the printed address.
 
 **Engine side (Phases 1 to 5)**
 - `engine/world.py`: `World` (one PyBullet DIRECT client; `load`, `drive` kinematic, `drive_force` tyre forces, `push`,
@@ -121,13 +126,13 @@ training runs, models and `worlds.json` results: do not touch it.
 - `scripts/scene_demo.py`: oracle drive with crossing actors. `validate_scenes.py`: check a scene folder.
   `trace_summary.py`: summarise a trace. `find_demo_seeds.py`: build the demo playlist.
 - `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `demo_check.py`:
-  end-to-end demo data check.
+  end-to-end demo data check. `app_check.py`: starts the app with `--no-window` and fetches the page and every asset.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
 - `tests/`: flat `test_*.py` files; `server_helpers.py` (`Live`: real server on a free port); `golden_phase2.json`,
   `layout_hashes.json`, `scene_hashes.json` (recorded hashes; do not re-record to make a test pass);
-  `tests/js/*.test.mjs` with `fakectx.mjs`.
-- `docs/`: `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
+  `tests/js/*.test.mjs` with `fakectx.mjs` and `junction_frame.json` (a level 3 junction scene and frame).
+- `docs/`: `app.md` (the desktop app), `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
   `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
   `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`,
   `PHASE7_STATUS.md`, `NEXT_STAGE_PROMPT.md` (old, Phase 2).
@@ -296,22 +301,36 @@ Eval spec: `models`, `scene`, `traffic_level`, `episodes` (default 20), `seed_st
 the reference in comparisons.
 
 ## Client modules (`server/static`)
-`index.html` has two canvases (top-down `#view`, chase `#demo`) and the panels. `app.js` is a classic script (API calls,
+`index.html` holds four screens behind hash routes (`#/home`, `#/car`, `#/drone`, `#/custom`), the top bar and the
+settings dialog. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
+simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
-events. `style.css` holds the theme variables. There is no training UI. Modules in `static/js`:
+events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, plus `screen` and `quality` from the shell). `style.css`
+holds one dark theme. There is no training UI. Modules in `static/js`:
 
-`demoview.js` (entry point of the demo view, replay, demo mode, keys, starts the dashboard), `dashboard.js` (DOM code
-for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo picture), `drawlist.js`
-(depth-sorted draw lists and static scene geometry), `renderer.js` (Canvas 2D painting, quality tiers, pixel ratio cap
-1.5), `projection.js` (perspective camera and near-plane clipping), `camera.js` (follow rig, chase and bird's-eye
-cameras), `vehicles.js` (cars as extruded prisms), `figures.js` (pedestrians and poles as cylinders), `annotations.js`
-(risk brackets and labels on detected objects), `overlays.js` (route ribbon, stop line, conflict zone), `hud.js` (speed
-arc, intent arrow, gap, driver status, banner), `theme.js` (palette, risk shapes, contrast checks, reduced motion),
-`viewmode.js` (chase, bird and split modes, key map), `demo.js` (demo playlist state machine), `replay.js` (trace to
-frames, event markers, player), `scrubber.js` (replay scrubber), `objects.js` (JS copy of `detect_objects` for replays),
-`recorder.js` (PNG screenshot and WebM recording), `compare.js` (A/B lock-step state machine), `models.js` (model
-badges, labels, upload pre-checks), `evalpanel.js` (eval request, result rows, interval bar chart), `episodes.js`
-(failed-episode filtering and replay URL), `standalone.js` (entry point of the exported offline replay page).
+`demoview.js` (entry point: demo view, replay, demo mode, keys, free-camera input, starts the dashboard and the
+shell), `shell.js` (DOM glue: screens, home tiles, previews, settings, the Car console), `router.js` (hash routes and
+the screen registry; later work adds a screen with `registerScreen`), `home.js` (tile colours with contrast checks,
+canvas icons, Drone and Custom previews), `carconsole.js` (situations, drivers, speeds and plain-words status),
+`dashboard.js` (DOM code for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo
+picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, kerbs, buildings
+and window rows), `look.js` (sun lighting and distance fog), `renderer.js` (Canvas 2D painting, fixed 1920x1080 or
+1280x720 backing store, letterbox, quality modes Auto / High / Fast stored in `localStorage`, effects tier, asphalt
+tile), `projection.js` (camera at any position, yaw, pitch and field of view; `lookAt`, `orbitCamera`,
+`screenToGround`), `camera.js` (follow rig; chase, cockpit, bird's-eye and free cameras; vehicle picking; damped mode
+blends), `vehicles.js` (car models: wheels, body, tapered cabin, lamps, contact shadow), `figures.js` (pedestrians and
+poles), `annotations.js` (risk brackets and labels, sized by the backing pixel ratio), `overlays.js` (route ribbon,
+stop line, conflict zone), `hud.js` (speed arc, intent arrow, gap, driver status, banner), `theme.js` (palette, fog,
+risk shapes, contrast checks, reduced motion), `viewmode.js` (camera modes, keys 1 to 4, V cycle, split), `demo.js`
+(demo playlist state machine), `replay.js` (trace to frames, event markers, player), `scrubber.js` (replay scrubber),
+`objects.js` (JS copy of `detect_objects` for replays), `recorder.js` (PNG screenshot and WebM recording), `compare.js`
+(A/B lock-step state machine), `models.js` (model badges, labels, upload pre-checks), `evalpanel.js` (eval request,
+result rows, interval bar chart), `episodes.js` (failed-episode filtering and replay URL), `standalone.js` (entry
+point of the exported offline replay page; chase, cockpit and bird's-eye; free falls back to chase).
+
+**Performance**: `tests/js/perf.test.mjs` holds the junction draw-list build under 8 ms (median of 200; about 1.7 ms
+measured) and at most 1200 items (about 600). The demo view draws only while the Car screen shows and the picture
+changes; Auto quality drops effects first, then 720p.
 
 ## Model formats
 - `.npz`: entries `manifest` (JSON text), `activation` (`tanh`|`relu`), `w0,b0 ... w{n-1},b{n-1}`; 1 to 16 layers, `w_i`
@@ -362,6 +381,8 @@ $PY = "C:\Users\mukhe\AppData\Roaming\mamba\envs\.conda\python.exe"
 & $PY -m pytest -q
 & $PY -m pytest tests/test_server_stream.py -q
 node --test tests/js/replay.test.mjs
+& $PY -m synthax.app                         # the desktop app (docs/app.md); --no-window, --port, --fullscreen
+& $PY scripts/app_check.py                   # the app serves every route's assets
 & $PY -m synthax.server                      # http://127.0.0.1:8000/
 & $PY -m synthax.server export-html TRACE.json OUT.html
 & $PY -m synthax.scene validate scenes/corridor.json
@@ -421,6 +442,11 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 - Report scripts overwrite committed files by default: `solvability_report.py` (pass `--out`; `evaluate_policy.py` reads
   `docs/solvability.md`), `run_junction_oracle.py`, `find_demo_seeds.py` (the playlist).
 - Client: after a `seed` or `traffic_level` command the scene and overlays stay stale until "Load scene".
+- App: settings live in `localStorage`, which is per address; with the default free port they reset on each start.
+- App: `app_check.py` ends the app with `terminate()`, so that run skips the clean shutdown (closing the window does
+  not).
+- Client: a situation card loads the junction with the seed in Advanced; the console's model picker lists models
+  that fit the junction only.
 - Server: concurrent creates can exceed the session cap; `train/stop` and `eval/cancel` check no content type or origin;
   a driver failure during reset leaves the session half reset; `play` advances nothing without an open stream.
 - `export-html` without `--scene` rebuilds junction traces as left-hand traffic.
@@ -456,7 +482,10 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 - Pedestrians deferred.
 - Canvas 2D only, because the laptop GPU is weak.
 - Server is local only; training from the API is opt-in.
+- The app is the live page in a native window (pywebview optional, never a dependency); one dark theme.
+- The demo view draws into a fixed 16:9 backing store (1080p, 720p when slow) scaled to the window, so the picture
+  looks the same at every window size.
 
 ---
 
-Last updated: 2026-12-05, at commit `d72d0cf`.
+Last updated: 2026-12-05, after the 01 app shell (commit `7555e14` and the one adding this line).
