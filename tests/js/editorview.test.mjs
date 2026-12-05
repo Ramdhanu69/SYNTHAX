@@ -106,3 +106,16 @@ test("the driver choices: path follower, fitting loaded models, then random", ()
   assert.deepEqual(driverOptions(models).map((o) => o.value), ["path", "model:npz:good", "random"]);
   assert.equal(driverOptions(models)[1].label, "Model: good");
 });
+
+test("the examples open in the editor as documents it can edit", async () => {
+  const { PRESETS } = await import("../../src/synthax/server/static/js/presets.js");
+  const { load } = await import("../../src/synthax/server/static/js/editor.js");
+  assert.deepEqual(PRESETS.map((p) => p.id), ["course", "gap", "slalom"]);
+  for (const p of PRESETS) {
+    const ed = makeEditor(newMap());
+    load(ed, p.doc);
+    assert.deepEqual(ed.doc, p.doc, p.id);
+    assert.ok(p.doc.route.length >= 2 && p.doc.obstacles.length >= 3, p.id);
+  }
+  assert.match(source, /PRESETS/);
+});

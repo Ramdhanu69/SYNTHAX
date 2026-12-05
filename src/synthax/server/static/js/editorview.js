@@ -12,6 +12,7 @@ import {
 } from "./editor.js";
 import { trainedModels } from "./carconsole.js";
 import { PREVIEW } from "./home.js";
+import { PRESETS } from "./presets.js";
 
 export const TOOLS = [
   { id: "select", label: "Select", tip: "Click something to select it and drag it to move it. Drag empty ground to move the map." },
@@ -476,6 +477,22 @@ export function startEditor(doc, win) {
       info(String(err.message || err), true);
     }
   });
+
+  for (const p of PRESETS) {
+    const b = doc.createElement("button"), title = doc.createElement("strong"), text = doc.createElement("span");
+    b.type = "button";
+    b.className = "card";
+    title.textContent = p.title;
+    text.textContent = p.text;
+    b.append(title, text);
+    b.addEventListener("click", () => {
+      load(st.ed, p.doc);
+      st.view = null;
+      changed();
+      info(`Opened the ${p.title} example. Press Test it to watch the path follower drive it.`);
+    });
+    $("editor-presets").appendChild(b);
+  }
 
   win.addEventListener("resize", () => { if (st.shown) draw(); });
   useTool("select");
