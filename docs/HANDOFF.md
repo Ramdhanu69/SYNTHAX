@@ -10,8 +10,8 @@ Phase 3 section says otherwise.
 Phase 6 (scene platform) and Phase 7 (junction) are described in `docs/PHASE6_STATUS.md` and
 `docs/PHASE7_STATUS.md`. Phase 7 Stage 7C is not done.
 
-Phase 5 Stage T is done (2026-12-05): all nine runs finished healthy; see "Stage T done" below. Next is
-Stage E.
+Phase 5 Stage T is done (2026-12-05): all nine runs finished healthy; see "Stage T done" below. Stage E is
+done too: verdict and numbers in `docs/report.md` (tag `phase5-results`); criterion 3 is not met.
 
 ## Phase 5 status (updated 2026-12-05)
 

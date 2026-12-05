@@ -13,7 +13,9 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
-- Phase 5 Stage S (pipeline): definitions, HRP world, `synthax.eval`, evaluation and report scripts.
+- Phase 5 (tag `phase5-results`): pipeline, nine trainings, evaluation of all 10 models, `docs/report.md`. Success in
+  HRP: Model B 67.9% against Model A 77.0% (p = 0.9524, Cliff's delta -0.60). **Criterion 3 not met.**
+  B is flatter over k (69.0% to 67.2% against 78.4% to 67.2%), but it is never above A.
 - Phase 6: scene platform (consolidation still pending, see below).
 - Phase 7 Stages 7A and 7B: car, junction, traffic, junction oracle, `JunctionEnv`, junction scripts.
 - Image importer, live server and 2D client, demo view, replay and HTML export, model loading (`.npz`, built-ins, policy
@@ -22,8 +24,6 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   trace summary and CSV.
 
 **Running or pending**
-- Phase 5 Stage T: training `model_b_s2` to `model_b_s4` (runs on the development laptop).
-- Phase 5 Stage E: evaluate all 10 models, write `docs/report.md` with the verdict on success criterion 3. Not done.
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
 - After Stage E: register `Synthax-Scene-v0` in `src/synthax/__init__.py`, add README, ROADMAP and PROGRESS entries
   (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
@@ -36,16 +36,18 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 4. 04 Minimal drone.
 5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
 
-## Frozen zone (until the Phase 5 results are in)
-Do not edit: `src/synthax/engine`, `src/synthax/env`, `src/synthax/actuators`, `src/synthax/randomization`,
-`src/synthax/sensors`, `src/synthax/oracle`, `src/synthax/eval`, `scripts/train.py`, `scripts/evaluate_*.py`,
-`scripts/run_phase5_training.py`, `pyproject.toml`. `runs/` holds the training runs and models: do not touch it.
+## Frozen zone (lifted 2026-12-05)
+The Phase 5 results are in, so the freeze on Phases 1 to 5 code is lifted. The results come from tag
+`phase5-results`; check out that tag to reproduce them. It covered: `src/synthax/engine`, `src/synthax/env`,
+`src/synthax/actuators`, `src/synthax/randomization`, `src/synthax/sensors`, `src/synthax/oracle`, `src/synthax/eval`,
+`scripts/train.py`, `scripts/evaluate_*.py`, `scripts/run_phase5_training.py`, `pyproject.toml`. `runs/` holds the
+training runs, models and `worlds.json` results: do not touch it.
 
 ## Repository map
 ### `src/synthax`
 - `__init__.py`: version 0.1.0; registers `Synthax-v0`.
 
-**Engine side (frozen)**
+**Engine side (Phases 1 to 5)**
 - `engine/world.py`: `World` (one PyBullet DIRECT client; `load`, `drive` kinematic, `drive_force` tyre forces, `push`,
   `step`, `raycast`), `RobotParams(mass, lateral_friction)`.
 - `engine/levels.py`: `Level`, `generate_level(seed, arena_size, n_obstacles, ensure_solvable)`.
@@ -127,8 +129,8 @@ Do not edit: `src/synthax/engine`, `src/synthax/env`, `src/synthax/actuators`, `
   `tests/js/*.test.mjs` with `fakectx.mjs`.
 - `docs/`: `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
   `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
-  `benchmarks.md`, `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`, `PHASE7_STATUS.md`, `NEXT_STAGE_PROMPT.md` (old,
-  Phase 2).
+  `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`,
+  `PHASE7_STATUS.md`, `NEXT_STAGE_PROMPT.md` (old, Phase 2).
 - Root: `README.md`, `ROADMAP.md`, `SYNOPSIS.md`, `pyproject.toml`, `.github/workflows/ci.yml`.
 
 ## Environments
@@ -426,8 +428,9 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 - `pyproject.toml` declares no package data: use the editable install.
 
 **Evaluation caveats**
-- HRP is mild for the trained policy (dry run: D 79.5%, HRP 78.7%), so a null result is plausible. Strengths are
-  pre-registered; any change must be recorded and stated in the report.
+- HRP is mild for the trained policies: in Stage E both groups score slightly higher in HRP than in D (the
+  `model_a_v4` dry run gave D 79.5%, HRP 78.7%). Strengths are pre-registered; any change must be recorded and stated
+  in the report.
 - Model A seed 0 was the tuned configuration, which favours Model A slightly.
 
 **Environment**
@@ -456,4 +459,4 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 
 ---
 
-Last updated: 2026-12-05, at commit `1b129ee`.
+Last updated: 2026-12-05, at commit `d72d0cf`.
