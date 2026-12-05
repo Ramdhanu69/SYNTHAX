@@ -1,7 +1,7 @@
 // Camera model and perspective projection for the demo view. Pure functions, no DOM.
 //
 // World: x, y on the ground, z up (metres). A camera sits at (x, y, z), looks along
-// heading `yaw` (radians from +x) tilted down by `pitch` (0 level, pi/2 straight down),
+// heading `yaw` (radians from +x) tilted down by `pitch` (0 level, pi/2 straight down, below 0 up),
 // with a vertical field of view `fov` (radians) onto a `width` x `height` pixel screen.
 // Camera space is [right, up, depth]; points with depth below `near` are clipped.
 
@@ -81,4 +81,36 @@ export function projectSegment(cam, a, b) {
 // Pixels per metre at a camera depth: sizes text and markers by distance.
 export function scaleAt(cam, depth) {
   return focal(cam) / Math.max(depth, cam.near);
+}
+
+// A camera at `from` looking at `target` (both [x, y, z]): yaw and pitch from the two points.
+// Straight down keeps `opts.yaw` as the screen's up direction.
+export function lookAt(from, target, opts = {}) {
+  const dx = target[0] - from[0], dy = target[1] - from[1], dz = (target[2] || 0) - (from[2] || 0);
+  const flat = Math.hypot(dx, dy);
+  return makeCamera({
+    ...opts, x: from[0], y: from[1], z: from[2] || 0,
+    yaw: flat > 1e-9 ? Math.atan2(dy, dx) : (opts.yaw ?? 0), pitch: Math.atan2(-dz, flat),
+  });
+}
+
+// A camera `distance` m from `target`, looking at it along heading `yaw`, tilted down by `pitch`.
+export function orbitCamera(target, distance, yaw, pitch, opts = {}) {
+  const c = Math.cos(pitch);
+  return makeCamera({
+    ...opts, x: target[0] - distance * c * Math.cos(yaw), y: target[1] - distance * c * Math.sin(yaw),
+    z: (target[2] || 0) + distance * Math.sin(pitch), yaw, pitch,
+  });
+}
+
+// The point [x, y] at height `z` seen at screen pixel (sx, sy), or null when the pixel's ray
+// never reaches that height (above the horizon, or the plane is behind the camera).
+export function screenToGround(cam, sx, sy, z = 0) {
+  const f = focal(cam), r = (sx - cam.width / 2) / f, u = (cam.height / 2 - sy) / f;
+  const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  // World axes of camera space: right (s, -c, 0), up (c sp, s sp, cp), forward (c cp, s cp, -sp).
+  const dx = r * s + u * c * sp + c * cp, dy = -r * c + u * s * sp + s * cp, dz = u * cp - sp;
+  const t = (z - cam.z) / dz;
+  if (!Number.isFinite(t) || t <= 0) return null;
+  return [cam.x + dx * t, cam.y + dy * t];
 }

@@ -69,3 +69,53 @@ test("a ground square under and ahead of the camera is clipped, not dropped", ()
   const at = toCamera(cam, [cam.x, cam.y, cam.z]);
   assert.ok(at.every((v) => v === 0));
 });
+
+test("any camera: looking straight down, a point below lands at the centre and yaw is screen up", async () => {
+  const { lookAt, project } = await import("../../src/synthax/server/static/js/projection.js");
+  const cam = lookAt([2, 3, 5], [2, 3, 0], { yaw: Math.PI / 2, width: 200, height: 100 });
+  assert.ok(Math.abs(cam.pitch - Math.PI / 2) < 1e-12);
+  const below = project(cam, [2, 3, 0]);
+  assert.ok(Math.abs(below[0] - 100) < 1e-9 && Math.abs(below[1] - 50) < 1e-9 && Math.abs(below[2] - 5) < 1e-9);
+  const ahead = project(cam, [2, 4, 0]), right = project(cam, [3, 3, 0]);
+  assert.ok(ahead[1] < 50 && Math.abs(ahead[0] - 100) < 1e-9, "+y (the yaw) is up the screen");
+  assert.ok(right[0] > 100 && Math.abs(right[1] - 50) < 1e-9, "+x is right when facing +y");
+});
+
+test("any camera: looking along the ground puts the horizon mid-screen", async () => {
+  const { lookAt, project, horizonY } = await import("../../src/synthax/server/static/js/projection.js");
+  const cam = lookAt([0, 0, 1], [10, 10, 1], { width: 300, height: 200, fov: 1.2 });
+  assert.ok(Math.abs(cam.pitch) < 1e-12 && Math.abs(cam.yaw - Math.PI / 4) < 1e-12);
+  assert.equal(horizonY(cam), 100);
+  const level = project(cam, [50, 50, 1]);
+  assert.ok(Math.abs(level[1] - 100) < 1e-9 && Math.abs(level[0] - 150) < 1e-9);
+  const up = lookAt([0, 0, 0], [1, 0, 1]);
+  assert.ok(Math.abs(up.pitch + Math.PI / 4) < 1e-12, "looking up is a negative pitch");
+  assert.ok(project(up, [1, 0, 1])[1] - up.height / 2 < 1e-9);
+});
+
+test("any camera: points and faces behind the near plane are dropped or cut", async () => {
+  const { orbitCamera, project, projectPolygon, projectSegment } = await import("../../src/synthax/server/static/js/projection.js");
+  const cam = orbitCamera([0, 0, 0], 4, 0.7, 0.5, { near: 0.05 });
+  assert.ok(Math.abs(Math.hypot(cam.x, cam.y, cam.z) - 4) < 1e-12);
+  const centre = project(cam, [0, 0, 0]);
+  assert.ok(Math.abs(centre[0] - cam.width / 2) < 1e-9 && Math.abs(centre[1] - cam.height / 2) < 1e-9);
+  const behind = [cam.x - Math.cos(0.7), cam.y - Math.sin(0.7), cam.z];
+  assert.equal(project(cam, behind), null);
+  const seg = projectSegment(cam, behind, [0, 0, 0]);
+  assert.ok(seg && seg.depth > 0, "a segment crossing the plane is cut, not dropped");
+  assert.equal(projectPolygon(cam, [behind, [behind[0] + 0.1, behind[1], behind[2]], [behind[0], behind[1] + 0.1, behind[2]]]), null);
+});
+
+test("screen pixels map back to the ground point they show", async () => {
+  const { orbitCamera, project, screenToGround, makeCamera } = await import("../../src/synthax/server/static/js/projection.js");
+  for (const cam of [orbitCamera([1, -2, 0], 3, 2.1, 0.6), makeCamera({ x: 0, y: 0, z: 4, pitch: Math.PI / 2, yaw: 0.3 })]) {
+    for (const p of [[1, -2], [1.5, -1.2], [0.4, -2.6]]) {
+      const s = project(cam, [p[0], p[1], 0]);
+      if (!s) continue;
+      const g = screenToGround(cam, s[0], s[1]);
+      assert.ok(Math.hypot(g[0] - p[0], g[1] - p[1]) < 1e-9, `${p} -> ${g}`);
+    }
+  }
+  const level = makeCamera({ z: 1, pitch: 0 });
+  assert.equal(screenToGround(level, level.width / 2, 10), null, "above the horizon");
+});
