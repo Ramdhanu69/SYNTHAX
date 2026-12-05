@@ -1,0 +1,290 @@
+"""Train the goal-only car (Synthax-Goal-v0) with PPO and a staged curriculum.
+
+    python scripts/train_goal.py --map custom_maps/narrow-gap.json --out runs/goal_gap --total-timesteps 3000000
+    python scripts/train_goal.py --junction --out runs/goal_junction --total-timesteps 3000000
+
+PPO with the Phase 5 settings (TrainConfig defaults, linear learning-rate decay, reward-only
+VecNormalize). The curriculum (synthax.train.curriculum) starts at stage a; each finished
+episode of the current stage counts toward promotion, and new stages reach the workers
+before their next reset. Writes RUN_DIR/:
+
+- config.json, train.log, curriculum.json (the curriculum state at the end);
+- progress.jsonl: one JSON line every PROGRESS_EVERY steps and at the end (step, wall_seconds,
+  stage, stage_success, episodes, then success, collision, timeout rates and mean_return over
+  the last RECENT episodes);
+- checkpoints/: model_<n>_steps.zip, model_vecnormalize_<n>_steps.pkl and curriculum_<n>_steps.json
+  every --checkpoint-freq steps and at the end;
+- best_model.zip, best_vecnormalize.pkl, best.json: the model at the furthest stage with the
+  highest rolling stage success, checked at each progress line;
+- model.zip, vecnormalize.pkl: the final model.
+
+A file named STOP in RUN_DIR ends the run cleanly (the file is removed). At the end the best
+model is exported to models/goal_<run>.npz, with models/goal_<run>.json recording the env id,
+observation size, map hash, seed and steps. --resume continues from the newest checkpoint with
+the run's saved settings; pass the new --total-timesteps.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import platform
+import re
+import sys
+import time
+from collections import deque
+from dataclasses import asdict
+from functools import partial
+from pathlib import Path
+
+import torch
+from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.utils import LinearSchedule
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+
+from evaluate_policy import machine, versions
+from synthax.env import EnvConfig
+from synthax.models.adapter import now_iso
+from synthax.models.sb3_export import export_ppo
+from synthax.sim.goal_env import CustomSource, GoalEnv, JunctionGoalSource
+from synthax.train.curriculum import Curriculum
+from train import Tee, TrainConfig, git_commit, latest_checkpoint
+
+ENV_ID = "Synthax-Goal-v0"
+TRAIN_JITTER = 0.1  # m and rad: start and obstacle jitter of a custom map in its last stage
+PROGRESS_EVERY = 4096  # steps between progress lines
+RECENT = 100  # episodes in the progress rates
+STOP_CHECK = 16  # control steps of the vector env between looks for the STOP file
+
+
+def make_env(document: dict | None, stage: dict, env_config: EnvConfig) -> Monitor:
+    torch.set_num_threads(1)
+    if document is None:
+        env = GoalEnv(JunctionGoalSource(), env_config, tracks=True)
+    else:
+        env = GoalEnv(CustomSource(document, TRAIN_JITTER), env_config, tracks=bool(document.get("bots")))
+    env.set_stage(stage)
+    return Monitor(env)
+
+
+def make_vec_env(document: dict | None, stage: dict, env_config: EnvConfig, n_envs: int):
+    fns = [partial(make_env, document, stage, env_config) for _ in range(n_envs)]
+    if n_envs == 1:
+        return DummyVecEnv(fns)
+    try:
+        vec = SubprocVecEnv(fns, start_method="spawn")
+        vec.reset()
+        return vec
+    except (OSError, EOFError, RuntimeError) as err:
+        print(f"SubprocVecEnv failed ({err!r}); falling back to DummyVecEnv in this process.", flush=True)
+        return DummyVecEnv(fns)
+
+
+class CurriculumProgress(BaseCallback):
+    """Applies the curriculum, writes progress.jsonl, checkpoints, keeps the best model, honours STOP."""
+
+    def __init__(self, curriculum: Curriculum, run_dir: Path, checkpoint_freq: int, wall_offset: float) -> None:
+        super().__init__()
+        self.curriculum = curriculum
+        self.run_dir = run_dir
+        self.checkpoint_freq = checkpoint_freq
+        self.wall_offset = wall_offset
+        self.recent: deque[tuple[str, float]] = deque(maxlen=RECENT)
+        self.start = time.perf_counter()
+        best = run_dir / "best.json"
+        if best.exists():
+            b = json.loads(best.read_text())
+            names = [s["name"] for s in curriculum.stages]
+            self.best = (names.index(b["stage"]), -1.0 if b["stage_success"] is None else b["stage_success"])
+        else:
+            self.best = (-1, -1.0)
+
+    def _on_training_start(self) -> None:
+        n = self.num_timesteps
+        self.next_progress = (n // PROGRESS_EVERY + 1) * PROGRESS_EVERY
+        self.next_checkpoint = (n // self.checkpoint_freq + 1) * self.checkpoint_freq
+
+    def _on_step(self) -> bool:
+        c = self.curriculum
+        for done, info in zip(self.locals["dones"], self.locals["infos"]):
+            if not done:
+                continue
+            outcome = "success" if info["success"] else "collision" if info["collided"] else "timeout"
+            self.recent.append((outcome, float(info["episode"]["r"])))
+            if info["stage"] == c.stage["name"] and c.record(info["success"]):
+                self.training_env.env_method("set_stage", c.stage)
+                print(f"curriculum: stage {c.stage['name']} from step {self.num_timesteps} "
+                      f"(episode {c.episodes})", flush=True)
+        if self.num_timesteps >= self.next_progress:
+            self.next_progress += PROGRESS_EVERY
+            self._progress()
+        if self.num_timesteps >= self.next_checkpoint:
+            self.next_checkpoint += self.checkpoint_freq
+            self._checkpoint()
+        stop = self.run_dir / "STOP"
+        if self.n_calls % STOP_CHECK == 0 and stop.exists():
+            stop.unlink()
+            print(f"STOP file found: stopping at {self.num_timesteps} steps", flush=True)
+            return False
+        return True
+
+    def _on_training_end(self) -> None:
+        self._progress()
+        self._checkpoint()
+
+    def _progress(self) -> None:
+        c, recent = self.curriculum, self.recent
+        rate = c.success_rate()
+        line = {
+            "step": self.num_timesteps,
+            "wall_seconds": round(self.wall_offset + time.perf_counter() - self.start, 1),
+            "stage": c.stage["name"],
+            "stage_success": rate,
+            "episodes": c.episodes,
+            **{k: (sum(o == k for o, _ in recent) / len(recent) if recent else None)
+               for k in ("success", "collision", "timeout")},
+            "mean_return": sum(r for _, r in recent) / len(recent) if recent else None,
+        }
+        with open(self.run_dir / "progress.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+        key = (c.index, -1.0 if rate is None else rate)
+        if key > self.best:
+            self.best = key
+            self.model.save(self.run_dir / "best_model")
+            self.model.get_vec_normalize_env().save(str(self.run_dir / "best_vecnormalize.pkl"))
+            best = {"step": self.num_timesteps, "stage": c.stage["name"], "stage_success": rate}
+            (self.run_dir / "best.json").write_text(json.dumps(best))
+
+    def _checkpoint(self) -> None:
+        n, d = self.num_timesteps, self.run_dir / "checkpoints"
+        self.model.save(d / f"model_{n}_steps")
+        self.model.get_vec_normalize_env().save(str(d / f"model_vecnormalize_{n}_steps.pkl"))
+        self.curriculum.save(d / f"curriculum_{n}_steps.json")
+
+
+def export_best(run_dir: Path, goal: dict, seed: int, models_dir: Path = Path("models")) -> Path:
+    """Export best_model.zip to models/goal_<run>.npz with its .json record; returns the .npz path."""
+    stem = "goal_" + re.sub(r"[^A-Za-z0-9_-]", "_", run_dir.name)[:59]
+    best = json.loads((run_dir / "best.json").read_text())
+    mlp = export_ppo(run_dir / "best_model.zip", run_dir / "best_vecnormalize.pkl", f"goal {run_dir.name}", ENV_ID)
+    models_dir.mkdir(parents=True, exist_ok=True)
+    out = models_dir / f"{stem}.npz"
+    mlp.save(out)
+    record = {
+        "model": out.name, "env_id": ENV_ID, "obs_dim": mlp.manifest["obs_dim"], "map_hash": goal["map_hash"],
+        "map": goal["map"], "seed": seed, "steps": best["step"], "stage": best["stage"],
+        "stage_success": best["stage_success"], "run_dir": str(run_dir), "created": now_iso(),
+    }
+    out.with_suffix(".json").write_text(json.dumps(record, indent=2))
+    return out
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    d = TrainConfig(run_name="")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--map", help="a custom map document (JSON, as the map editor saves it); not with --resume")
+    where.add_argument("--junction", action="store_true", help="the junction, traffic levels by stage")
+    p.add_argument("--out", required=True, help="the run folder")
+    p.add_argument("--total-timesteps", type=int, default=d.total_timesteps)
+    p.add_argument("--n-envs", type=int, default=d.n_envs)
+    p.add_argument("--seed", type=int, default=d.seed)
+    p.add_argument("--resume", action="store_true", help="continue from the newest checkpoint")
+    p.add_argument("--checkpoint-freq", type=int, default=d.checkpoint_freq)
+    args = p.parse_args(argv)
+    if args.resume == bool(args.map or args.junction):
+        p.error("a new run needs --map or --junction; --resume takes them from the run's config.json")
+    return args
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    run_dir = Path(args.out)
+    if run_dir.exists() and not args.resume:
+        sys.exit(f"{run_dir} already exists; choose another --out or pass --resume")
+    ckpt_steps, ckpt = latest_checkpoint(run_dir) if args.resume else (0, None)
+    if args.resume and ckpt is None:
+        sys.exit(f"cannot resume: no checkpoint in {run_dir / 'checkpoints'}")
+    if args.resume and ckpt_steps >= args.total_timesteps:
+        sys.exit(f"{ckpt} is already at {ckpt_steps} steps; raise --total-timesteps to continue")
+    (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
+    sys.stdout = Tee(sys.stdout, run_dir / "train.log")
+
+    config_path = run_dir / "config.json"
+    entry = {"start_time": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "commit": git_commit()}
+    env_config = EnvConfig()
+    if args.resume:  # settings come from the saved run; only the step budget can change
+        saved = json.loads(config_path.read_text())
+        cfg, goal = TrainConfig(**saved["train"]), saved["goal"]
+        saved["resumes"] = saved.get("resumes", []) + [{**entry, "total_timesteps": args.total_timesteps}]
+        config_path.write_text(json.dumps(saved, indent=2))
+        cfg.total_timesteps = args.total_timesteps
+        curriculum = Curriculum.load(run_dir / "checkpoints" / f"curriculum_{ckpt_steps}_steps.json")
+        lines = (run_dir / "progress.jsonl").read_text().splitlines()
+        wall_offset = json.loads(lines[-1])["wall_seconds"] if lines else 0.0
+    else:
+        cfg = TrainConfig(run_name=run_dir.name, total_timesteps=args.total_timesteps, seed=args.seed,
+                          n_envs=args.n_envs, lr_schedule="linear", vec_normalize=True,
+                          checkpoint_freq=args.checkpoint_freq)
+        if args.junction:
+            goal = {"kind": "junction", "map": "junction", "document": None, "map_hash": None}
+        else:
+            document = json.loads(Path(args.map).read_text(encoding="utf-8"))
+            goal = {"kind": "custom", "map": str(args.map), "document": document,
+                    "map_hash": CustomSource(document).map_hash}
+        goal["jitter"] = TRAIN_JITTER if goal["kind"] == "custom" else None
+        curriculum = Curriculum(goal["kind"])
+        goal["curriculum"] = {"window": curriculum.window, "threshold": curriculum.threshold}
+        wall_offset = 0.0
+        config_path.write_text(json.dumps({
+            "train": asdict(cfg),
+            "goal": goal,
+            "env": asdict(env_config),
+            "env_id": ENV_ID,
+            "seeds": {
+                "training": cfg.seed,
+                "vector_env_i": f"{cfg.seed} + i for i in 0..{cfg.n_envs - 1}",
+                "torch_and_numpy": cfg.seed,
+                "training_levels": "drawn per episode by each environment from its own generator (0 to 2^31 - 2)",
+            },
+            "versions": versions(),
+            "machine": machine(),
+            "platform": platform.platform(),
+            **entry,
+        }, indent=2))
+    torch.set_num_threads(cfg.torch_threads)
+
+    vec = make_vec_env(goal["document"], curriculum.stage, env_config, cfg.n_envs)
+    stats = run_dir / "checkpoints" / f"model_vecnormalize_{ckpt_steps}_steps.pkl"
+    vec = (VecNormalize.load(str(stats), vec) if ckpt
+           else VecNormalize(vec, norm_obs=False, norm_reward=True, gamma=cfg.gamma))
+    if ckpt:
+        model = PPO.load(ckpt, env=vec, device="cpu")
+        model.set_random_seed(cfg.seed + model.num_timesteps)  # the saved RNG state is not restored
+        print(f"resuming from {ckpt} at {model.num_timesteps} steps, stage {curriculum.stage['name']}", flush=True)
+    else:
+        model = PPO(
+            "MlpPolicy", vec, learning_rate=LinearSchedule(cfg.learning_rate, 0.0, 1.0), n_steps=cfg.n_steps,
+            batch_size=cfg.batch_size, n_epochs=cfg.n_epochs, gamma=cfg.gamma, gae_lambda=cfg.gae_lambda,
+            clip_range=cfg.clip_range, ent_coef=cfg.ent_coef, policy_kwargs={"net_arch": cfg.net_arch},
+            seed=cfg.seed, device="cpu", verbose=0,
+        )
+    model.learn(
+        total_timesteps=cfg.total_timesteps - model.num_timesteps,
+        callback=CurriculumProgress(curriculum, run_dir, cfg.checkpoint_freq, wall_offset),
+        reset_num_timesteps=not ckpt,
+    )
+    model.save(run_dir / "model")
+    vec.save(str(run_dir / "vecnormalize.pkl"))
+    vec.close()
+    curriculum.save(run_dir / "curriculum.json")
+    out = export_best(run_dir, goal, cfg.seed)
+    print(f"done: {model.num_timesteps} steps, stage {curriculum.stage['name']}; best model exported to {out}",
+          flush=True)
+
+
+if __name__ == "__main__":
+    main()
