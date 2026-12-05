@@ -1,0 +1,459 @@
+# SYNTHAX project context
+
+One document to read before changing the code. Paths are relative to the repository root.
+
+## What SYNTHAX is
+A headless PyBullet + Gymnasium engine, as a Python library, that runs on a laptop CPU. It measures how robust
+Reinforcement Learning agents are when the world changes (domain shift). The central experiment: Model A (PPO, fixed
+parameters) against Model B (same, domain randomization). On top: a data-only scene format, a car junction environment
+and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
+`SYNOPSIS.md`.
+
+## Status (2026-12-05)
+**Done**
+- Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
+  (target 90% not met; accepted by the owner). `docs/model_a.md`.
+- Phase 5 Stage S (pipeline): definitions, HRP world, `synthax.eval`, evaluation and report scripts.
+- Phase 6: scene platform (consolidation still pending, see below).
+- Phase 7 Stages 7A and 7B: car, junction, traffic, junction oracle, `JunctionEnv`, junction scripts.
+- Image importer, live server and 2D client, demo view, replay and HTML export, model loading (`.npz`, built-ins, policy
+  file), batch evaluation jobs, A/B compare, opt-in training launcher.
+- Scene utilities: stats, diff, ASCII preview, SVG export, validation script, parking lot and lane change generators,
+  trace summary and CSV.
+
+**Running or pending**
+- Phase 5 Stage T: training `model_b_s2` to `model_b_s4` (runs on the development laptop).
+- Phase 5 Stage E: evaluate all 10 models, write `docs/report.md` with the verdict on success criterion 3. Not done.
+- Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
+- After Stage E: register `Synthax-Scene-v0` in `src/synthax/__init__.py`, add README, ROADMAP and PROGRESS entries
+  (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
+
+**Plan to the 15 December submission**
+1. 01 app shell: native window, home screen with Car bot / Drone bot / Custom tiles, simple console, cameras, 1080p
+   look.
+2. 02 Custom map editor, path follower, multiple bots at the junction.
+3. 03 Blank learner with staged training and a live training view.
+4. 04 Minimal drone.
+5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
+
+## Frozen zone (until the Phase 5 results are in)
+Do not edit: `src/synthax/engine`, `src/synthax/env`, `src/synthax/actuators`, `src/synthax/randomization`,
+`src/synthax/sensors`, `src/synthax/oracle`, `src/synthax/eval`, `scripts/train.py`, `scripts/evaluate_*.py`,
+`scripts/run_phase5_training.py`, `pyproject.toml`. `runs/` holds the training runs and models: do not touch it.
+
+## Repository map
+### `src/synthax`
+- `__init__.py`: version 0.1.0; registers `Synthax-v0`.
+
+**Engine side (frozen)**
+- `engine/world.py`: `World` (one PyBullet DIRECT client; `load`, `drive` kinematic, `drive_force` tyre forces, `push`,
+  `step`, `raycast`), `RobotParams(mass, lateral_friction)`.
+- `engine/levels.py`: `Level`, `generate_level(seed, arena_size, n_obstacles, ensure_solvable)`.
+- `engine/grid.py`: `occupancy_grid`, `find_path` (8-connected A*), `plan_level`.
+- `engine/geometry.py`: `Box`, `Pose2D`.
+- `env/synthax_env.py`: `EnvConfig`, `SynthaxEnv`.
+- `actuators/wheels.py`: `DelayLine`, `Backlash`. `actuators/hidden.py`: `HiddenEffects` (wind, vibration).
+- `randomization/registry.py`: `ParamSpec`, `default_registry` (7 parameters).
+- `randomization/sampler.py`: `DomainParams`, `RandomizationConfig`, `ParamSampler`.
+- `randomization/guard.py`: `check` (analytic rules, optional physics probe).
+- `sensors/lidar.py`: `corrupt_lidar` (noise, then dropout).
+- `oracle/policy.py`: `plan_path`, `OraclePolicy` (A*, shortcut, pure pursuit).
+- `eval/worlds.py`: `world_config`, `WORLDS` (D, R, E, HRP), `CURVE_K`, `HRP_EFFECTS`.
+- `eval/stats.py`: `wilson`, `reality_gap`, `extrapolation_auc`, `permutation_p`, `cliffs_delta`, bootstrap.
+- `eval/report.py`: `model_metrics`, `compare`, `build_report`, `render`.
+
+**`scene/` (pure data; only `convert` and `raster` import PyBullet)**
+- `schema.py`: frozen format v1 dataclasses (`Scene`, `Obstacle`, `ActorSpec`, ...), `SceneError`.
+- `io.py`: `load_scene`, `dump_scene`, `validate_scene`, `scene_hash`.
+- `__main__.py`: CLI `validate`, `hash`, `from-level`, `from-image`.
+- `convert.py`: `level_to_scene`, `scene_to_level`. `raster.py`: `occupancy_grid`, `plan_route`.
+- `stats.py`: `scene_stats`. `diff.py`: `diff_scenes`. `ascii_preview.py`: `render_ascii`.
+- `svg_export.py`: `scene_to_svg`, `export_svg`.
+- `imaging/png.py`: `read_png`, `write_png`. `imaging/mask.py`: Otsu `obstacle_mask`, `open_mask`.
+- `imaging/components.py`: `label_components`. `imaging/rects.py`: `component_rectangles`.
+- `imaging/markers.py`: `find_markers` (green start, red goal). `imaging/fromimage.py`: `scene_from_image`.
+- `scenarios/junction.py`: `generate_junction`, `JunctionConfig`.
+- `scenarios/lane_change.py`: `generate_lane_change`. `scenarios/parking_lot.py`: `generate_parking_lot`.
+
+**`sim/`**
+- `__init__.py`: registers `Synthax-Scene-v0` and `Synthax-Junction-v0`.
+- `scene_world.py`: `SceneWorld` (`load`, `actuate`, `step`, `raycast`, `contacts`, `despawn`, `snapshot`).
+- `scene_env.py`: `SceneEnv`, `FixedSceneSource`, `LevelSceneSource`, `as_scene_source`.
+- `car_env.py`: `CarSceneEnv`, `JunctionSource`, `junction_config` (40 s timeout).
+- `junction_env.py`: `JunctionEnv`.
+- `oracle.py`: `SceneOracle`, `plan_scene_path`. `junction_oracle.py`: `JunctionOracle`.
+- `trace.py`: `TraceRecorder`, `load_trace`. `trace_tools.py`: `summarize_trace`, `trace_to_csv`.
+- `vehicles/base.py`: `Vehicle`, `register_vehicle`, `make_vehicle`. `vehicles/tyre.py`: `tyre_force_step`,
+  `body_state`. `vehicles/diffdrive.py`: `DiffDriveVehicle`. `vehicles/car.py`: `CarVehicle`.
+- `actors/base.py`: `Actor`, `WorldView`, `register_actor`, `make_actor`. `actors/scripted.py`: `Stationary`,
+  `ConstantVelocity`, `WaypointFollower`. `actors/policy.py`: `PolicyActor`, `register_policy`. `actors/traffic.py`:
+  `TrafficCar`, `Track`, `SpeedController`.
+
+**`models/` (bring your own model)**
+- `adapter.py`: `ModelAdapter`, `ModelError`, `validate_manifest`, `checked_action`.
+- `numpy_mlp.py`: `NumpyMLP`, `read_npz`, `load_mlp`, `load_mlp_bytes`.
+- `registry.py`: `ModelRegistry`, `check_compatible`, `env_dims`.
+- `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`. `policy_file.py`: `PolicyFile` (timeout guard).
+- `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
+
+**`server/`**
+- `__main__.py`: CLI, `export-html` subcommand.
+- `http_server.py`: `SimServer`, `Handler`, `ApiError`, `serve_in_thread`.
+- `session.py`: `SimSession`, `JunctionSpec`, `make_env`. `controls.py`: `parse_command`, `apply_command`.
+- `drivers.py`: `make_driver`, `driver_status`. `frames.py`: `make_frame`, `scene_payload`, `overlays`,
+  `detect_objects`, `clearance`.
+- `library.py`: `SceneLibrary`, `GENERATORS`. `uploads.py`: `scene_from_upload`.
+- `demo.py`: `load_playlist`, `validate_playlist`. `export.py`: `export_html` (offline replay page).
+- `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`.
+- `training.py`: `TrainLauncher` (runs `scripts/train_junction.py` as a subprocess).
+- `static/`: the browser client (see "Client modules").
+
+### Other folders
+- `scripts/train.py`: PPO training (`TrainConfig`, `Validation`). `evaluate_policy.py`: one model on nominal levels.
+  `evaluate_worlds.py`: one model in all worlds and the curve.
+- `scripts/run_phase5_training.py`: the nine Phase 5 runs. `phase5_report.py`: A against B report card.
+- `scripts/benchmark.py`: throughput. `corner_sweep.py`: parameter-box stability. `solvability_report.py`: oracle
+  success rate.
+- `scripts/train_junction.py`, `evaluate_junction.py`, `run_junction_oracle.py`: junction training, evaluation, oracle
+  report. `junction_fingerprint.py`: behaviour digest and speed.
+- `scripts/scene_demo.py`: oracle drive with crossing actors. `validate_scenes.py`: check a scene folder.
+  `trace_summary.py`: summarise a trace. `find_demo_seeds.py`: build the demo playlist.
+- `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `demo_check.py`:
+  end-to-end demo data check.
+- `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
+- `models/`: local `.npz` models and uploads (contents git-ignored).
+- `tests/`: flat `test_*.py` files; `server_helpers.py` (`Live`: real server on a free port); `golden_phase2.json`,
+  `layout_hashes.json`, `scene_hashes.json` (recorded hashes; do not re-record to make a test pass);
+  `tests/js/*.test.mjs` with `fakectx.mjs`.
+- `docs/`: `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
+  `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
+  `benchmarks.md`, `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`, `PHASE7_STATUS.md`, `NEXT_STAGE_PROMPT.md` (old,
+  Phase 2).
+- Root: `README.md`, `ROADMAP.md`, `SYNOPSIS.md`, `pyproject.toml`, `.github/workflows/ci.yml`.
+
+## Environments
+| Id | Registered by | Class | Episode limit |
+| --- | --- | --- | --- |
+| `Synthax-v0` | `import synthax` | `SynthaxEnv(config)` | 900 steps (30 s) |
+| `Synthax-Scene-v0` | `import synthax.sim` | `SceneEnv(scene_source, config)` | 900 steps |
+| `Synthax-Junction-v0` | `import synthax.sim` | `JunctionEnv(traffic_level, drive_side, perception, config)` | 1200 steps (40 s) |
+| not registered | construct directly | `CarSceneEnv(scene_source, config)` | `EnvConfig` (30 s unless `junction_config()`) |
+
+No `max_episode_steps` is registered; each env truncates itself. Physics 240 Hz, control 30 Hz.
+
+**`EnvConfig` defaults**: wheel radius 0.05 m, track 0.3 m, wheel speed 20 rad/s (1.0 m/s, 6.67 rad/s yaw), arena 10 m,
+6 obstacles, 16 LiDAR beams of 6 m, goal radius 0.4 m, progress 1.0, time penalty 0.01, collision 10, goal bonus 10,
+`randomization=None`, `hidden_effects=None`.
+
+### `SynthaxEnv` and `SceneEnv`
+Action `Box(-1, 1, (2,))`: left and right wheel speed. Pipeline: clip, delay, backlash, vibration (HRP), wheel speed to
+forward speed and yaw rate with the real wheel radius, tyre force.
+
+Observation, 23 float32 values:
+
+| Index | Value | Scaling |
+| --- | --- | --- |
+| 0-15 | LiDAR (with noise and dropout) | / 6 m |
+| 16 | straight-line goal distance | / arena diagonal (`SceneEnv`: bounds diagonal) |
+| 17, 18 | sin, cos of goal bearing in the robot frame | none |
+| 19 | forward speed | / 1.0 m/s |
+| 20 | yaw rate | / 6.67 rad/s |
+| 21, 22 | previous action | none |
+
+Beam i points at -180 + 24i degrees (left positive). Beams 0 and 15 both point backwards and none points exactly
+forward. Distances are from the robot centre.
+
+Reward: progress toward the goal - 0.01 - 10 on collision + 10 on success. Terminated on success or contact; truncated
+at the step limit. Reset options: `level_seed`, `params`. `info`: `level_seed`, `success`, `collided`,
+`distance_to_goal`, `episode_steps`, `domain_params`, `param_rejections`; `SceneEnv` adds `collided_with` (None,
+`"wall"` or an actor id) and `actor_collisions`.
+
+`SceneEnv` takes a `Scene`, a scene path or any object with `scene(level_seed)`. The first scene fixes the ego type and
+spaces. It ignores `arena_size`, `n_obstacles`, `goal_radius`. Subclass hooks: `_observation_space`, `_ego_overrides`,
+`_physical_command`, `_collided`, `_reward`, `_episode_end`, `_goal_distance`, `_observation`, `_info`.
+
+`SynthaxEnv` and `SceneEnv` behave exactly alike on level scenes (`tests/test_sim_parity.py`).
+
+### `CarSceneEnv`
+Car ego only. Action `(steer, throttle)` goes to the car after delay, backlash and vibration. Domain parameters set
+`mass`, `lateral_friction`, `speed_scale`. Car actors must have a `waypoints` behaviour and become `TrafficCar`.
+Observation, reward and end are `SceneEnv`'s. Adds `info["min_clearance"]`.
+
+### `JunctionEnv`
+`traffic_level` 0 to 3 or a tuple (default `(0, 1, 2)`, picked by `level_seed % len`); `drive_side` `left` (default) or
+`right`; `perception` `lidar`, `tracks` or `lidar+tracks` (default). Action `(steer, throttle)`. Observation, all in
+[-1, 1], size 39 (`lidar+tracks`), 27 (`lidar`) or 23 (`tracks`); a missing block is removed, not zeroed:
+
+| Block (39-value order) | Size | Scaling |
+| --- | --- | --- |
+| LiDAR | 16 | / 6 m |
+| cross-track error (positive left) | 1 | / 1 m |
+| heading error | 1 | / pi |
+| route fraction left | 1 | none |
+| intent one-hot: straight, left, right | 3 | none |
+| speed, yaw rate, steering angle | 3 | / 1.5 m/s, / 2.89 rad/s, / 30 deg |
+| previous action | 2 | none |
+| 3 nearest bots: rel x, y, vx, vy (ego frame) | 12 | position / 6 m, velocity / 3 m/s |
+
+Reward: route progress (m, never backwards) - 0.01 - 10 on collision + 10 on success. Success within 0.4 m of the goal;
+any contact terminates; 40 s truncates. `info` adds `traffic_level`, `intent`, `min_clearance`. Rules, traffic and
+oracle: `docs/junction.md`.
+
+## Randomization, RNG streams and seeds
+| Parameter | Nominal | Training (k = 1) | Hard limits |
+| --- | --- | --- | --- |
+| `mass` kg (log-uniform) | 1.0 | 0.5 to 2.0 | 0.2 to 5.0 |
+| `lateral_friction` | 0.8 | 0.4 to 1.2 | 0.1 to 1.5 |
+| `wheel_radius` m | 0.05 | 0.045 to 0.055 | 0.04 to 0.06 |
+| `command_delay_steps` | 0 | 0 to 2 | 0 to 4 |
+| `backlash` | 0 | 0 to 0.06 | 0 to 0.15 |
+| `lidar_noise_std` m | 0 | 0 to 0.05 | 0 to 0.15 |
+| `lidar_dropout` | 0 | 0 to 0.10 | 0 to 0.30 |
+
+Worlds: D nominal, R k = 1, E k = 3, HRP nominal plus `HiddenEffects(0.25, 0.5, 5.0, 0.15)`.
+
+| Stream | Derivation | Draws |
+| --- | --- | --- |
+| level | `env.np_random` (seed n) | next level seed, only without `options["level_seed"]` |
+| parameters | `SeedSequence(n).spawn(...)` child 0 | `DomainParams` per reset, then the noise seed |
+| hidden effects | child 1 | wind per episode, vibration per step |
+| actor | child 2 (`SceneEnv` only) | passed to actors; no built-in actor draws from it |
+| sensor noise | `default_rng(noise_seed)`, new per episode | LiDAR, then junction track noise |
+
+`SynthaxEnv` spawns 2 children, `SceneEnv` 3; children 0 and 1 are identical. `reset(seed=n)` rebuilds the streams,
+`reset()` continues them. Level layout, junction intent, lane change and parking lot use `default_rng(level_seed)`;
+junction bots use `default_rng([level_seed, traffic_level])`.
+
+Level seeds: 0-999 development; 10000-10999 held-out (used once for Model A); 20000-20099 training validation;
+30000-30999 Phase 5 final evaluation only; 40000-40999 scenes and junction: development; 50000-50099 scenes and
+junction: validation; 60000-60999 scenes and junction: held-out; 100000 and above reserved. Never tune on held-out or
+evaluation seeds. Evaluation uses environment seed = level seed so models face identical episodes.
+
+## Scene format v1 (`docs/scene_format.md`)
+- Metres and radians; x right, y up, yaw counter-clockwise from +x.
+- Required: `format` = `"synthax-scene"`, `version` = 1, `bounds` `{min, max, walls}`, `ego` `{vehicle: {type, params?},
+  pose: [x, y, yaw], goal: {position, radius}}`.
+- Optional: `name`, `description`, `obstacles`, `actors`, `paths`, `metadata`.
+- Obstacle: `id`, `shape` `box` (`half_extents`, `yaw?`) or `cylinder` (`radius`), `center`, `height?` (0.5), `tag?`.
+  Walls (0.3 thick, outside the bounds) are generated, not stored.
+- Actor: `id`, `vehicle`, `pose`, `behavior`: `stationary`; `constant_velocity` (`speed`, `start_delay`); `waypoints`
+  (`points`, `speed`, `loop`, `on_finish` stop|despawn, `start_delay`, `follow_gap`); `policy` (`name`).
+- Path: `{id, kind: lane|route, points, width}`; informational.
+- Strict: unknown or duplicate keys, NaN, bad sizes, shared ids, points outside the bounds, and poses or goals inside
+  obstacles are errors. A new field needs a version bump.
+- Canonical form: sorted keys, compact; `scene_hash` is its SHA-256.
+
+## Vehicles, actors, oracles
+| Vehicle | Half-extents (m) | Parameters | Command |
+| --- | --- | --- | --- |
+| `diffdrive` | 0.2, 0.15, 0.05 | `mass` 1.0, `lateral_friction` 0.8 | forward m/s, yaw rate rad/s |
+| `car` | 0.25, 0.12, 0.05 | `mass` 1.2, `lateral_friction` 0.8, `speed_scale` 1.0 | steer, throttle in [-1, 1] |
+
+Car: wheelbase 0.30 m, steering 30 deg at 3 rad/s, 0 to 1.5 m/s, +2 / -4 m/s^2, no reverse. `pedestrian` and `drone`
+validate but raise `NotImplementedError` in the simulator. Actors: `stationary`, `constant_velocity`, `waypoints`,
+`policy` (registered callable, diffdrive); `TrafficCar` is used by `CarSceneEnv` only. `SceneOracle` (diffdrive, ignores
+actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged state.
+
+## Drivers and sessions
+- Drivers: `zero`, `random`, `oracle` (junction or scene oracle by ego type), `policy:<path.zip>` (SB3, needs
+  `--policies`), `model:<id>` (registry model).
+- `driver_status` text exists only for the junction oracle.
+- Sessions start paused. Real-time stepping happens only inside the SSE stream loop; `step` commands run at once. A
+  `ModelError` pauses the session and sets `driver_error`.
+- Scene ids: `file:<stem>`, `level` (`seed`), `junction` (`seed` 40000, `traffic_level` 1, `drive_side` left),
+  `upload:<hex>` (memory only).
+- Limits: 8 sessions, 600 s idle reap (checked on requests), JSON body 2 MiB, model upload 20 MiB (64 MiB unpacked), PNG
+  plan 1024x1024 pixels in total, 32 uploaded scenes, speed 0.1 to 20, one eval job or one training run at a time, 4
+  models and 200 episodes per job.
+
+## HTTP API (`server/http_server.py`)
+| Method and path | Does |
+| --- | --- |
+| GET `/`, `/index.html`, `/static/<file>`, `/static/js/<file>` | the client |
+| GET `/api/scenes` | list file, generator and uploaded scenes |
+| POST `/api/scenes` | upload scene JSON or a PNG plan |
+| GET `/api/demo` | the demo playlist |
+| POST `/api/sessions` | create (`scene`, `params`, `seed`, `driver`) |
+| GET `/api/sessions/<id>` | id, scene and frame |
+| DELETE `/api/sessions/<id>` | close |
+| GET `/api/sessions/<id>/frame` | current frame |
+| POST `/api/sessions/<id>/control` | one command: `play`, `pause`, `step`, `reset`, `speed`, `driver`, `traffic_level`, `seed` |
+| GET `/api/sessions/<id>/stream` | SSE `frame` events, pings, `end` |
+| GET `/api/sessions/<id>/trace` | download the trace JSON |
+| GET `/api/models?scene=<id>` | models with compatibility for a scene |
+| POST `/api/models/upload?filename=<n>.npz` | upload weights |
+| POST `/api/eval` | start a batch evaluation job |
+| GET `/api/eval/<id>` | progress, results, paired comparisons, episodes |
+| POST `/api/eval/<id>/cancel` | cancel after the current episode |
+| GET `/api/eval/<id>/episode?model=<id>&seed=<n>` | re-run one episode with its trace |
+| POST `/api/train` | start junction training (`--allow-train` only) |
+| GET `/api/train/log` | status and log tail (`--allow-train` only) |
+| POST `/api/train/stop` | stop training (`--allow-train` only) |
+
+Eval spec: `models`, `scene`, `traffic_level`, `episodes` (default 20), `seed_start`, `world` D|R|E. The first model is
+the reference in comparisons.
+
+## Client modules (`server/static`)
+`index.html` has two canvases (top-down `#view`, chase `#demo`) and the panels. `app.js` is a classic script (API calls,
+top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
+events. `style.css` holds the theme variables. There is no training UI. Modules in `static/js`:
+
+`demoview.js` (entry point of the demo view, replay, demo mode, keys, starts the dashboard), `dashboard.js` (DOM code
+for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo picture), `drawlist.js`
+(depth-sorted draw lists and static scene geometry), `renderer.js` (Canvas 2D painting, quality tiers, pixel ratio cap
+1.5), `projection.js` (perspective camera and near-plane clipping), `camera.js` (follow rig, chase and bird's-eye
+cameras), `vehicles.js` (cars as extruded prisms), `figures.js` (pedestrians and poles as cylinders), `annotations.js`
+(risk brackets and labels on detected objects), `overlays.js` (route ribbon, stop line, conflict zone), `hud.js` (speed
+arc, intent arrow, gap, driver status, banner), `theme.js` (palette, risk shapes, contrast checks, reduced motion),
+`viewmode.js` (chase, bird and split modes, key map), `demo.js` (demo playlist state machine), `replay.js` (trace to
+frames, event markers, player), `scrubber.js` (replay scrubber), `objects.js` (JS copy of `detect_objects` for replays),
+`recorder.js` (PNG screenshot and WebM recording), `compare.js` (A/B lock-step state machine), `models.js` (model
+badges, labels, upload pre-checks), `evalpanel.js` (eval request, result rows, interval bar chart), `episodes.js`
+(failed-episode filtering and replay URL), `standalone.js` (entry point of the exported offline replay page).
+
+## Model formats
+- `.npz`: entries `manifest` (JSON text), `activation` (`tanh`|`relu`), `w0,b0 ... w{n-1},b{n-1}`; 1 to 16 layers, `w_i`
+  shaped (inputs, outputs), last layer linear, output clipped to the bounds.
+- Manifest keys, exactly: `name`, `env_id`, `source`, `obs_dim`, `action_dim`, `action_low`, `action_high`, `obs_norm`
+  (null or `{mean, std, clip}`), `created` (ISO 8601).
+- Adapter: subclass `ModelAdapter`, set `metadata` and `action_dim`, implement `act(obs)` and optionally `reset()`. A
+  factory is `(env, seed) -> adapter`.
+- Registry ids: `oracle`, `random`, `zero`, `policy-file`, `npz:<stem>` (stem `[A-Za-z0-9_-]{1,64}`). Compatibility
+  compares only `obs_dim` and `action_dim`.
+- Policy file (`--policy-file FILE.py`): `act(obs)`, optional `reset()`, 1 s per call, never uploadable. One overrun
+  disables it until restart.
+- Export: `scripts/export_model.py MODEL.zip [--vecnormalize PKL] [--out X.npz]` (Tanh or ReLU `MlpPolicy`, flat Box
+  spaces; needs the `train` extra).
+
+## Conventions
+- Style: `from __future__ import annotations`, full type hints, module docstrings, frozen dataclasses for plain data,
+  named constants with units, lines up to about 120. No linter config. Core packages use relative imports; `scene` and
+  `sim` use absolute `synthax.` imports.
+- Runtime dependencies: standard library, numpy, pybullet, gymnasium. Anything else is optional and imported lazily;
+  torch and Stable-Baselines3 never load by importing `synthax`.
+- Determinism: every draw comes from a seeded `numpy.random.Generator`; no global RNG. Same seeds and actions give the
+  same trajectory.
+- Client: pure logic in ES modules, Canvas 2D only, no WebGL, no JS libraries, no network resources.
+- Tests: one `test_*.py` per module or feature; torch, SB3 and scipy tests skip when missing. JS tests are
+  `tests/js/*.test.mjs` (`node:test`), run by `tests/test_client_js.py` and skipped without `node`. Every module must
+  import without a DOM and be reachable from `demoview.js` or `standalone.js`; every element id looked up must exist in
+  `index.html`.
+- Never mark a success criterion met unless a script or test measures it.
+
+**Server and upload security** (keep all of these)
+
+- Binds `127.0.0.1` only (no host flag, no authentication). `Host` must be `127.0.0.1:<port>` or `localhost:<port>`.
+- Static files are looked up by exact name in a folder listing; no path joining from the URL.
+- CSP on HTML (`default-src 'none'`, self-only scripts and styles), `nosniff`, `no-store`.
+- JSON bodies need `application/json` and `Content-Length`, are size-limited, and reject NaN and duplicate keys.
+- Models are weights only: parsed with `np.frombuffer`, never `np.load` or pickle; validated before saving under a
+  server-chosen name.
+- The API never runs uploaded code. `policy:` paths are confined to `--policies`; SB3 files are pickles, so that folder
+  is trusted.
+- Training is off by default and starts without a shell from whitelisted keys.
+
+## How to run
+Python is the conda environment (PyBullet has no Windows wheel on PyPI):
+
+```powershell
+$PY = "C:\Users\mukhe\AppData\Roaming\mamba\envs\.conda\python.exe"
+& $PY -m pytest -q
+& $PY -m pytest tests/test_server_stream.py -q
+node --test tests/js/replay.test.mjs
+& $PY -m synthax.server                      # http://127.0.0.1:8000/
+& $PY -m synthax.server export-html TRACE.json OUT.html
+& $PY -m synthax.scene validate scenes/corridor.json
+```
+
+Server flags: `--port` (8000), `--scenes`, `--policies`, `--models`, `--policy-file`, `--allow-train`, `--verbose`. Run
+scripts from the repository root; several defaults are relative.
+
+In bash, `PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe`. Rebuild the environment: `micromamba create
+-n .conda -c conda-forge python=3.11 pybullet gymnasium numpy pytest`, then `$PY -m pip install -e . --no-deps`.
+`.venv/` is empty and unused.
+
+**Phase 5**
+```bash
+# Stage T (skips finished runs, resumes interrupted ones; about 50 min per run)
+$PY scripts/run_phase5_training.py > runs/phase5_training.log 2>&1
+# Stage E, once per model: model_a_v4, model_a_s1..s4, model_b_s0..s4 (about 7 min each)
+$PY scripts/evaluate_worlds.py --model runs/<name>/best_model.zip \
+    --vecnormalize runs/<name>/best_vecnormalize.pkl --workers 6
+$PY scripts/phase5_report.py
+```
+
+Then write the conclusion under `## Conclusion` in `docs/report.md` (kept on regeneration), log the runs in
+`docs/training_log.md` and update ROADMAP, PROGRESS and HANDOFF. Phase 5 configuration: 5,000,000 steps, 8 envs,
+`--vec-normalize --lr-schedule linear --eval-episodes 100 --eval-freq 250000`, `--randomization on` for Model B. Model A
+seed 0 is `model_a_v4`.
+
+**Stage 7C** (after Stage E, idle CPU)
+
+```bash
+$PY scripts/train_junction.py --run-name car_a_v1 --total-timesteps 2000000 --seed 0 --randomization off --traffic-levels 0,1,2
+$PY scripts/evaluate_junction.py --model runs/car_a_v1/best_model.zip --vecnormalize runs/car_a_v1/best_vecnormalize.pkl --workers 2
+$PY scripts/evaluate_junction.py --model oracle --workers 2
+```
+
+## Known issues and gotchas
+**Slow things**
+- `tests/test_training.py` takes about 96 s.
+- Junction episodes are slow: about 1,640 control steps/s at level 0, 590 at level 3 (oracle, one process). Cars run
+  Python every physics step. Check behaviour-preserving changes with `scripts/junction_fingerprint.py` before and after.
+
+**Traps** (found by reading the code; not all reproduced by running)
+
+- `generate_lane_change` and `generate_parking_lot` default to car actors without `waypoints`, which `CarSceneEnv`
+  rejects at reset, so these scenes cannot be simulated as generated. Their tests cover generation only.
+- A car in plain `SceneEnv` is mis-driven: (speed, yaw rate) is read as (steer, throttle).
+- The ego car in car envs weighs the domain-parameter mass (nominal 1.0 kg), not the car's 1.2 kg.
+- `CarSceneEnv` observations scale speed by 1.0 m/s, although the car reaches 1.5 m/s (`JunctionEnv` uses 1.5).
+- `JunctionEnv` does not penalise running the stop line or leaving the lane.
+- `JunctionEnv` with a plain `EnvConfig` times out at 30 s; build configs with `junction_config()`.
+- `min_clearance` and `actor_collisions` are sampled once per control step. `TraceSummary.min_clearance` is centre to
+  centre, unlike `info["min_clearance"]`.
+- `train.py --resume` ignores other flags, but the default `--total-timesteps` (2,000,000) overrides the saved budget:
+  always pass it. Resume with a linear schedule is untested.
+- Adjacent training seeds share 7 of 8 environment seeds (env i gets `seed + i`).
+- Randomly drawn training level seeds can fall into reserved ranges (rare).
+- Report scripts overwrite committed files by default: `solvability_report.py` (pass `--out`; `evaluate_policy.py` reads
+  `docs/solvability.md`), `run_junction_oracle.py`, `find_demo_seeds.py` (the playlist).
+- Client: after a `seed` or `traffic_level` command the scene and overlays stay stale until "Load scene".
+- Server: concurrent creates can exceed the session cap; `train/stop` and `eval/cancel` check no content type or origin;
+  a driver failure during reset leaves the session half reset; `play` advances nothing without an open stream.
+- `export-html` without `--scene` rebuilds junction traces as left-hand traffic.
+- `.npz` files whose stem has dots, spaces or over 64 characters are silently not listed.
+- `pyproject.toml` declares no package data: use the editable install.
+
+**Evaluation caveats**
+- HRP is mild for the trained policy (dry run: D 79.5%, HRP 78.7%), so a null result is plausible. Strengths are
+  pre-registered; any change must be recorded and stated in the report.
+- Model A seed 0 was the tuned configuration, which favours Model A slightly.
+
+**Environment**
+- Golden hashes are platform-bound and skip elsewhere. Git warns LF to CRLF on commit (harmless).
+- CI (`.github/workflows/ci.yml`) has not been verified on GitHub.
+
+**Older docs that lag the code** (this file and the code win)
+
+- `HANDOFF.md` and `ROADMAP.md` contain superseded status text.
+- `scene_format.md` and `scene_platform.md` still say `car` is not simulated.
+- `seeds.md` says the parameter stream is `spawn(1)[0]` and omits the hidden-effects child.
+- `README.md` does not cover the server, client or models.
+
+## Decisions log
+- Differential-drive robot first; the drone comes later, in minimal form.
+- Frictionless ground; tyre forces applied by code so mass and friction matter.
+- Model A accepted at 80.8%; Model B gets the same 5,000,000-step budget.
+- Phase 5: 5 training seeds per model, primary metric success in HRP, exact one-sided permutation test, definitions and
+  HRP strengths fixed before evaluation (`docs/evaluation.md`).
+- New scene code sits beside the frozen engine and copies from it rather than changing it.
+- Torch stays out of the library; the model runtime is numpy only.
+- Junction sidewalk of 0.25 m kept; traffic keeps left by default; bots never yield to the ego.
+- Pedestrians deferred.
+- Canvas 2D only, because the laptop GPU is weak.
+- Server is local only; training from the API is opt-in.
+
+---
+
+Last updated: 2026-12-05, at commit `1b129ee`.

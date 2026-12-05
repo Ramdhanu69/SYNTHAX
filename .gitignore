@@ -6,3 +6,5 @@ runs/
 checkpoints/
 *.zip
 .tools/
+CLAUDE.md
+prompts/
