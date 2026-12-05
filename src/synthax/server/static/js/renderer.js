@@ -41,6 +41,90 @@ export function makeMonitor(opts = {}) {
   return m;
 }
 
+// The live demo view draws into a fixed backing store, scaled to the window with CSS.
+export const RESOLUTIONS = {
+  full: { name: "1080p", width: 1920, height: 1080 },
+  reduced: { name: "720p", width: 1280, height: 720 },
+};
+export const HUD_WIDTH = 1280; // the HUD is laid out for this many CSS pixels across
+export const RES_HOLD_FRAMES = 60; // slow frames, with effects already off, before the resolution drops
+export const QUALITY_MODES = ["auto", "high", "fast"];
+export const QUALITY_KEY = "synthax.quality";
+
+// The largest `aspect` rectangle centred in a width x height box: { left, top, width, height }.
+export function letterbox(width, height, aspect = 16 / 9) {
+  const w = Math.max(1, Math.min(width, height * aspect)), h = Math.max(1, w / aspect);
+  return { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h };
+}
+
+// Set the backing store to a resolution; true when it changed.
+export function fitFixed(canvas, res) {
+  if (canvas.width === res.width && canvas.height === res.height) return false;
+  canvas.width = res.width;
+  canvas.height = res.height;
+  return true;
+}
+
+// Quality for a mode: "high" keeps 1080p with effects, "fast" 720p without, "auto" starts
+// high and steps down on a smoothed frame time above `slow` ms: effects off first, then
+// 720p once it stays slow for `hold` frames. After `recover` fast frames it steps back up,
+// resolution first. `sample(ms)` updates `res` (RESOLUTIONS) and `effects` (TIERS).
+export function makeQuality(mode = "auto", opts = {}) {
+  const slow = opts.slow ?? SLOW_MS, fast = opts.fast ?? FAST_MS;
+  const recover = opts.recover ?? RECOVER_FRAMES, hold = opts.hold ?? RES_HOLD_FRAMES;
+  const fixed = mode === "high" || mode === "fast";
+  const q = {
+    mode: QUALITY_MODES.includes(mode) ? mode : "auto",
+    res: mode === "fast" ? RESOLUTIONS.reduced : RESOLUTIONS.full,
+    effects: mode === "fast" ? TIERS.low : TIERS.high,
+    ema: null, slowFrames: 0, good: 0,
+  };
+  q.sample = (ms) => {
+    if (fixed) return q;
+    q.ema = q.ema === null ? ms : q.ema + 0.1 * (ms - q.ema);
+    if (q.ema > slow) {
+      q.good = 0;
+      if (q.effects === TIERS.high) {
+        q.effects = TIERS.low;
+        q.slowFrames = 0;
+      } else if (q.res === RESOLUTIONS.full && ++q.slowFrames >= hold) {
+        q.res = RESOLUTIONS.reduced;
+        q.slowFrames = 0;
+      }
+    } else {
+      q.slowFrames = 0;
+      q.good = q.ema < fast ? q.good + 1 : 0;
+      if (q.good >= recover) {
+        if (q.res === RESOLUTIONS.reduced) q.res = RESOLUTIONS.full;
+        else q.effects = TIERS.high;
+        q.good = 0;
+      }
+    }
+    return q;
+  };
+  return q;
+}
+
+// The stored quality mode; "auto" when none is stored or storage is blocked.
+export function loadQuality(win) {
+  try {
+    const mode = win.localStorage.getItem(QUALITY_KEY);
+    return QUALITY_MODES.includes(mode) ? mode : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+// Store the quality mode; false when storage is blocked (the mode still applies this time).
+export function saveQuality(win, mode) {
+  try {
+    win.localStorage.setItem(QUALITY_KEY, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const GLOW_BLUR = 10; // px
 
 function setGlow(ctx, state, color) {

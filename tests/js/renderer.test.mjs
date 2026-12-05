@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fakeContext } from "./fakectx.mjs";
 import {
   DPR_CAP, TIERS, pixelRatio, fitCanvas, makeMonitor, drawItems, renderView,
+  RESOLUTIONS, QUALITY_KEY, letterbox, fitFixed, makeQuality, loadQuality, saveQuality,
 } from "../../src/synthax/server/static/js/renderer.js";
 
 const POLY = { kind: "poly", pts: [[0, 0], [10, 0], [10, 10]], fill: "#111", glow: "#0ff" };
@@ -76,4 +77,92 @@ test("a view clips to its rectangle and paints sky over ground", () => {
   assert.deepEqual(rects[0].slice(1), [0, 0, 100, 80]);
   assert.deepEqual(rects[1].slice(1), [0, 0, 100, 30]);
   assert.equal(names[names.length - 1], "restore");
+});
+
+test("the view letterboxes to 16:9 inside any window", () => {
+  assert.deepEqual(letterbox(1600, 900), { left: 0, top: 0, width: 1600, height: 900 });
+  const wide = letterbox(2000, 900);
+  assert.equal(wide.height, 900);
+  assert.equal(wide.width, 1600);
+  assert.equal(wide.left, 200);
+  const tall = letterbox(1000, 640);
+  assert.equal(tall.width, 1000);
+  assert.equal(tall.height, 562.5);
+  assert.equal(tall.top, 38.75);
+});
+
+test("the backing store is a fixed 1920x1080 or 1280x720, set once", () => {
+  const canvas = { width: 300, height: 150, clientWidth: 777, clientHeight: 333 };
+  assert.equal(fitFixed(canvas, RESOLUTIONS.full), true);
+  assert.deepEqual([canvas.width, canvas.height], [1920, 1080]);
+  assert.equal(fitFixed(canvas, RESOLUTIONS.full), false);
+  assert.equal(fitFixed(canvas, RESOLUTIONS.reduced), true);
+  assert.deepEqual([canvas.width, canvas.height], [1280, 720]);
+});
+
+// Feed the quality controller frame times from a fake clock until `until` holds.
+function run(q, ms, frames) {
+  for (let i = 0; i < frames; i++) q.sample(ms);
+  return q;
+}
+
+test("auto quality drops effects first, then the resolution only when it stays slow", () => {
+  const q = makeQuality("auto", { hold: 60, recover: 90 });
+  run(q, 10, 50);
+  assert.equal(q.res, RESOLUTIONS.full);
+  assert.equal(q.effects, TIERS.high);
+  q.sample(60);
+  assert.equal(q.effects, TIERS.high, "one slow frame is smoothed over");
+  let frames = 0;
+  while (q.effects === TIERS.high) { q.sample(40); frames++; }
+  assert.ok(frames < 30);
+  assert.equal(q.res, RESOLUTIONS.full, "the resolution holds while effects are dropped");
+  run(q, 40, 59);
+  assert.equal(q.res, RESOLUTIONS.full);
+  run(q, 40, 1);
+  assert.equal(q.res, RESOLUTIONS.reduced);
+});
+
+test("auto quality recovers on fast frames, resolution first", () => {
+  const q = makeQuality("auto", { hold: 10, recover: 30 });
+  run(q, 50, 100);
+  assert.deepEqual([q.res, q.effects], [RESOLUTIONS.reduced, TIERS.low]);
+  let frames = 0;
+  while (q.res === RESOLUTIONS.reduced) { q.sample(5); frames++; }
+  assert.ok(frames >= 30, `took ${frames}`);
+  assert.equal(q.effects, TIERS.low);
+  run(q, 5, 30);
+  assert.equal(q.effects, TIERS.high);
+});
+
+test("a short slow spell with effects off does not cost resolution", () => {
+  const q = makeQuality("auto", { hold: 60 });
+  run(q, 40, 40);
+  run(q, 5, 40);
+  run(q, 40, 40);
+  assert.equal(q.res, RESOLUTIONS.full);
+});
+
+test("High and Fast are fixed whatever the frame time", () => {
+  const high = run(makeQuality("high"), 100, 500);
+  assert.deepEqual([high.res, high.effects], [RESOLUTIONS.full, TIERS.high]);
+  const fast = run(makeQuality("fast"), 1, 500);
+  assert.deepEqual([fast.res, fast.effects], [RESOLUTIONS.reduced, TIERS.low]);
+  assert.equal(makeQuality("silly").mode, "auto");
+});
+
+test("the quality mode is stored, and blocked storage falls back to auto", () => {
+  const store = new Map();
+  const win = { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
+  assert.equal(loadQuality(win), "auto");
+  assert.equal(saveQuality(win, "fast"), true);
+  assert.equal(store.get(QUALITY_KEY), "fast");
+  assert.equal(loadQuality(win), "fast");
+  store.set(QUALITY_KEY, "ultra");
+  assert.equal(loadQuality(win), "auto");
+  const blocked = { get localStorage() { throw new Error("SecurityError"); } };
+  assert.equal(loadQuality(blocked), "auto");
+  assert.equal(saveQuality(blocked, "high"), false);
+  const full = { localStorage: { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } } };
+  assert.equal(saveQuality(full, "high"), false);
 });

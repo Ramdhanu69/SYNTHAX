@@ -6,7 +6,7 @@
 import { THEME, prefersReducedMotion } from "./theme.js";
 import { drawDemo, egoOf } from "./compose.js";
 import { makeFollow, followStep } from "./camera.js";
-import { makeMonitor, pixelRatio, fitCanvas } from "./renderer.js";
+import { HUD_WIDTH, fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
@@ -50,7 +50,7 @@ export function startDemoView(doc, win) {
   const modeSelect = doc.getElementById("view-mode");
   const ctx = canvas.getContext("2d");
   const st = {
-    scene: null, frame: null, follow: makeFollow(), monitor: makeMonitor(), view: initialView(modeSelect.value),
+    scene: null, frame: null, follow: makeFollow(), quality: makeQuality(loadQuality(win)), view: initialView(modeSelect.value),
     replay: null, demo: null, visible: false, raf: 0, last: 0, drew: false, dirty: true,
   };
   const scrubber = makeScrubber(doc, (i) => { st.replay.player = seek(st.replay.player, i); st.dirty = true; }, replayCommand);
@@ -124,8 +124,17 @@ export function startDemoView(doc, win) {
     else win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: out.forward } }));
   }
 
+  // The fixed-size backing store, letterboxed to 16:9 in the stage by its CSS size.
+  function place() {
+    const box = letterbox(canvas.parentElement.clientWidth, canvas.parentElement.clientHeight);
+    canvas.style.width = Math.round(box.width) + "px";
+    canvas.style.height = Math.round(box.height) + "px";
+    st.dirty = true;
+  }
+
   function show(on) {
     st.visible = on;
+    if (on) place();
     canvas.hidden = !on;
     topDown.hidden = on;
     st.dirty = true;
@@ -137,7 +146,7 @@ export function startDemoView(doc, win) {
     st.raf = 0;
     if (!st.visible) return;
     const dt = st.last ? Math.min(0.1, (now - st.last) / 1000) : 0;
-    if (st.drew && dt > 0) st.monitor.sample(dt * 1000); // the interval between drawn frames
+    if (st.drew && dt > 0) st.quality.sample(dt * 1000); // the interval between drawn frames
     st.last = now;
     st.drew = false;
     if (st.demo && !st.replay) applyDemo(demoStep(st.demo, st.frame, dt));
@@ -152,9 +161,9 @@ export function startDemoView(doc, win) {
       // With reduced motion the camera jumps to its place instead of gliding there.
       st.follow = followStep(st.reduced ? makeFollow() : st.follow, { pose: ego.pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3;
-      const ratio = pixelRatio(win, st.monitor.tier);
-      if (fitCanvas(canvas, ratio) || st.dirty || moving) {
-        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, st.monitor.tier, ratio);
+      const q = st.quality;
+      if (fitFixed(canvas, q.res) || st.dirty || moving) {
+        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, q.effects, canvas.width / HUD_WIDTH);
         if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;
@@ -171,6 +180,8 @@ export function startDemoView(doc, win) {
   });
   win.addEventListener("synthax:frame", (e) => { st.frame = e.detail; st.dirty = true; });
   win.addEventListener("synthax:trace", (e) => startReplay(e.detail));
+  win.addEventListener("synthax:quality", (e) => { st.quality = makeQuality(e.detail); st.dirty = true; });
+  win.addEventListener("resize", () => { if (st.visible) place(); });
   kind.addEventListener("change", () => show(kind.value === "demo"));
   modeSelect.addEventListener("change", () => command("mode:" + modeSelect.value));
   doc.addEventListener("keydown", (ev) => {
