@@ -31,8 +31,12 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   three examples, Save / Open, Test it with the path follower, a model or random); extra junction bots (up to 4, drivers
   oracle, path, blank or a model) from the Bots panel under Advanced, with their own colours in the view, brackets and
   HUD; `scripts/custom_check.py`.
+- 03a goal-only learner: `GoalEnv` (`Synthax-Goal-v0`; no route, steer and throttle only), `CustomSource` (seeded
+  jitter) and `JunctionGoalSource`, the staged `Curriculum`, `scripts/train_goal.py` and `scripts/evaluate_goal.py`.
+  Only 100,000-step smoke runs so far (results under "How to run"); no full training.
 
 **Running or pending**
+- 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run").
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
 - After Stage E: register `Synthax-Scene-v0` in `src/synthax/__init__.py`, add README, ROADMAP and PROGRESS entries
   (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
@@ -40,7 +44,8 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 **Plan to the 15 December submission**
 1. 01 app shell: done.
 2. 02 Custom map editor, path follower, multiple bots at the junction: done.
-3. 03 Blank learner with staged training and a live training view.
+3. 03 Blank learner with staged training and a live training view: 03a (environment, curriculum, training,
+   evaluation) done; the live training view is still to do.
 4. 04 Minimal drone.
 5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
 
@@ -87,11 +92,12 @@ training runs, models and `worlds.json` results: do not touch it.
 - `scenarios/junction.py`: `generate_junction`, `JunctionConfig`, `add_extra_bots` (extra bots `extra1..4` in the
   free start slots; their drivers in `metadata["extra_bots"]`).
 - `custom.py`: custom map documents (map editor format): `check_document` (errors with `where`), `build_scene`,
-  `CustomError`; limits 4 to 30 m, 60 obstacles, 50 route points, 4 bots.
+  `CustomError`; limits 4 to 30 m, 60 obstacles, 50 route points, 4 bots. The route is optional; an unreachable goal
+  (A* on the occupancy grid, obstacles grown by `CAR_CLEARANCE` 0.2 m) is an error at `goal`.
 - `scenarios/lane_change.py`: `generate_lane_change`. `scenarios/parking_lot.py`: `generate_parking_lot`.
 
 **`sim/`**
-- `__init__.py`: registers `Synthax-Scene-v0` and `Synthax-Junction-v0`.
+- `__init__.py`: registers `Synthax-Scene-v0`, `Synthax-Junction-v0` and `Synthax-Goal-v0`.
 - `scene_world.py`: `SceneWorld` (`load`, `actuate`, `step`, `raycast`, `contacts`, `despawn`, `snapshot`).
 - `scene_env.py`: `SceneEnv`, `FixedSceneSource`, `LevelSceneSource`, `as_scene_source`.
 - `car_env.py`: `CarSceneEnv`, `JunctionSource` (`extra_bots`), `junction_config` (40 s timeout).
@@ -100,6 +106,8 @@ training runs, models and `worlds.json` results: do not touch it.
 - `junction_bots.py`: `DrivenBot` (extra bot with driver `path`, `blank` or `model:<id>`), `bot_observation` (the
   `JunctionEnv` observation from a bot's seat, without noise).
 - `junction_env.py`: `JunctionEnv`.
+- `goal_env.py`: `GoalEnv` (goal-only car), `CustomSource` (custom map document with seeded jitter, `map_hash`,
+  curriculum `stage`), `JunctionGoalSource` (traffic level from the stage).
 - `oracle.py`: `SceneOracle`, `plan_scene_path`. `junction_oracle.py`: `JunctionOracle`.
 - `trace.py`: `TraceRecorder`, `load_trace`. `trace_tools.py`: `summarize_trace`, `trace_to_csv`.
 - `vehicles/base.py`: `Vehicle`, `register_vehicle`, `make_vehicle`. `vehicles/tyre.py`: `tyre_force_step`,
@@ -114,6 +122,10 @@ training runs, models and `worlds.json` results: do not touch it.
 - `registry.py`: `ModelRegistry`, `check_compatible`, `env_dims`.
 - `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`. `policy_file.py`: `PolicyFile` (timeout guard).
 - `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
+
+**`train/` (pure Python, no torch)**
+- `curriculum.py`: `Curriculum` (stages, rolling-success promotion, never back, `reset_options`, `save`/`load`),
+  `STAGES`, `CLOSE_GOAL`, `WINDOW` 100, `THRESHOLD` 0.7.
 
 **`server/`**
 - `__main__.py`: CLI, `export-html` subcommand.
@@ -137,6 +149,8 @@ training runs, models and `worlds.json` results: do not touch it.
   success rate.
 - `scripts/train_junction.py`, `evaluate_junction.py`, `run_junction_oracle.py`: junction training, evaluation, oracle
   report. `junction_fingerprint.py`: behaviour digest and speed.
+- `scripts/train_goal.py`, `evaluate_goal.py`: goal-only learner training (curriculum, `progress.jsonl`, STOP file,
+  export to `models/<run>.npz` and `<run>.json`) and evaluation against random, zero and expert baselines.
 - `scripts/scene_demo.py`: oracle drive with crossing actors. `validate_scenes.py`: check a scene folder.
   `trace_summary.py`: summarise a trace. `find_demo_seeds.py`: build the demo playlist.
 - `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `custom_check.py`:
@@ -160,6 +174,7 @@ training runs, models and `worlds.json` results: do not touch it.
 | `Synthax-v0` | `import synthax` | `SynthaxEnv(config)` | 900 steps (30 s) |
 | `Synthax-Scene-v0` | `import synthax.sim` | `SceneEnv(scene_source, config)` | 900 steps |
 | `Synthax-Junction-v0` | `import synthax.sim` | `JunctionEnv(traffic_level, drive_side, perception, config)` | 1200 steps (40 s) |
+| `Synthax-Goal-v0` | `import synthax.sim` | `GoalEnv(scene_source, config, tracks)` | 10 s + 3 s per metre start to goal |
 | not registered | construct directly | `CarSceneEnv(scene_source, config)` | `EnvConfig` (30 s unless `junction_config()`) |
 
 No `max_episode_steps` is registered; each env truncates itself. Physics 240 Hz, control 30 Hz.
@@ -223,6 +238,28 @@ ego's scene and behaviour are unchanged). Action `(steer, throttle)`. Observatio
 Reward: route progress (m, never backwards) - 0.01 - 10 on collision + 10 on success. Success within 0.4 m of the goal;
 any contact terminates; 40 s truncates. `info` adds `traffic_level`, `intent`, `min_clearance`. Rules, traffic and
 oracle: `docs/junction.md`.
+
+### `GoalEnv`
+A `CarSceneEnv` on any car scene (custom maps through `CustomSource`, the junction through `JunctionGoalSource`, a
+scene or path). It never reads the scene's paths or route metadata. Action `(steer, throttle)`. Observation in
+[-1, 1], 24 values, 36 with `tracks` (default: when the scene of level seed 0 has actors):
+
+| Block | Size | Scaling |
+| --- | --- | --- |
+| LiDAR (noise and dropout as `JunctionEnv`) | 16 | / 6 m |
+| sin, cos of the goal bearing (ego frame) | 2 | none |
+| straight-line goal distance | 1 | tanh(d / 5 m) |
+| speed, yaw rate, steering angle | 3 | / 1.5 m/s, / 2.89 rad/s, / 30 deg |
+| previous action | 2 | none |
+| 3 nearest actors (with `tracks`) | 12 | as `JunctionEnv` |
+
+Reward `SceneEnv`'s (straight-line progress - 0.01 - 10 on collision + 10 on success). Any contact, the map boundary
+included, terminates; the timeout is 10 s + 3 s per metre of start-to-goal distance. Reset option `stage` (a
+curriculum stage or None) goes to the source and stays until changed; `set_stage(stage)` does the same (the training
+script uses it through `env_method`, because vector envs reset without options). `info` adds `stage` and `max_steps`.
+Curriculum stages: custom maps a (goal 2 m, no obstacles), b (full distance), c1, c2, c3 (a third, two thirds, all
+obstacles, a seeded subset), d (full map with 0.1 m / 0.1 rad jitter); junction a to d = traffic levels 0 to 3.
+Promotion when 70% of the stage's last 100 episodes succeed.
 
 ## Randomization, RNG streams and seeds
 | Parameter | Nominal | Training (k = 1) | Hard limits |
@@ -448,6 +485,25 @@ $PY scripts/evaluate_junction.py --model runs/car_a_v1/best_model.zip --vecnorma
 $PY scripts/evaluate_junction.py --model oracle --workers 2
 ```
 
+**Goal-only learner (03a)**
+
+```bash
+# a custom map document (the editor's Save; this one is the Narrow gap example saved to custom_maps/)
+$PY scripts/train_goal.py --map custom_maps/narrow-gap-714a20d3.json --out runs/goal_gap_s0 --total-timesteps 3000000 --n-envs 4 --seed 0
+$PY scripts/train_goal.py --junction --out runs/goal_junction_s0 --total-timesteps 5000000 --n-envs 4 --seed 0
+# stop cleanly: create runs/<run>/STOP; continue: --out runs/<run> --resume --total-timesteps N
+$PY scripts/evaluate_goal.py --map custom_maps/narrow-gap-714a20d3.json --model models/goal_gap_s0.npz --episodes 200 --start-seed 60000
+$PY scripts/evaluate_goal.py --junction --model models/goal_junction_s0.npz --episodes 200 --start-seed 60000
+```
+
+Smoke runs (2026-12-05, 100,000 steps, 4 envs, seed 0, nothing else running): Narrow gap about 1,440 steps/s, the
+curriculum went a -> b -> c1 -> c2 (promotions at episodes 119, 219, 319; rolling stage success 0.12 to 0.63 in a,
+0.87 in b, about 0.68 in c2). Junction about 1,575 steps/s, stayed in stage a (rolling success 0 to 0.35, collisions
+0.69 to 0.23). Evaluated on 50 seeds (50000 to 50049): Narrow gap full map with jitter, model 8% (4/50), random and
+zero 0%, path follower 72%; junction levels 0 to 3, model 30%, random and zero 0%, oracle 98%. Duration estimates
+(not measured): 3,000,000 steps on Narrow gap about 35 min; 5,000,000 on the junction about 1 to 2.5 hours, since
+traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
+
 ## Known issues and gotchas
 **Slow things**
 - `tests/test_training.py` takes about 96 s.
@@ -462,6 +518,14 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
   sensors may drive it a little differently.
 - Custom maps share one observation shape (`CarSceneEnv`, 23 values), so the editor lists models after the first
   Test it, from the models that fit that map.
+- Goal-only models take 24 (36 with tracks) values, so the editor and the junction console list them as
+  incompatible; there is no live view of them yet. Their map hash, seed and steps are in `models/<run>.json`, not
+  in the `.npz` manifest (its keys are fixed).
+- `CustomSource` re-checks every jittered or staged scene (A*): about 30 ms per reset on Narrow gap, 0.5 s on a
+  30 m map.
+- `train_goal.py` counts an episode toward promotion only when it was played at the current stage; episodes already
+  running at a promotion finish at the old stage. Its "best" model is the furthest stage, then the highest rolling
+  stage success of the (stochastic) training episodes, not a separate validation.
 - A car in plain `SceneEnv` is mis-driven: (speed, yaw rate) is read as (steer, throttle).
 - The ego car in car envs weighs the domain-parameter mass (nominal 1.0 kg), not the car's 1.2 kg.
 - `CarSceneEnv` observations scale speed by 1.0 m/s, although the car reaches 1.5 m/s (`JunctionEnv` uses 1.5).
@@ -519,7 +583,9 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 - The app is the live page in a native window (pywebview optional, never a dependency); one dark theme.
 - The demo view draws into a fixed 16:9 backing store (1080p, 720p when slow) scaled to the window, so the picture
   looks the same at every window size.
+- Goal-only learner: no route, path errors or speed input in the observation; new files beside the existing envs, so
+  every recorded hash and the junction digest stay the same.
 
 ---
 
-Last updated: 2026-12-05, after 02 custom maps and multiple bots (commit `216b13e` and the one adding this line).
+Last updated: 2026-12-05, after 03a goal-only learner (commit `5475b8c` and the one adding this line).
