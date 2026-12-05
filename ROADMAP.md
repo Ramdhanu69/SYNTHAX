@@ -1,6 +1,6 @@
 # SYNTHAX Roadmap
 
-Status (2026-11-26): Phases 1 to 4 are done, Phase 5 is in training (Stage T), Phase 6 is done and
+Status (2026-12-05): Phases 1 to 5 are done, Phase 6 is done and
 Phase 7 has Stages 7A and 7B done (7C not done). Each phase ends with something that runs and can be
 tested. Phases 0 to 5 are dated in weeks relative to the start (Week 0 = project kickoff).
 
@@ -73,11 +73,13 @@ Goal: a reference policy trained on fixed parameters.
 
 Goal: the comparison that defines the project.
 
-- [ ] Train Model B with domain randomization (same algorithm, same budget as Model A).
+**Status (2026-12-05): done, tag `phase5-results`. Model A (fixed) against Model B (randomized), 5 seeds each, worlds D, R, E, HRP. Success in HRP: Model B 67.9% against Model A 77.0% (5 vs 5 training seeds); B is not significantly better than A at the 0.05 level (one-sided exact permutation p = 0.9524, difference -9.0%, bootstrap 95% interval -17.6% to +0.9%, Cliff's delta -0.60). Success criterion 3 is not met. See `docs/report.md`.**
+
+- [x] Train Model B with domain randomization (same algorithm, same budget as Model A).
 - [x] Implement the D/R/E evaluation matrix and the Reality Gap Score as defined in Phase 0. (`synthax.eval`, `scripts/evaluate_worlds.py`; definitions approved 2026-11-21 in `docs/evaluation.md`; dry run on `model_a_v4`: 6,000 episodes in 420 s.)
 - [x] Build the held-out reality proxy (HRP) world: effects absent from the training registry, such as an unmodeled wind force or motor vibration. (`HiddenEffects`: wind 0.25 of the maximum drive force with a 5 s gust, command vibration std 0.15; the oracle still solves 1000 / 1000 development levels, median steps 286 to 325.5.)
-- [ ] Run multiple seeds for both models and test for statistical significance.
-- [ ] Generate the report card (terminal output plus a JSON and Markdown file).
+- [x] Run multiple seeds for both models and test for statistical significance.
+- [x] Generate the report card (terminal output plus a JSON and Markdown file).
 
 **Exit:** the report shows Model B's Reality Gap Score compared with Model A's, with the test result and seed count.
 

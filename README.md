@@ -24,6 +24,12 @@ radius in the physics, command delay and backlash, and LiDAR noise and dropout. 
 still solves 100% of held-out levels with randomized parameters
 ([docs/solvability_randomized.md](docs/solvability_randomized.md)).
 
+Phase 5 (Model A fixed against Model B randomized, 5 training seeds each, worlds D, R, E and HRP)
+is done, tagged `phase5-results`. Success in HRP: Model B 67.9% against Model A 77.0% (5 vs 5
+training seeds); B is not significantly better than A at the 0.05 level (one-sided exact
+permutation p = 0.9524, difference -9.0%, bootstrap 95% interval -17.6% to +0.9%, Cliff's delta
+-0.60). **Success criterion 3 is not met.** See [docs/report.md](docs/report.md).
+
 ## Setup
 
 Requires Python 3.10 or newer.

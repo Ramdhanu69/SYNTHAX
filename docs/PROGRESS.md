@@ -2,6 +2,18 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-12-05, Phase 5, Stages T and E (result)
+
+Done:
+
+- Model A (fixed) against Model B (randomized), 5 training seeds each, worlds D, R, E and HRP;
+  `docs/report.md`, git tag `phase5-results`.
+- Success in HRP: Model B 67.9% against Model A 77.0% (5 vs 5 training seeds); B is not
+  significantly better than A at the 0.05 level (one-sided exact permutation p = 0.9524,
+  difference -9.0%, bootstrap 95% interval -17.6% to +0.9%, Cliff's delta -0.60).
+
+Not met: **Success criterion 3 is not met.**
+
 ## 2026-11-22, Phase 7, Stages 7A and 7B (junction)
 
 Done:
