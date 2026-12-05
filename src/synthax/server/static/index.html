@@ -78,9 +78,18 @@
       <button id="editor-undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
       <button id="editor-redo" type="button" title="Redo (Ctrl+Y)">Redo</button>
     </div>
+    <h3>Who drives?</h3>
+    <label>Driver <select id="editor-driver"></select></label>
+    <p id="editor-driver-hint" class="hint">Test the map once to list the loaded models that fit it.</p>
     <button id="editor-test" class="primary" type="button" title="Load this map and watch the car drive it">Test it</button>
     <p id="editor-info" role="status"></p>
     <ul id="editor-errors" class="editor-errors"></ul>
+    <h3>Saved maps</h3>
+    <label>Map <select id="editor-saved"></select></label>
+    <div class="buttons two">
+      <button id="editor-save" type="button" title="Save this map on this computer (custom_maps folder)">Save map</button>
+      <button id="editor-open" type="button" title="Open the map chosen above">Open map</button>
+    </div>
   </aside>
 </section>
 <section id="screen-car" class="screen car" aria-labelledby="car-title" hidden>

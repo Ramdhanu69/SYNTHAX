@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
 import { addObstacle, addWaypoint, makeEditor, newMap, select } from "../../src/synthax/server/static/js/editor.js";
 import {
-  COLORS, TOOLS, dragShape, drawEditor, errorTargets, fitView, panBy, selectionText, toScreen, toWorld, zoomAt,
+  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, selectionText, toScreen, toWorld, zoomAt,
 } from "../../src/synthax/server/static/js/editorview.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -93,4 +93,16 @@ test("the toolbar has the listed tools with tooltips, and the page has every ele
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(source, /"synthax:adopt"/);
   assert.match(readFileSync(new URL("app.js", STATIC), "utf8"), /addEventListener\("synthax:adopt"/);
+});
+
+test("the driver choices: path follower, fitting loaded models, then random", () => {
+  assert.deepEqual(driverOptions([]), [{ value: "path", label: "Path follower" }, { value: "random", label: "Random driver" }]);
+  const models = [
+    { id: "oracle", kind: "builtin", name: "oracle", compatible: true },
+    { id: "npz:good", kind: "npz", name: "good", compatible: true },
+    { id: "npz:wide", kind: "npz", name: "wide", compatible: false, reason: "obs 39" },
+    { id: "npz:broken", kind: "npz", error: "bad file" },
+  ];
+  assert.deepEqual(driverOptions(models).map((o) => o.value), ["path", "model:npz:good", "random"]);
+  assert.equal(driverOptions(models)[1].label, "Model: good");
 });

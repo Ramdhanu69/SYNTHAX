@@ -2,13 +2,15 @@
 // (or the right button) and zoom with the wheel; draw boxes and walls by dragging, click
 // for cones, the start, the goal and route waypoints, drag anything to move it. "Test it"
 // loads the map into a session (POST /api/custom/load) and hands it to the Car screen
-// (app.js) with a "synthax:adopt" event. The view maths and drawing are pure; startEditor
-// does the DOM.
+// (app.js) with a "synthax:adopt" event. The car is driven by the path follower, a loaded
+// model that fits custom maps, or the random driver. Maps are saved and opened through
+// /api/custom/saved. The view maths and drawing are pure; startEditor does the DOM.
 
 import {
-  GRID, KINDS, addObstacle, addWaypoint, deleteSelection, hitTest, makeEditor, moveSelection, newMap, redo,
+  GRID, KINDS, addObstacle, addWaypoint, deleteSelection, hitTest, load, makeEditor, moveSelection, newMap, redo,
   resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, toDocument, undo,
 } from "./editor.js";
+import { trainedModels } from "./carconsole.js";
 import { PREVIEW } from "./home.js";
 
 export const TOOLS = [
@@ -61,6 +63,13 @@ export function dragShape(kind, a, b) {
   const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
   if (kind === "wall") return { x, y, size: dx >= dy ? { w: dx, h: WALL_THICKNESS } : { w: WALL_THICKNESS, h: dy } };
   return { x, y, size: { w: Math.max(dx, GRID), h: Math.max(dy, GRID) } };
+}
+
+// The driver choices for the custom car: the path follower, loaded models that fit custom
+// maps (entries from GET /api/models for a custom scene), then the random driver.
+export function driverOptions(models) {
+  const loaded = trainedModels(models || []).map((m) => ({ value: m.driver, label: "Model: " + m.label }));
+  return [{ value: "path", label: "Path follower" }, ...loaded, { value: "random", label: "Random driver" }];
 }
 
 // The selections that server errors point at ("obstacles[2].w", "route[0]", "start", ...).
@@ -209,11 +218,30 @@ async function postJson(win, path, body) {
   return { ok: resp.ok, body: await resp.json().catch(() => ({})) };
 }
 
+async function getJson(win, path) {
+  const resp = await win.fetch(path);
+  const body = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(body.error || `${resp.status} ${resp.statusText}`);
+  return body;
+}
+
+function fillSelect(doc, select, options) {
+  const keep = select.value;
+  select.textContent = "";
+  for (const o of options) {
+    const opt = doc.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    select.appendChild(opt);
+  }
+  if (options.some((o) => o.value === keep)) select.value = keep;
+}
+
 // Wire the Custom screen; returns { enter, leave } for the router.
 export function startEditor(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const canvas = $("editor-canvas"), ctx = canvas.getContext("2d");
-  const st = { ed: makeEditor(newMap()), view: null, tool: "select", drag: null, ghost: null, errors: [], drags: 0, shown: false };
+  const st = { ed: makeEditor(newMap()), view: null, tool: "select", drag: null, ghost: null, errors: [], drags: 0, shown: false, sceneId: null };
 
   const info = (text, isError = false) => {
     $("editor-info").textContent = text;
@@ -382,7 +410,7 @@ export function startEditor(doc, win) {
   $("editor-test").addEventListener("click", async () => {
     info("Loading the map");
     try {
-      const { ok, body } = await postJson(win, "/api/custom/load", { document: toDocument(st.ed), driver: "path" });
+      const { ok, body } = await postJson(win, "/api/custom/load", { document: toDocument(st.ed), driver: $("editor-driver").value });
       if (!ok) {
         showErrors(body.errors || []);
         info(body.errors && body.errors.length ? "The map has problems; they are marked in red." : body.error || "Could not load the map.", true);
@@ -390,6 +418,7 @@ export function startEditor(doc, win) {
         return;
       }
       info("");
+      if (st.sceneId === null) refreshModels(body.scene_id);
       win.dispatchEvent(new CustomEvent("synthax:adopt", { detail: body }));
       win.location.hash = "#/car";
     } catch (err) {
@@ -397,10 +426,62 @@ export function startEditor(doc, win) {
     }
   });
 
+  // Every custom map gives the same observation, so one custom scene tells which models fit them all.
+  async function refreshModels(sceneId) {
+    st.sceneId = sceneId;
+    try {
+      const { models } = await getJson(win, "/api/models?scene=" + encodeURIComponent(sceneId));
+      fillSelect(doc, $("editor-driver"), driverOptions(models));
+      $("editor-driver-hint").textContent = driverOptions(models).length > 2 ? "" : "No loaded model fits custom maps yet.";
+    } catch (err) {
+      $("editor-driver-hint").textContent = "Could not list the models: " + err.message;
+    }
+  }
+
+  async function refreshSaved() {
+    try {
+      const { maps } = await getJson(win, "/api/custom/saved");
+      fillSelect(doc, $("editor-saved"), maps.map((m) => ({ value: m.file, label: m.name || m.file })));
+      $("editor-open").disabled = !maps.length;
+    } catch (err) {
+      info("Could not list the saved maps: " + err.message, true);
+    }
+  }
+
+  $("editor-save").addEventListener("click", async () => {
+    try {
+      const { ok, body } = await postJson(win, "/api/custom/saved", toDocument(st.ed));
+      showErrors(ok ? [] : body.errors || []);
+      info(ok ? `Saved as ${body.file}` : body.error || "Could not save the map.", !ok);
+      draw();
+      if (ok) {
+        await refreshSaved();
+        $("editor-saved").value = body.file;
+      }
+    } catch (err) {
+      info(String(err.message || err), true);
+    }
+  });
+
+  $("editor-open").addEventListener("click", async () => {
+    const file = $("editor-saved").value;
+    if (!file) return;
+    try {
+      const { document: map } = await getJson(win, "/api/custom/saved?file=" + encodeURIComponent(file));
+      load(st.ed, map);
+      st.view = null;
+      changed();
+      info(`Opened ${file}`);
+    } catch (err) {
+      info(String(err.message || err), true);
+    }
+  });
+
   win.addEventListener("resize", () => { if (st.shown) draw(); });
   useTool("select");
+  fillSelect(doc, $("editor-driver"), driverOptions([]));
   return {
-    enter() { st.shown = true; changed(false); },
+    enter() { st.shown = true; changed(false); refreshSaved(); },
     leave() { st.shown = false; },
   };
 }
