@@ -40,6 +40,16 @@ Route                                       Answer
 ``POST /api/train/stop``                    the launcher view after stopping the run
                                             (the three ``/api/train`` routes answer 403
                                             unless the server allows training)
+``POST /api/custom/validate``               ``{"valid", "errors"}`` for an editor document
+                                            (``synthax.scene.custom``); each error has
+                                            ``where`` (its JSON path) and ``message``
+``POST /api/custom/load``                   201 ``{"scene_id", "id", "scene", "frame"}``: body
+                                            ``{"document", "driver"?, "seed"?}`` (driver
+                                            ``path`` by default); 400 with ``errors``
+``GET /api/custom/saved``                   ``{"maps": [{"file", "name"}]}``; with
+                                            ``?file=<name>``: ``{"file", "document"}``
+``POST /api/custom/saved``                  201 ``{"file"}``: saves a valid document in
+                                            ``custom_dir`` (``custom_maps``)
 ``GET /`` and ``GET /static/<file>``        the browser client (``static/``)
 =========================================== ==================================================
 
@@ -79,8 +89,11 @@ from synthax.models.adapter import ModelError
 from synthax.models.numpy_mlp import MAX_FILE as MAX_MODEL_FILE
 from synthax.models.policy_file import PolicyFile
 from synthax.models.registry import ModelRegistry, env_dims
+from synthax.scene import scene_hash
+from synthax.scene.custom import CustomError, build_scene, check_document
 
 from .controls import MAX_SEED, apply_command, parse_command
+from .custom_maps import MAX_DOCUMENT, CustomMaps, MapError
 from .demo import PlaylistError, load_playlist
 from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, make_driver, model_driver
 from .evaljobs import EvalJobs, JobError
@@ -129,8 +142,10 @@ class SimServer(ThreadingHTTPServer):
         policy_file: PolicyFile | None = None,
         allow_train: bool = False,
         train_command: list[str] | None = None,
+        custom_dir: str | Path = "custom_maps",
     ) -> None:
         self.library = SceneLibrary(scenes_dir)
+        self.custom_maps = CustomMaps(custom_dir)
         self.models = ModelRegistry(models_dir, policy_file)
         self.allow_train = allow_train
         self.training = TrainLauncher(train_command)
@@ -322,12 +337,12 @@ class Handler(BaseHTTPRequestHandler):
             out[key] = value
         return out
 
-    def read_json(self) -> Any:
+    def read_json(self, limit: int = MAX_BODY) -> Any:
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype != "application/json":
             raise ApiError(415, "expected Content-Type: application/json")
         try:
-            text = self.read_body().decode("utf-8")
+            text = self.read_body(limit).decode("utf-8")
             return json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_no_duplicates)
         except (UnicodeDecodeError, ValueError) as e:
             raise ApiError(400, f"body: not valid JSON ({e})") from None
@@ -424,6 +439,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, str(e)) from e
             entry = next(e for e in server.models.entries() if e["id"] == mid)
             return self.send_json(201, {"id": mid, "model": entry})
+        if path.startswith("/api/custom/"):
+            return self.custom_route(method, path)
         if path == "/api/eval" or path.startswith("/api/eval/"):
             try:
                 return self.eval_route(method, path)
@@ -476,6 +493,45 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:  # ControlError, DriverError
             raise ApiError(400, str(e)) from e
         return self.send_json(200, {"frame": make_frame(session)})
+
+    def custom_route(self, method: str, path: str) -> None:
+        server = self.server
+        allowed = {"/api/custom/validate": ("POST",), "/api/custom/load": ("POST",), "/api/custom/saved": ("GET", "POST")}
+        if path not in allowed:
+            raise ApiError(404, f"no route {path}")
+        if method not in allowed[path]:
+            raise ApiError(405, f"{method} is not allowed on {path}")
+        if method == "GET":
+            q = self.query({"file"})
+            if "file" not in q:
+                return self.send_json(200, {"maps": server.custom_maps.entries()})
+            try:
+                return self.send_json(200, {"file": q["file"], "document": server.custom_maps.read(q["file"])})
+            except MapError as e:
+                raise ApiError(e.status, str(e)) from e
+        body = self.read_json(MAX_DOCUMENT)
+        if path == "/api/custom/validate":
+            errors = check_document(body)
+            return self.send_json(200, {"valid": not errors, "errors": errors})
+        if path == "/api/custom/saved":
+            try:
+                return self.send_json(201, {"file": server.custom_maps.save(body)})
+            except MapError as e:
+                return self.send_json(e.status, {"error": str(e), "errors": e.errors})
+        if not isinstance(body, dict) or "document" not in body:
+            raise ApiError(400, "body: expected an object with a document")
+        unknown = sorted(set(body) - {"document", "driver", "seed"})
+        if unknown:
+            raise ApiError(400, f"{unknown[0]}: unknown key")
+        try:
+            scene = build_scene(body["document"])
+        except CustomError as e:
+            return self.send_json(400, {"error": str(e), "errors": e.errors})
+        uid = scene_hash(scene)[:16]
+        server.library.add(uid, scene)
+        request = {"scene": f"upload:{uid}", "driver": body.get("driver", "path"), "seed": body.get("seed", 0)}
+        sid, session = server.create_session(request)
+        return self.send_json(201, {"scene_id": f"upload:{uid}", **session_view(sid, session)})
 
     def eval_route(self, method: str, path: str) -> None:
         jobs = self.server.evaljobs
