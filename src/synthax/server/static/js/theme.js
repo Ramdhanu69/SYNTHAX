@@ -3,15 +3,25 @@
 // comes from THEME.
 
 export const THEME = {
-  sky: "#0b0f17",
-  horizonGround: "#141a24",
+  sky: "#060a12", // the top of the sky, fading into skyGlow at the horizon
+  skyGlow: "#34465f",
+  horizonGround: "#1c2330",
+  // Distance fog (look.js): toward the horizon glow from `near` to `far` metres of depth.
+  fog: { color: "#2c3b51", near: 3, far: 11, max: 0.8 },
   scene: {
-    ground: "#1a212d", road: "#2a3242", laneLine: "#c9d3e3",
-    obstacleTop: "#3b4558", obstacleSide: "#2b3344", wallTop: "#4a5468", wallSide: "#353d4f",
+    ground: "#272e3b", road: "#1b2029", laneLine: "#c9d3e3", lit: true, edge: "#0a0d13",
+    obstacleTop: "#56607a", obstacleSide: "#3d4559", wallTop: "#4d576c", wallSide: "#353d4f",
+    kerb: "#9099aa", buildings: ["#4c5a74", "#5b5269", "#45616b"], window: "#f2cf7a",
   },
   cars: {
-    ego: { body: "#e8edf5", bodySide: "#aab4c4", cabin: "#1f2a3a", cabinSide: "#151d29", light: "#7fd3ff", shadow: "rgba(0,0,0,0.45)" },
-    actor: { body: "#8f9bb0", bodySide: "#677388", cabin: "#2b3444", cabinSide: "#202836", shadow: "rgba(0,0,0,0.4)" },
+    ego: {
+      lit: true, body: "#e8edf5", cabin: "#26344a", light: "#7fd3ff", wheel: "#14171d", headlight: "#fff1c9", taillight: "#ff4b4b",
+      edge: "#0a0d13", shadow: "rgba(0,0,0,0.45)", shadowSoft: "rgba(0,0,0,0.22)",
+    },
+    actor: {
+      lit: true, body: "#8f9bb0", cabin: "#2b3444", wheel: "#14171d", headlight: "#fff1c9", taillight: "#ff4b4b",
+      edge: "#0a0d13", shadow: "rgba(0,0,0,0.4)", shadowSoft: "rgba(0,0,0,0.2)",
+    },
   },
   figures: {
     pedestrian: { body: "#c7a6ff", bodySide: "#9a7ad6", head: "#e3d4ff" },

@@ -10,7 +10,7 @@ import {
   startBlend, blendStep, blendCameras,
 } from "./camera.js";
 import { focal } from "./projection.js";
-import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
+import { fitFixed, letterbox, loadQuality, makeAsphaltTile, makeQuality } from "./renderer.js";
 import { CAMERAS, CAMERA_NAMES, initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
@@ -54,6 +54,7 @@ export function startDemoView(doc, win) {
   const canvas = doc.getElementById("demo"), topDown = doc.getElementById("view"), kind = doc.getElementById("view-kind");
   const modeSelect = doc.getElementById("view-mode");
   const ctx = canvas.getContext("2d");
+  const patterns = { asphalt: ctx.createPattern(makeAsphaltTile(doc), "repeat") }; // made once
   const st = {
     scene: null, frame: null, follow: makeFollow(), quality: makeQuality(loadQuality(win)), view: initialView(modeSelect.value),
     replay: null, demo: null, visible: false, active: false, raf: 0, last: 0, drew: false, dirty: true,
@@ -244,7 +245,7 @@ export function startDemoView(doc, win) {
       vp.cam = st.lastCam = cam;
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3 || st.blend !== null;
       if (resized || st.dirty || moving) {
-        drawDemo(ctx, st.scene, frame, st.follow, vps, THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth));
+        drawDemo(ctx, st.scene, frame, st.follow, vps, THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth), patterns);
         if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;

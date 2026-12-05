@@ -5,9 +5,11 @@ export const DPR_CAP = 1.5;
 export const SLOW_MS = 25; // above this (smoothed) the view drops to the low tier
 export const FAST_MS = 16; // below this for RECOVER_FRAMES frames it goes back up
 export const RECOVER_FRAMES = 90;
+// The effects tier: glow, soft shadows, outlines, the asphalt texture and window rows are
+// the extras the low tier drops.
 export const TIERS = {
-  high: { name: "high", glow: true, shadows: true, sides: 10, ratioCap: DPR_CAP },
-  low: { name: "low", glow: false, shadows: false, sides: 6, ratioCap: 1 },
+  high: { name: "high", glow: true, shadows: true, edges: true, textures: true, sides: 10, ratioCap: DPR_CAP },
+  low: { name: "low", glow: false, shadows: false, edges: false, textures: false, sides: 6, ratioCap: 1 },
 };
 
 export function pixelRatio(win, tier = TIERS.high) {
@@ -143,8 +145,27 @@ function path(ctx, pts, close) {
   if (close) ctx.closePath();
 }
 
-// Draw items in the given order (sort them with drawlist.sortItems first).
-export function drawItems(ctx, items, tier = TIERS.high) {
+export const EDGE_WIDTH = 1; // px, solids' outlines
+
+// A small tile of speckles for the road surface, made once (it needs a document).
+export const ASPHALT_TILE = 96; // px
+export function makeAsphaltTile(doc, size = ASPHALT_TILE) {
+  const canvas = doc.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  let seed = 12345;
+  const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296; // fixed: the same tile every time
+  for (let i = 0; i < size * size * 0.12; i++) {
+    const light = rand() < 0.5;
+    ctx.fillStyle = light ? `rgba(255,255,255,${0.03 + rand() * 0.05})` : `rgba(0,0,0,${0.08 + rand() * 0.1})`;
+    ctx.fillRect(Math.floor(rand() * size), Math.floor(rand() * size), 1 + Math.floor(rand() * 2), 1);
+  }
+  return canvas;
+}
+
+// Draw items in the given order (sort them with drawlist.sortItems first). `patterns` maps
+// an item's texture name to a canvas pattern.
+export function drawItems(ctx, items, tier = TIERS.high, patterns = null) {
   const state = { blur: -1, glow: null };
   for (const item of items) {
     if (item.shadow && !tier.shadows) continue;
@@ -154,11 +175,30 @@ export function drawItems(ctx, items, tier = TIERS.high) {
       path(ctx, item.pts, true);
       ctx.fillStyle = item.fill;
       ctx.fill();
-      if (item.stroke) {
-        ctx.strokeStyle = item.stroke;
-        ctx.lineWidth = 1;
+      if (item.texture && tier.textures && patterns && patterns[item.texture]) {
+        ctx.fillStyle = patterns[item.texture];
+        ctx.fill();
+      }
+      if (item.stroke || (item.edge && tier.edges)) {
+        ctx.strokeStyle = item.stroke || item.edge;
+        ctx.lineWidth = EDGE_WIDTH;
         ctx.stroke();
       }
+    } else if (item.kind === "polys") {
+      ctx.beginPath();
+      for (const pts of item.polys) {
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+      }
+      ctx.fillStyle = item.fill;
+      ctx.fill();
+    } else if (item.kind === "band") {
+      const g = ctx.createLinearGradient(0, item.y, 0, item.y + item.height);
+      g.addColorStop(0, item.color);
+      g.addColorStop(1, item.clear);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, item.y, item.width, item.height);
     } else if (item.kind === "line") {
       ctx.setLineDash(item.dash || []);
       ctx.strokeStyle = item.stroke;
@@ -189,9 +229,10 @@ export function drawText(ctx, item) {
   ctx.fillText(item.text, item.x, item.y);
 }
 
-// Sky above the horizon row and ground colour below, then the items.
+// Sky above the horizon row (a gradient into `glow` at the horizon, when given) and ground
+// colour below, then the items.
 export function renderView(ctx, view, items, tier) {
-  const { x, y, width, height, horizon, sky, ground } = view;
+  const { x, y, width, height, horizon, sky, ground, glow } = view;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, width, height);
@@ -201,9 +242,16 @@ export function renderView(ctx, view, items, tier) {
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, width, height);
   if (h > 0) {
-    ctx.fillStyle = sky;
+    if (glow) {
+      const g = ctx.createLinearGradient(0, Math.min(0, horizon - height), 0, horizon);
+      g.addColorStop(0, sky);
+      g.addColorStop(1, glow);
+      ctx.fillStyle = g;
+    } else {
+      ctx.fillStyle = sky;
+    }
     ctx.fillRect(0, 0, width, h);
   }
-  drawItems(ctx, items, tier);
+  drawItems(ctx, items, tier, view.patterns);
   ctx.restore();
 }

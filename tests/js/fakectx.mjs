@@ -6,6 +6,12 @@ export function fakeContext() {
     calls,
     props,
     measureText: (text) => ({ width: 6 * String(text).length }),
+    createLinearGradient: (...args) => {
+      const stops = [];
+      calls.push(["createLinearGradient", ...args]);
+      return { kind: "gradient", stops, addColorStop: (at, color) => stops.push([at, color]) };
+    },
+    createPattern: (...args) => ({ kind: "pattern", args }),
   };
   return new Proxy(target, {
     get(t, key) {
