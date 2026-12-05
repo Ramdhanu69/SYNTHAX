@@ -186,6 +186,13 @@
       <label id="policy-row" hidden>Model <input id="policy-path" type="text" placeholder="run/best_model.zip"></label>
       <button id="start" type="button">Load scene</button>
     </fieldset>
+    <fieldset id="bots-panel">
+      <legend>Bots</legend>
+      <label>Driver <select id="bot-driver"></select></label>
+      <button id="bot-add" type="button">Add a bot</button>
+      <ul id="bot-list" class="bot-list"></ul>
+      <p class="hint">Extra cars at the junction, up to 4, each with its own driver. Click a car in the free camera to follow it.</p>
+    </fieldset>
     <fieldset id="models-panel">
       <legend>Models</legend>
       <ul id="model-list" class="model-list"></ul>

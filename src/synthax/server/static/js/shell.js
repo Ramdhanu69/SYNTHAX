@@ -10,7 +10,7 @@ import { startEditor } from "./editorview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
 import {
-  DRIVERS, RANGE_SPEEDS, SITUATIONS, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
+  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
 } from "./carconsole.js";
 
 export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom" };
@@ -116,7 +116,54 @@ function initConsole(doc, win) {
       st.models = [];
     }
     if (st.choice === "model") showPicker();
+    showBotDrivers();
   }
+
+  // The bots panel: the drivers of the extra junction bots, sent to app.js on every change.
+  const bots = [];
+  function showBotDrivers() {
+    const select = $("bot-driver"), keep = select.value;
+    select.textContent = "";
+    for (const o of botDriverOptions(st.models)) {
+      const opt = doc.createElement("option");
+      opt.value = o.driver;
+      opt.textContent = o.label;
+      select.appendChild(opt);
+    }
+    if ([...select.options].some((o) => o.value === keep)) select.value = keep;
+  }
+  function showBots() {
+    const list = $("bot-list");
+    list.textContent = "";
+    botRows(bots).forEach((b, i) => {
+      const li = doc.createElement("li"), swatch = doc.createElement("span"), name = doc.createElement("span"), remove = doc.createElement("button");
+      swatch.className = "bot-swatch";
+      swatch.style.background = b.color;
+      name.textContent = `${b.id}: ${b.driver}`;
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove ${b.id}`);
+      remove.addEventListener("click", () => {
+        bots.splice(i, 1);
+        changed();
+      });
+      li.append(swatch, name, remove);
+      list.appendChild(li);
+    });
+    $("bot-add").disabled = bots.length >= MAX_BOTS;
+  }
+  function changed() {
+    showBots();
+    win.dispatchEvent(new CustomEvent("synthax:bots", { detail: [...bots] }));
+  }
+  $("bot-add").addEventListener("click", () => {
+    if (bots.length < MAX_BOTS && $("bot-driver").value) {
+      bots.push($("bot-driver").value);
+      changed();
+    }
+  });
+  showBotDrivers();
+  showBots();
 
   SITUATIONS.forEach((s) => card($("situations"), s, () => {
     press($("situations"), s.id);

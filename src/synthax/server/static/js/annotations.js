@@ -4,7 +4,7 @@
 import { LAYER, OBSTACLE_HEIGHT, boxFootprint, circleFootprint } from "./drawlist.js";
 import { PEDESTRIAN, POLE_HEIGHT } from "./figures.js";
 import { project, toCamera } from "./projection.js";
-import { RISK_SHAPES, riskGlyph } from "./theme.js";
+import { RISK_SHAPES, botColor, riskGlyph } from "./theme.js";
 import { BODY_HEIGHT, CABIN_HEIGHT } from "./vehicles.js";
 
 export const MAX_LABELS = 6;
@@ -21,8 +21,10 @@ export function formatSpeed(v) {
   return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toFixed(2) + " m/s";
 }
 
+// Extra bots are named with their driver: "extra1 (path) 2.4 m +0.10 m/s".
 export function labelText(obj) {
-  return `${obj.kind} ${obj.distance.toFixed(1)} m ${formatSpeed(radialSpeed(obj))}`;
+  const name = obj.driver ? `${obj.id} (${obj.driver})` : obj.kind;
+  return `${name} ${obj.distance.toFixed(1)} m ${formatSpeed(radialSpeed(obj))}`;
 }
 
 // The world footprint and height of what an object is, or null if it is not in view data.
@@ -77,7 +79,9 @@ export function annotationItems(cam, frame, scene, theme, px = 1) {
     const depth = toCamera(cam, [cx, cy, 0])[2];
     const color = theme.risk[obj.risk];
     const width = (obj.risk === 2 ? 2.5 : 1.5) * px, size = 12 * px;
-    for (const pts of bracketLines(box, 3 * px, 18 * px)) items.push({ kind: "line", layer: LAYER.LABEL, depth, order: 0, pts, stroke: color, width });
+    // An extra bot's brackets wear its colour; the label and the glyph still show the risk.
+    const stroke = (obj.driver && botColor(obj.id)) || color;
+    for (const pts of bracketLines(box, 3 * px, 18 * px)) items.push({ kind: "line", layer: LAYER.LABEL, depth, order: 0, pts, stroke, width });
     const label = labelText(obj), x = (box[0] + box[2]) / 2, y = box[1] - 10 * px;
     items.push({ kind: "text", layer: LAYER.LABEL, depth, order: 1, x, y, text: label, color, size, align: "center", background: theme.labelBackground, risk: obj.risk });
     // The risk shape left of the label, so risk does not rest on colour alone.

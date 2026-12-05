@@ -4,6 +4,7 @@
 
 import { LAYER, boxFootprint, groundPoly, prism } from "./drawlist.js";
 import { toCamera } from "./projection.js";
+import { botColor } from "./theme.js";
 
 export const BODY_HEIGHT = 0.06; // m, at model scale (the car is 0.5 m long)
 export const CABIN_HEIGHT = 0.05;
@@ -56,15 +57,16 @@ export function carItems(cam, pose, size, style, ego = false) {
   return items.filter(Boolean);
 }
 
-// Every active car in the frame within `range` m of the camera. `styles`: ego and actor.
+// Every active car in the frame within `range` m of the camera. `styles`: ego and actor;
+// extra bots get the actor style with their own body colour (theme.js botColor).
 // Pedestrians (objects of kind pedestrian) are left to people.js.
 export function vehicleItems(cam, frame, styles, range = 12) {
   const walkers = new Set((frame.objects || []).filter((o) => o.kind === "pedestrian").map((o) => o.id));
   const items = [];
   for (const v of frame.vehicles) {
     if (!v.active || walkers.has(v.id) || Math.hypot(v.pose[0] - cam.x, v.pose[1] - cam.y) > range) continue;
-    const ego = v.kind === "ego";
-    items.push(...carItems(cam, v.pose, v.size, ego ? styles.ego : styles.actor, ego));
+    const ego = v.kind === "ego", bot = botColor(v.id);
+    items.push(...carItems(cam, v.pose, v.size, ego ? styles.ego : bot ? { ...styles.actor, body: bot } : styles.actor, ego));
   }
   return items;
 }

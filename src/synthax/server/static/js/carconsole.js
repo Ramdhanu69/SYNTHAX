@@ -2,6 +2,7 @@
 // plain words, and how each choice maps onto a session. Pure; shell.js does the DOM.
 
 import { drivable, driverName, modelLabel, modelOfDriver } from "./models.js";
+import { botColor } from "./theme.js";
 
 export const SITUATIONS = [
   { id: "quiet", title: "Quiet road", text: "A few other cars and plenty of room.", traffic: 1 },
@@ -14,6 +15,24 @@ export const DRIVERS = [
   { id: "model", title: "A trained model", text: "Drives from what its sensors pick up.", driver: null },
   { id: "random", title: "Random driver", text: "Steers and presses the pedals at random.", driver: "random" },
 ];
+
+// Extra junction bots (Advanced, Bots): at most MAX_BOTS, each with one of these drivers or
+// a trained model.
+export const MAX_BOTS = 4;
+export const BOT_DRIVERS = [
+  { driver: "oracle", label: "Expert driver" },
+  { driver: "path", label: "Path follower" },
+  { driver: "blank", label: "Blank (waits for a learner)" },
+];
+
+export function botDriverOptions(models) {
+  return [...BOT_DRIVERS, ...trainedModels(models).map((m) => ({ driver: m.driver, label: "Model: " + m.label }))];
+}
+
+// The panel's rows: the bot ids the server gives (extra1, ...) in order, with their colour.
+export function botRows(drivers) {
+  return drivers.map((driver, i) => ({ id: `extra${i + 1}`, driver, color: botColor(`extra${i + 1}`) }));
+}
 
 // The speed slider's steps in app.js (SPEEDS), and the few the console offers.
 export const RANGE_SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 20];

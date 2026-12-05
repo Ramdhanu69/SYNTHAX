@@ -32,11 +32,20 @@ export const THEME = {
   // Okabe-Ito set, told apart by shape too (RISK_SHAPES).
   risk: ["#56b4e9", "#f0e442", "#ff7043"],
   labelBackground: "rgba(8,11,17,0.88)",
+  // Extra junction bots extra1 to extra4: orange, bluish green, reddish purple and blue
+  // (Okabe-Ito), on their car bodies, their brackets and their HUD rows.
+  bots: ["#e69f00", "#009e73", "#cc79a7", "#0072b2"],
   hud: {
     text: "#eef2f8", muted: "#b9c3d3", accent: "#3fa9ff", track: "#2a3344", panel: "rgba(8,11,17,0.86)",
     danger: "#b3261e", success: "#1f6f43", bannerText: "#ffffff",
   },
 };
+
+// The colour of an extra bot (id extra1, extra2, ...), or null for any other vehicle.
+export function botColor(id, theme = THEME) {
+  const m = /^extra([1-9])$/.exec(id || "");
+  return m ? theme.bots[(Number(m[1]) - 1) % theme.bots.length] : null;
+}
 
 export const RISK_SHAPES = ["circle", "triangle", "diamond"];
 export const RISK_NAMES = ["low", "caution", "danger"];

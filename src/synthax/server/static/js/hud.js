@@ -1,6 +1,8 @@
 // The demo view's HUD: a speed arc, the intent arrow, the gap to the nearest object ahead,
-// the driver's status, a collision banner and the simulation time. The formatting and
+// the driver's status, a collision banner, the simulation time and a row per extra bot. The formatting and
 // geometry are pure; drawHud paints them onto a Canvas 2D context.
+
+import { botColor } from "./theme.js";
 
 export const TOP_SPEED = 1.5; // m/s, the car's top speed
 export const ARC_START = 0.75 * Math.PI, ARC_SWEEP = 1.5 * Math.PI; // a 270 degree gauge
@@ -63,7 +65,13 @@ export function hudModel(frame) {
     status: frame.driver_status || "",
     intent: h.intent || null,
     banner: bannerText(frame),
+    bots: (frame.bots || []).map((b) => ({ text: botText(b), color: botColor(b.id) })),
   };
+}
+
+// An extra bot's HUD row: "extra1 · path · following the route".
+export function botText(bot) {
+  return `${bot.id} · ${bot.driver} · ${bot.status}`;
 }
 
 // `theme`: text, muted, accent, track, panel, danger, success. Draws in CSS pixels of a
@@ -126,6 +134,18 @@ export function drawHud(ctx, frame, width, height, theme) {
   ctx.fillRect(width - 8 - tw, 8, tw, 24);
   ctx.fillStyle = theme.text;
   ctx.fillText(m.time, width - 16, 20);
+
+  // Extra bots, top left: a swatch of the bot's colour, then its row.
+  ctx.textAlign = "left";
+  m.bots.forEach((b, i) => {
+    const y = 20 + i * 24, w = ctx.measureText(b.text).width + 34;
+    ctx.fillStyle = theme.panel;
+    ctx.fillRect(8, y - 12, w, 22);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(16, y - 6, 10, 10);
+    ctx.fillStyle = theme.text;
+    ctx.fillText(b.text, 32, y);
+  });
 
   if (m.banner) {
     ctx.font = "800 20px system-ui, sans-serif";

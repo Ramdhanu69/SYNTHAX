@@ -40,6 +40,7 @@ class JunctionSpec:
     level_seed: int = 0
     traffic_level: int = 1
     drive_side: str = "left"
+    extra_bots: tuple[str, ...] = ()  # one driver name per extra bot (``add_extra_bots``)
 
 
 def zero_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
@@ -48,11 +49,17 @@ def zero_driver(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
 
 
 def make_env(source: Scene | JunctionSpec) -> tuple[Any, int]:
-    """The environment for a source and the level seed to reset it with."""
+    """The environment for a source and the level seed to reset it with. Extra junction bots
+    without a free start slot raise ``ValueError`` here, before any environment exists."""
     if isinstance(source, JunctionSpec):
+        from synthax.scene.scenarios import JunctionConfig, generate_junction
+        from synthax.scene.scenarios.junction import add_extra_bots
         from synthax.sim.junction_env import JunctionEnv
 
-        return JunctionEnv(source.traffic_level, drive_side=source.drive_side), source.level_seed
+        if source.extra_bots:
+            junction = generate_junction(source.level_seed, source.traffic_level, JunctionConfig(drive_side=source.drive_side))
+            add_extra_bots(junction, source.extra_bots)
+        return JunctionEnv(source.traffic_level, drive_side=source.drive_side, extra_bots=source.extra_bots), source.level_seed
     if isinstance(source, Scene):
         from synthax.env import EnvConfig
         from synthax.sim.scene_env import FixedSceneSource, SceneEnv
@@ -74,12 +81,14 @@ class SimSession:
         seed: int = 0,
         driver: DriverFactory = zero_driver,
         driver_name: str = "zero",
+        bot_driver: Callable[[str], DriverFactory] | None = None,
     ) -> None:
         self.lock = threading.RLock()
         self.source = source
         self.seed = int(seed)
         self.driver = driver
         self.driver_name = driver_name
+        self.bot_driver = bot_driver  # resolves the model drivers of extra junction bots
         self.speed = 1.0
         self.running = False
         self.closed = False
@@ -99,6 +108,7 @@ class SimSession:
             self.observation, self.info = self.env.reset(seed=self.seed, options={"level_seed": self.level_seed})
             self.driver_error: str | None = None
             self.policy = self.driver(self.env, self.seed)
+            self._attach_bot_models()
             self.action = np.zeros(self.env.action_space.shape, dtype=np.float32)
             self.reward = 0.0
             self.total_reward = 0.0
@@ -106,6 +116,15 @@ class SimSession:
             self.done = False
             self.min_clearance = self._clearance(float("inf"))
             self._on_reset()
+
+    def _attach_bot_models(self) -> None:
+        """Give each extra bot with a ``model:`` driver its policy (without ``bot_driver`` they wait)."""
+        if self.bot_driver is None:
+            return
+        for actor in self.env.actors:
+            driver = getattr(actor, "driver", "")
+            if driver.startswith("model:"):
+                actor.policy = self.bot_driver(driver)(self.env, self.seed)
 
     def step(self, n: int = 1) -> int:
         """Run up to ``n`` control steps; stops at the end of the episode. Returns the steps run."""

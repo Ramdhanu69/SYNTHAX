@@ -229,8 +229,8 @@ class SimServer(ThreadingHTTPServer):
         try:
             source = self.library.resolve(body["scene"], params)
             factory = self.resolve_driver(driver)
-            session = SimSession(source, seed=seed, driver=factory, driver_name=driver)
-        except (LibraryError, DriverError) as e:
+            session = SimSession(source, seed=seed, driver=factory, driver_name=driver, bot_driver=self.resolve_driver)
+        except ValueError as e:  # LibraryError, DriverError, no free start slot for an extra bot
             raise ApiError(400, str(e)) from e
         sid = secrets.token_hex(8)
         with self.sessions_lock:

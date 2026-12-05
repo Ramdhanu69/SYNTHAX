@@ -3,7 +3,8 @@
 Ids: ``file:<stem>`` for ``<dir>/<stem>.json``, ``level`` (``generate_level(seed)``
 through ``level_to_scene``; parameter ``seed``) and ``junction`` (``generate_junction``;
 parameters ``seed`` (the level seed), ``traffic_level`` 0 to 3, ``drive_side`` left or
-right). ``upload:<id>`` scenes are added by the server (``add``). A file id is looked up in
+right), ``extra_bots`` (up to 4 driver names: ``oracle``, ``path``, ``blank`` or
+``model:<id>``). ``upload:<id>`` scenes are added by the server (``add``). A file id is looked up in
 the folder listing, never joined onto a path, so it cannot reach outside the folder.
 """
 
@@ -32,6 +33,7 @@ GENERATORS: dict[str, dict[str, Any]] = {
             "seed": {"type": "int", "min": 0, "max": MAX_SEED, "default": 40000},
             "traffic_level": {"type": "int", "min": 0, "max": 3, "default": 1},
             "drive_side": {"type": "choice", "choices": ["left", "right"], "default": "left"},
+            "extra_bots": {"type": "drivers", "max": 4, "choices": ["oracle", "path", "blank"], "prefix": "model:", "default": []},
         },
     },
 }
@@ -58,6 +60,16 @@ def _param(spec: dict[str, Any], key: str, value: Any) -> Any:
             raise LibraryError(f"{key}: expected an integer, got {value!r}")
         if not spec["min"] <= value <= spec["max"]:
             raise LibraryError(f"{key}: must be {spec['min']} to {spec['max']}, got {value}")
+        return value
+    if spec["type"] == "drivers":
+        if not isinstance(value, list) or len(value) > spec["max"]:
+            raise LibraryError(f"{key}: expected a list of at most {spec['max']} driver names")
+        for i, name in enumerate(value):
+            known = name in spec["choices"] or (
+                isinstance(name, str) and name.startswith(spec["prefix"]) and 0 < len(name) - len(spec["prefix"]) <= 80
+            )
+            if not known:
+                raise LibraryError(f"{key}[{i}]: expected one of {', '.join(spec['choices'])} or {spec['prefix']}<id>, got {name!r}")
         return value
     if value not in spec["choices"]:
         raise LibraryError(f"{key}: expected one of {', '.join(spec['choices'])}, got {value!r}")
@@ -111,7 +123,7 @@ class SceneLibrary:
                 raise LibraryError(f"{unknown[0]}: unknown parameter for {scene_id}")
             values = {k: _param(s, k, params[k]) if k in params else s["default"] for k, s in spec.items()}
             if scene_id == "junction":
-                return JunctionSpec(values["seed"], values["traffic_level"], values["drive_side"])
+                return JunctionSpec(values["seed"], values["traffic_level"], values["drive_side"], tuple(values["extra_bots"]))
             from synthax.engine import generate_level
             from synthax.scene.convert import level_to_scene
 

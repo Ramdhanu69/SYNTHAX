@@ -14,6 +14,10 @@ segment [x0, y0, x1, y1] per beam, from the ego centre to the hit or the range) 
 nearest body now), ``min_clearance`` (smallest so far), ``reward``, ``return``, ``success``,
 ``steps``, ``level_seed``, plus ``traffic_level`` and ``intent`` for junctions).
 
+Extra junction bots (``metadata["extra_bots"]``) carry their ``driver`` name in
+``vehicles`` and ``objects``, and ``bots`` lists them: ``id``, ``driver``, ``status`` (plain
+words) and ``active``; it is empty for other scenes.
+
 ``objects`` are what the ego "detects" (``detect_objects``): every active actor and every
 static obstacle that is not map furniture (boundary walls and buildings are drawn as the
 map), within ``DETECT_RANGE``, nearest first. Each has ``id``, ``kind`` (``car``,
@@ -148,6 +152,13 @@ def frame_objects(world: Any, scene: Scene) -> list[dict[str, Any]]:
     return detect_objects((ego.x, ego.y, ego.yaw, *_world_velocity(world, EGO)), others)
 
 
+def bot_status(actor: Any, world: Any) -> str:
+    """An extra bot's doing in plain words: its own ``status`` (``DrivenBot``), else driving or done."""
+    if actor.id in world.despawned:
+        return "left the junction"
+    return getattr(actor, "status", None) or ("stopped" if getattr(actor, "finished", False) else "driving")
+
+
 def overlays(scene: Scene) -> dict[str, Any]:
     """Static guides for the demo view: ``route`` (the ego's planned polyline: the
     ``ego_route`` path, else the first ``route`` path, else start to goal), ``stop_line``
@@ -188,6 +199,7 @@ def make_frame(session: Any) -> dict[str, Any]:
         env = session.env
         world, scene, c = env.world, env.scene, env.config
         info = session.info
+        extra = scene.metadata.get("extra_bots", {})
         vehicles = []
         for vid, vehicle in world.vehicles.items():
             pose = vehicle.pose()
@@ -198,6 +210,7 @@ def make_frame(session: Any) -> dict[str, Any]:
                     "pose": _nums((pose.x, pose.y, pose.yaw)),
                     "size": _nums(vehicle.half_extents[:2]),
                     "active": vid not in world.despawned,
+                    **({"driver": extra[vid]} if vid in extra else {}),
                 }
             )
         ego = world.pose(EGO)
@@ -239,6 +252,11 @@ def make_frame(session: Any) -> dict[str, Any]:
             "ego": {"pose": _nums((ego.x, ego.y, ego.yaw)), "speed": num(speed), "yaw_rate": num(yaw_rate), "action": _nums(session.action)},
             "goal": {"position": _nums(scene.ego.goal.position), "radius": num(scene.ego.goal.radius)},
             "lidar": lidar,
-            "objects": frame_objects(world, scene),
+            "objects": [{**o, "driver": extra[o["id"]]} if o["id"] in extra else o for o in frame_objects(world, scene)],
+            "bots": [
+                {"id": a.id, "driver": extra[a.id], "status": bot_status(a, world), "active": a.id not in world.despawned}
+                for a in env.actors
+                if a.id in extra
+            ],
             "hud": hud,
         }

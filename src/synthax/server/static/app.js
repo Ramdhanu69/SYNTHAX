@@ -4,7 +4,7 @@
 
 const TRAIL = 60; // poses kept per vehicle
 
-const state = { scene: null, frame: null, sid: null, stream: null, trails: new Map(), view: null };
+const state = { scene: null, frame: null, sid: null, stream: null, trails: new Map(), view: null, bots: [] };
 const canvas = document.getElementById("view");
 const ctx = canvas.getContext("2d");
 
@@ -202,6 +202,14 @@ window.addEventListener("synthax:load", (ev) => {
   load();
 });
 
+// The bots panel (static/js/shell.js) sets the extra junction bots' drivers; a junction
+// session loads again with them. Loads run one after another, so the last list wins.
+let botsLoading = Promise.resolve();
+window.addEventListener("synthax:bots", (ev) => {
+  state.bots = ev.detail;
+  botsLoading = botsLoading.then(() => (state.sid && selectedScene() && selectedScene().id === "junction" ? load() : null));
+});
+
 // The map editor (static/js/editorview.js) hands over the session of a custom map, to play.
 window.addEventListener("synthax:adopt", async (ev) => {
   const view = ev.detail;
@@ -307,7 +315,10 @@ function seedValue() {
 function sessionRequest() {
   const entry = selectedScene();
   const req = { scene: entry.id, seed: seedValue(), driver: driverName() };
-  if (entry.id === "junction") req.params = { seed: req.seed, traffic_level: Number($("traffic-level").value) };
+  if (entry.id === "junction") {
+    req.params = { seed: req.seed, traffic_level: Number($("traffic-level").value) };
+    if (state.bots.length) req.params.extra_bots = state.bots;
+  }
   else if (entry.id === "level") req.params = { seed: req.seed };
   return req;
 }
