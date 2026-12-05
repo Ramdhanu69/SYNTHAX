@@ -127,3 +127,35 @@ def test_unreachable_goal():
     assert e.value.errors == check_document(doc)
     gap = [dict(wall, y=1.2, h=2.4), dict(wall, y=4.8, h=2.4)]  # a 1.2 m gap in the middle
     assert check_document(with_(obstacles=gap, route=[], bots=[])) == []
+
+
+def test_reachability_needs_no_route():
+    no_route = {k: v for k, v in DOC.items() if k != "route"}
+    assert check_document(no_route) == []
+    route = next(p for p in build_scene(no_route).paths if p.id == "ego_route")
+    assert route.points == ((1.0, 3.0), (9.0, 3.0))
+    # Recorded when the route became optional for the goal-only learner: documents with routes hash the same.
+    assert scene_hash(build_scene(DOC)) == "abfc7055e13e52169a9a3ab54de291c173a1368678d805301d498919402bcc64"
+
+
+def test_goal_sealed_off_by_walls_is_unreachable():
+    box = [  # a closed square of walls around the goal at (8, 3)
+        {"kind": "wall", "x": 8, "y": 4, "w": 2.3, "h": 0.3, "yaw": 0},
+        {"kind": "wall", "x": 8, "y": 2, "w": 2.3, "h": 0.3, "yaw": 0},
+        {"kind": "wall", "x": 7, "y": 3, "w": 0.3, "h": 2.3, "yaw": 0},
+        {"kind": "wall", "x": 9, "y": 3, "w": 0.3, "h": 2.3, "yaw": 0},
+    ]
+    doc = with_(obstacles=box, goal=[8, 3], route=[], bots=[])
+    assert [(e["where"], "unreachable" in e["message"]) for e in check_document(doc)] == [("goal", True)]
+
+
+def test_gap_narrower_than_the_car_is_unreachable():
+    wall = {"kind": "wall", "x": 6, "y": 3, "w": 0.3, "h": 6, "yaw": 0}
+    car_width = 0.24  # m: 2 x the car's 0.12 m half width
+    for gap, reachable in ((0.2, False), (car_width, False), (0.6, True)):
+        half = (6 - gap) / 4  # two walls of (6 - gap) / 2 m, one from each side of the map
+        walls = [dict(wall, y=half, h=2 * half), dict(wall, y=6 - half, h=2 * half)]
+        errors = check_document(with_(obstacles=walls, route=[], bots=[]))
+        assert (errors == []) is reachable, gap
+        if not reachable:
+            assert [e["where"] for e in errors] == ["goal"]
