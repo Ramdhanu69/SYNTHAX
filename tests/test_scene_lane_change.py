@@ -24,5 +24,6 @@ def test_lane_change_validity_and_free_adjacent_lane():
             assert ax > ego_x
             assert abs(ay - ego_y) < 0.2
             assert abs(ay - free_y) >= 0.8
-            assert actor.behavior.type == "constant_velocity"
+            assert actor.behavior.type == "waypoints"
             assert actor.behavior.speed > 0.0
+            assert actor.behavior.points[-1][1] == ego_y

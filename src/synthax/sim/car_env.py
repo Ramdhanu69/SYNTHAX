@@ -3,7 +3,8 @@
 ``CarSceneEnv`` changes only what a car needs: the action ``(steer, throttle)`` goes to
 the car unchanged, the episode's domain parameters set the car's ``mass``,
 ``lateral_friction`` and ``speed_scale = wheel_radius / nominal``, car actors with a
-``waypoints`` behaviour are ``TrafficCar`` bots, and ``info["min_clearance"]`` is the
+``waypoints`` behaviour are ``TrafficCar`` bots, ``stationary`` car actors stay parked
+(steer and throttle 0 keep the start speed of 0), and ``info["min_clearance"]`` is the
 smallest closest-points distance (m) from the ego to any active actor so far in the
 episode, read once per control step. Observation, reward and termination are
 ``SceneEnv``'s; ``JunctionEnv`` (Stage 7B) replaces them.
@@ -84,10 +85,10 @@ class CarSceneEnv(SceneEnv):
         return best
 
     def _make_actor(self, spec: ActorSpec) -> Actor:
-        if spec.vehicle.type != "car":
+        if spec.vehicle.type != "car" or spec.behavior.type == "stationary":
             return make_actor(spec, self.config)
         if spec.behavior.type != "waypoints":
-            raise ValueError(f"actor {spec.id!r}: a car actor needs a 'waypoints' behaviour")
+            raise ValueError(f"actor {spec.id!r}: a car actor needs a 'waypoints' or 'stationary' behaviour")
         return TrafficCar(self.config)
 
     def _ego_overrides(self, params: DomainParams) -> dict[str, Any]:
