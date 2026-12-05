@@ -40,3 +40,17 @@ test("the page has every element the panels look up", () => {
 test("the dashboard starts once the demo view has", () => {
   assert.match(source("demoview.js"), /startDemoView\(document, window\);\n\s+startDashboard\(document, window\);/);
 });
+
+test("the app shell's modules are reached from the page and start after the dashboard", () => {
+  const { seen } = reachedFromPage();
+  for (const name of ["shell.js", "router.js", "home.js", "carconsole.js", "look.js"]) assert.ok(seen.has(name), name);
+  assert.match(source("demoview.js"), /startDashboard\(document, window\);\n\s+startShell\(document, window\);/);
+});
+
+test("every screen, the camera chooser and the settings dialog are in the page", () => {
+  for (const id of ["screen-home", "screen-car", "screen-drone", "screen-custom", "cam-chooser", "cam-hint", "settings", "console", "advanced"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(html, /<title>SYNTHAX<\/title>/);
+  assert.ok(!/ style="/.test(html), "no inline styles: the page's CSP allows only the style sheet");
+});

@@ -65,6 +65,12 @@ def test_the_exported_page_has_every_element_its_modules_look_up():
         "/static/js/demoview.js%00",
         "/static/JS/demoview.js",
         "/static/css/style.css",
+        "/static/js/Shell.js",
+        "/static/js/shell.js/",
+        "/static/js/shell.js%2f..%2f..%2fhttp_server.py",
+        "/static/js/..%5c..%5capp%5c__main__.py",
+        "/static/js/junction_frame.json",
+        "/static/app/__main__.py",
     ],
 )
 def test_module_paths_cannot_escape(live, path):
