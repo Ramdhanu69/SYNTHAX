@@ -39,7 +39,8 @@ class JunctionEnv(CarSceneEnv):
     **Options**: ``traffic_level`` 0 to 3, or a tuple of levels chosen per episode by
     ``level_seed % len(levels)``; ``drive_side`` ``"left"`` or ``"right"``; ``perception``
     ``"lidar"``, ``"tracks"`` or ``"lidar+tracks"``; ``config`` an ``EnvConfig``
-    (``randomization``, ``hidden_effects``; default ``junction_config()``, 40 s).
+    (``randomization``, ``hidden_effects``; default ``junction_config()``, 40 s);
+    ``extra_bots`` one driver name per extra bot (``add_extra_bots``, ``junction_bots``).
 
     **Action** ``Box(-1, 1, (2,))``: ``(steer, throttle)`` of the car.
 
@@ -79,6 +80,7 @@ class JunctionEnv(CarSceneEnv):
         drive_side: str = "left",
         perception: str = "lidar+tracks",
         config: EnvConfig | None = None,
+        extra_bots: tuple[str, ...] = (),
     ) -> None:
         if perception not in PERCEPTIONS:
             raise ValueError(f"perception must be one of {PERCEPTIONS}, got {perception!r}")
@@ -88,7 +90,7 @@ class JunctionEnv(CarSceneEnv):
         self.perception = perception
         self._route: Track | None = None
         self._progress = 0.0
-        super().__init__(JunctionSource(levels, JunctionConfig(drive_side=drive_side)), config or junction_config())
+        super().__init__(JunctionSource(levels, JunctionConfig(drive_side=drive_side), extra_bots), config or junction_config())
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None) -> tuple[np.ndarray, dict[str, Any]]:
         self._route = None  # rebuilt from the new scene by the first observation

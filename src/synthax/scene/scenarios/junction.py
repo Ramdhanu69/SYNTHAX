@@ -21,7 +21,7 @@ waypoint route (straight or turning) to the end of an exit arm and despawn there
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -251,3 +251,76 @@ def _bots(seed, level, w, pt, yaw, arm, turn):  # type: ignore[no-untyped-def]
         )
         meta[bot["id"]] = {"from": arm(bot["entry"]), "to": arm(bot["exit"]), "turn": turn(bot_turn)}
     return actors, meta
+
+
+MAX_EXTRA_BOTS = 4
+EXTRA_SPEED = 0.7  # m/s, the route speed of an extra bot
+EXTRA_STREAM = 1  # third seed word of the extra bots' exits; the generator's own bots use [seed, level]
+
+
+def add_extra_bots(scene: Scene, drivers: tuple[str, ...] | list[str]) -> Scene:
+    """The junction ``scene`` with one extra bot per driver name (at most ``MAX_EXTRA_BOTS``).
+
+    Extra bots are actors ``extra1``, ``extra2``, ... that enter from the bot arms. Each takes
+    the free start slot behind the arm's own bots (``BOT_SLOTS``), on the arm with the most
+    free slots (ties in ``BOT_ARMS`` order), so it never overlaps the traffic; its exit arm
+    comes from ``default_rng([seed, traffic_level, EXTRA_STREAM])``. Its behaviour is a
+    ``waypoints`` route at ``EXTRA_SPEED`` that starts at once; ``metadata["bots"]`` lists it
+    like the other bots (so the junction rule sees it) and ``metadata["extra_bots"]`` maps its
+    id to its driver name, which the simulator reads. No drivers: the scene itself.
+    """
+    drivers = tuple(drivers)
+    if not drivers:
+        return scene
+    if len(drivers) > MAX_EXTRA_BOTS:
+        raise ValueError(f"at most {MAX_EXTRA_BOTS} extra bots, got {len(drivers)}")
+    if any(not isinstance(d, str) or not d for d in drivers):
+        raise ValueError("extra bot drivers must be non-empty names")
+    meta = scene.metadata
+    if meta.get("scenario") != "junction" or "extra_bots" in meta:
+        raise ValueError("extra bots go on a generated junction without extra bots")
+    w, level, mirror = meta["lane_width"], meta["traffic_level"], meta["drive_side"] == "right"
+
+    def pt(xy: tuple[float, float]) -> tuple[float, float]:
+        return (round(-xy[0] if mirror else xy[0], 6), round(xy[1], 6))
+
+    def yaw(a: float) -> float:
+        return round(math.atan2(math.sin(a), -math.cos(a)) if mirror else a, 6)
+
+    def arm(name: str) -> str:  # its own inverse
+        return _MIRROR_ARM[name] if mirror else name
+
+    used = {a: 0 for a in BOT_ARMS}
+    for bot in meta["bots"].values():
+        used[arm(bot["from"])] += 1
+    rng = np.random.default_rng([meta["seed"], level, EXTRA_STREAM])
+    follow_gap = LEVELS[level][3]
+    actors, bots, extra = list(scene.actors), dict(meta["bots"]), {}
+    for i, driver in enumerate(drivers):
+        entry = max(BOT_ARMS, key=lambda a: len(BOT_SLOTS) - used[a])  # max keeps the first of equals
+        if used[entry] >= len(BOT_SLOTS):
+            raise ValueError(f"no free start slot for extra bot {i + 1} at traffic level {level}")
+        exits = [a for a in ARMS if a != entry]
+        exit_ = exits[int(rng.integers(len(exits)))]
+        points = _route(entry, exit_, BOT_SLOTS[used[entry]], BOT_EXIT, w)
+        used[entry] += 1
+        vid = f"extra{i + 1}"
+        u = ARMS[entry]
+        bot_turn = _turn((-u[0], -u[1]), ARMS[exit_])
+        actors.append(
+            ActorSpec(
+                id=vid,
+                vehicle=VehicleSpec("car"),
+                pose=(*pt(points[0]), yaw(_heading(entry))),
+                behavior=Behavior(
+                    type="waypoints",
+                    points=tuple(pt(p) for p in points),
+                    speed=EXTRA_SPEED,
+                    follow_gap=follow_gap,
+                    on_finish="despawn",
+                ),
+            )
+        )
+        bots[vid] = {"from": arm(entry), "to": arm(exit_), "turn": _MIRROR_TURN[bot_turn] if mirror else bot_turn}
+        extra[vid] = driver
+    return replace(scene, actors=tuple(actors), metadata={**meta, "bots": bots, "extra_bots": extra})

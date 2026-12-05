@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from typing import ClassVar
 
 import numpy as np
+import pybullet as p
 
 from synthax.engine.geometry import Pose2D
 from synthax.env import EnvConfig
@@ -41,6 +42,15 @@ class WorldView:
         if vid not in self._velocities:
             self._velocities[vid] = self._world.velocity(vid)
         return self._velocities[vid]
+
+    def linear_velocity(self, vid: str) -> tuple[float, float]:
+        """World-frame velocity (m/s) of a vehicle's body."""
+        v = p.getBaseVelocity(self._world.vehicles[vid].body, physicsClientId=self._world.client_id)[0]
+        return v[0], v[1]
+
+    def steering(self, vid: str) -> float:
+        """A car's steering angle (rad); 0 for other vehicles."""
+        return float(getattr(self._world.vehicles[vid], "steering", 0.0))
 
     def half_extents(self, vid: str) -> tuple[float, float, float]:
         return self._world.vehicles[vid].half_extents

@@ -4,7 +4,9 @@
 the car unchanged, the episode's domain parameters set the car's ``mass``,
 ``lateral_friction`` and ``speed_scale = wheel_radius / nominal``, car actors with a
 ``waypoints`` behaviour are ``TrafficCar`` bots, ``stationary`` car actors stay parked
-(steer and throttle 0 keep the start speed of 0), and ``info["min_clearance"]`` is the
+(steer and throttle 0 keep the start speed of 0), extra junction bots
+(``metadata["extra_bots"]``) are ``TrafficCar`` bots for the driver ``oracle`` and
+``DrivenBot`` bots for any other driver, and ``info["min_clearance"]`` is the
 smallest closest-points distance (m) from the ego to any active actor so far in the
 episode, read once per control step. Observation, reward and termination are
 ``SceneEnv``'s; ``JunctionEnv`` (Stage 7B) replaces them.
@@ -20,6 +22,7 @@ import pybullet as p
 from synthax.env import EnvConfig
 from synthax.randomization import DomainParams
 from synthax.scene.scenarios import JunctionConfig, generate_junction
+from synthax.scene.scenarios.junction import add_extra_bots
 from synthax.scene.schema import ActorSpec
 
 from .actors import Actor, make_actor
@@ -33,18 +36,22 @@ CLEARANCE_RANGE = 6.0  # m: clearances beyond this are reported as this
 class JunctionSource:
     """Scene source: the junction of ``level_seed`` at a traffic level.
 
-    ``traffic_level`` is one level, or a tuple of levels cycled by the level seed.
+    ``traffic_level`` is one level, or a tuple of levels cycled by the level seed;
+    ``extra_bots`` adds one extra bot per driver name (``add_extra_bots``).
     """
 
-    def __init__(self, traffic_level: int | tuple[int, ...] = 0, config: JunctionConfig | None = None) -> None:
+    def __init__(
+        self, traffic_level: int | tuple[int, ...] = 0, config: JunctionConfig | None = None, extra_bots: tuple[str, ...] = ()
+    ) -> None:
         self.levels = (traffic_level,) if isinstance(traffic_level, int) else tuple(traffic_level)
         self.config = config or JunctionConfig()
+        self.extra_bots = tuple(extra_bots)
 
     def level_of(self, level_seed: int) -> int:
         return self.levels[level_seed % len(self.levels)]
 
     def scene(self, level_seed: int):  # type: ignore[no-untyped-def]
-        return generate_junction(level_seed, self.level_of(level_seed), self.config)
+        return add_extra_bots(generate_junction(level_seed, self.level_of(level_seed), self.config), self.extra_bots)
 
 
 class CarSceneEnv(SceneEnv):
@@ -85,6 +92,11 @@ class CarSceneEnv(SceneEnv):
         return best
 
     def _make_actor(self, spec: ActorSpec) -> Actor:
+        driver = self.scene.metadata.get("extra_bots", {}).get(spec.id)
+        if driver is not None and driver != "oracle":
+            from .junction_bots import DrivenBot  # imports junction_env, which imports this module
+
+            return DrivenBot(self.config, driver, getattr(self, "perception", "lidar+tracks"))
         if spec.vehicle.type != "car" or spec.behavior.type == "stationary":
             return make_actor(spec, self.config)
         if spec.behavior.type != "waypoints":
