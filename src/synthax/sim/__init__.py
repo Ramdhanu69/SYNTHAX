@@ -13,3 +13,4 @@ __all__ = ["FixedSceneSource", "LevelSceneSource", "SceneEnv", "SceneWorld"]
 
 register(id="Synthax-Scene-v0", entry_point="synthax.sim.scene_env:SceneEnv")
 register(id="Synthax-Junction-v0", entry_point="synthax.sim.junction_env:JunctionEnv")
+register(id="Synthax-Goal-v0", entry_point="synthax.sim.goal_env:GoalEnv")
