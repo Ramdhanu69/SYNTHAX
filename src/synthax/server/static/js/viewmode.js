@@ -4,13 +4,17 @@
 //   ArrowLeft    one step back (replays only)
 //   ArrowUp      faster               ArrowDown   slower
 //   R            reset the episode    V           next view mode (chase, bird's-eye, split)
+//   1 2 3 4      camera: chase, cockpit, bird's-eye, free
 
 export const MODES = ["chase", "bird", "split"];
+export const CAMERAS = ["chase", "cockpit", "bird", "free"];
+export const CAMERA_NAMES = { chase: "Chase", cockpit: "Cockpit", bird: "Bird's-eye", free: "Free" };
 export const SPLIT = 0.62; // the chase view's share of the width in split mode
 
 const KEYS = {
   " ": "toggle-play", ArrowRight: "step-forward", ArrowLeft: "step-back", ArrowUp: "faster", ArrowDown: "slower",
   r: "reset", R: "reset", v: "next-view", V: "next-view",
+  1: "mode:chase", 2: "mode:cockpit", 3: "mode:bird", 4: "mode:free",
 };
 
 // The command of a keydown, or null for keys that are not shortcuts, keys held with Ctrl,
@@ -21,7 +25,7 @@ export function keyCommand(ev, editable = false) {
 }
 
 export function initialView(mode = "chase") {
-  return { mode: MODES.includes(mode) ? mode : "chase" };
+  return { mode: MODES.includes(mode) || CAMERAS.includes(mode) ? mode : "chase" };
 }
 
 // Apply a command: view commands change the state here; the others are passed on as
@@ -34,7 +38,7 @@ export function reduce(state, command) {
 
 // Viewports in pixels for a mode; the chase view (or the only view) carries the HUD.
 export function viewports(mode, width, height) {
-  if (mode === "bird") return [{ x: 0, y: 0, width, height, camera: "bird", hud: true }];
+  if (mode === "bird" || mode === "cockpit" || mode === "free") return [{ x: 0, y: 0, width, height, camera: mode, hud: true }];
   if (mode === "split") {
     const w = Math.round(width * SPLIT);
     return [

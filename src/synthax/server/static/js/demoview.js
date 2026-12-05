@@ -4,10 +4,14 @@
 // answers "synthax:ready" by sending the current scene and frame.
 
 import { THEME, prefersReducedMotion } from "./theme.js";
-import { drawDemo, egoOf } from "./compose.js";
-import { makeFollow, followStep } from "./camera.js";
+import { cameraFor, drawDemo, egoOf } from "./compose.js";
+import {
+  makeFollow, followStep, makeFree, freeRotate, freeZoom, freePan, freeFollow, freeTarget, freeCamera, pickVehicle,
+  startBlend, blendStep, blendCameras,
+} from "./camera.js";
+import { focal } from "./projection.js";
 import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
-import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
+import { CAMERAS, CAMERA_NAMES, initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
 import { makeScrubber } from "./scrubber.js";
@@ -53,6 +57,7 @@ export function startDemoView(doc, win) {
   const st = {
     scene: null, frame: null, follow: makeFollow(), quality: makeQuality(loadQuality(win)), view: initialView(modeSelect.value),
     replay: null, demo: null, visible: false, active: false, raf: 0, last: 0, drew: false, dirty: true,
+    free: null, blend: null, lastCam: null, drag: null,
   };
   const scrubber = makeScrubber(doc, (i) => { st.replay.player = seek(st.replay.player, i); st.dirty = true; }, replayCommand);
   const demoButton = doc.getElementById("demo-mode"), caption = doc.getElementById("caption"), info = doc.getElementById("rec-info");
@@ -117,8 +122,13 @@ export function startDemoView(doc, win) {
   // View commands change the view; in a replay the others drive it, else they go to app.js.
   function command(cmd) {
     const out = reduce(st.view, cmd);
+    if (out.state.mode !== st.view.mode) {
+      if (st.lastCam && !st.reduced) st.blend = startBlend(st.lastCam);
+      if (out.state.mode === "free") st.free = makeFree(st.follow.x, st.follow.y, st.follow.yaw);
+    }
     st.view = out.state;
     modeSelect.value = st.view.mode;
+    showChooser();
     st.dirty = true;
     if (!out.forward) return;
     if (st.replay) replayCommand(out.forward);
@@ -133,8 +143,64 @@ export function startDemoView(doc, win) {
     st.dirty = true;
   }
 
+  // The on-screen camera chooser (keys 1 to 4 do the same).
+  const chooser = doc.getElementById("cam-chooser"), camHint = doc.getElementById("cam-hint");
+  for (const [i, mode] of CAMERAS.entries()) {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.dataset.mode = mode;
+    b.textContent = CAMERA_NAMES[mode];
+    b.title = `${CAMERA_NAMES[mode]} camera (key ${i + 1})`;
+    b.addEventListener("click", () => command("mode:" + mode));
+    chooser.insertBefore(b, camHint);
+  }
+  function showChooser() {
+    chooser.hidden = !st.visible;
+    for (const b of chooser.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.mode === st.view.mode));
+    camHint.hidden = st.view.mode !== "free";
+  }
+
+  // Free camera: drag turns, wheel zooms, right- or Shift-drag pans, a click on a car follows
+  // it and a double-click comes back to the ego.
+  const backing = () => canvas.width / Math.max(1, canvas.clientWidth);
+  const freeOn = () => st.view.mode === "free" && st.free;
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (!freeOn()) return;
+    st.drag = { x: ev.clientX, y: ev.clientY, pan: ev.button === 2 || ev.shiftKey, button: ev.button, moved: false };
+    canvas.setPointerCapture(ev.pointerId);
+  });
+  canvas.addEventListener("pointermove", (ev) => {
+    const d = st.drag;
+    if (!d || !freeOn()) return;
+    const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    d.moved = true;
+    d.x = ev.clientX;
+    d.y = ev.clientY;
+    const k = backing();
+    st.free = d.pan && st.lastCam ? freePan(st.free, dx * k, dy * k, focal(st.lastCam)) : freeRotate(st.free, dx, dy);
+    st.dirty = true;
+  });
+  canvas.addEventListener("pointerup", (ev) => {
+    const d = st.drag, frame = st.replay ? st.replay.frames[st.replay.player.index] : st.frame;
+    st.drag = null;
+    if (!d || d.moved || d.button !== 0 || !freeOn() || !st.lastCam || !frame) return;
+    const rect = canvas.getBoundingClientRect(), k = backing();
+    const id = pickVehicle(st.lastCam, frame, (ev.clientX - rect.left) * k, (ev.clientY - rect.top) * k, 40 * k);
+    if (id) { st.free = freeFollow(st.free, id); st.dirty = true; }
+  });
+  canvas.addEventListener("dblclick", () => { if (freeOn()) { st.free = freeFollow(st.free, "ego"); st.dirty = true; } });
+  canvas.addEventListener("wheel", (ev) => {
+    if (!freeOn()) return;
+    ev.preventDefault();
+    st.free = freeZoom(st.free, ev.deltaY);
+    st.dirty = true;
+  }, { passive: false });
+  canvas.addEventListener("contextmenu", (ev) => { if (freeOn()) ev.preventDefault(); });
+
   function show(on) {
     st.visible = on;
+    showChooser();
     if (on) place();
     canvas.hidden = !on;
     topDown.hidden = on;
@@ -161,10 +227,24 @@ export function startDemoView(doc, win) {
     if (st.scene && ego) {
       // With reduced motion the camera jumps to its place instead of gliding there.
       st.follow = followStep(st.reduced ? makeFollow() : st.follow, { pose: ego.pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
-      const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3;
-      const q = st.quality;
-      if (fitFixed(canvas, q.res) || st.dirty || moving) {
-        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth));
+      const q = st.quality, resized = fitFixed(canvas, q.res);
+      const vps = viewports(st.view.mode, canvas.width, canvas.height), vp = vps[0];
+      let cam;
+      if (vp.camera === "free" && st.free) {
+        const [tx, ty] = freeTarget(st.free, frame);
+        st.free = { ...st.free, tx, ty };
+        cam = freeCamera(st.free, [tx, ty], vp.width, vp.height);
+      } else {
+        cam = cameraFor(vp.camera, st.follow, vp.width, vp.height, ego.pose);
+      }
+      if (st.blend) {
+        st.blend = blendStep(st.blend, dt);
+        if (st.blend) cam = blendCameras(st.blend.from, cam, st.blend.s);
+      }
+      vp.cam = st.lastCam = cam;
+      const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3 || st.blend !== null;
+      if (resized || st.dirty || moving) {
+        drawDemo(ctx, st.scene, frame, st.follow, vps, THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth));
         if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;

@@ -73,6 +73,9 @@
   <section id="stage">
     <canvas id="view" aria-label="Top-down view of the simulation"></canvas>
     <canvas id="demo" aria-label="Chase view of what the car perceives" hidden></canvas>
+    <div id="cam-chooser" role="group" aria-label="Camera" hidden>
+      <span id="cam-hint" hidden>Drag to turn, wheel to zoom, right-drag to move, click a car to follow it, double-click to come back</span>
+    </div>
     <div id="caption" hidden>
       <div class="caption-head"><strong id="caption-title"></strong><span id="caption-count"></span></div>
       <p id="caption-text"></p>
@@ -129,9 +132,10 @@
         <option value="demo" selected>demo (chase camera)</option><option value="top">top-down map</option>
       </select></label>
       <label>Camera <select id="view-mode">
-        <option value="chase" selected>chase</option><option value="bird">bird's-eye</option><option value="split">split</option>
+        <option value="chase" selected>chase</option><option value="cockpit">cockpit</option><option value="bird">bird's-eye</option>
+        <option value="free">free</option><option value="split">split</option>
       </select></label>
-      <p class="hint">Keys: Space play/pause, arrows step and speed, R reset, V camera.</p>
+      <p class="hint">Keys: Space play/pause, arrows step and speed, R reset, 1 to 4 camera, V view.</p>
       <div class="buttons two">
         <button id="shot" type="button">Screenshot</button>
         <button id="record" type="button">Record</button>

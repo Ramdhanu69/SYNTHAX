@@ -71,3 +71,75 @@ test("the chase camera sits behind the ego and sees it below centre; bird's-eye 
   assert.ok(ahead[1] < 180, "ahead of the ego is up the screen");
   assert.ok(Math.abs(project(bird, [0, 0, 0])[1] - 180) < 1e-6);
 });
+
+const cams = await import("../../src/synthax/server/static/js/camera.js");
+const proj = await import("../../src/synthax/server/static/js/projection.js");
+
+test("the cockpit camera sits on the hood, looking along the car", () => {
+  const cam = cams.cockpitCamera([1, 2, Math.PI / 2], 1920, 1080);
+  assert.ok(Math.abs(cam.x - 1) < 1e-12 && Math.abs(cam.y - (2 + cams.COCKPIT.forward)) < 1e-12);
+  assert.equal(cam.z, cams.COCKPIT.height);
+  assert.equal(cam.yaw, Math.PI / 2);
+  const ahead = proj.project(cam, [1, 6, cams.COCKPIT.height]);
+  assert.ok(Math.abs(ahead[0] - 960) < 1e-9 && ahead[1] < 540, "the road ahead is in view, above centre at eye height");
+  assert.equal(proj.project(cam, [1, 1.5, 0.05]), null, "the car's own tail is behind the camera");
+});
+
+test("free camera: drag turns and tilts within limits, the wheel zooms within limits", () => {
+  let f = cams.makeFree(0, 0, 0);
+  f = cams.freeRotate(f, 100, 0);
+  assert.ok(Math.abs(f.yaw + 100 * cams.FREE.rotate) < 1e-12, "dragging right turns the view");
+  f = cams.freeRotate(f, 0, 10000);
+  assert.equal(f.pitch, cams.FREE.maxPitch);
+  f = cams.freeRotate(f, 0, -10000);
+  assert.equal(f.pitch, cams.FREE.minPitch);
+  const d0 = f.dist;
+  assert.ok(cams.freeZoom(f, 100).dist > d0 && cams.freeZoom(f, -100).dist < d0);
+  assert.equal(cams.freeZoom(f, 1e6).dist, cams.FREE.maxDist);
+  assert.equal(cams.freeZoom(f, -1e6).dist, cams.FREE.minDist);
+});
+
+test("free camera: panning drags the ground with the pointer and stops following", () => {
+  const f = { ...cams.makeFree(0, 0, 0.4), pitch: Math.PI / 2 - 1e-9 }; // looking straight down
+  const before = cams.freeCamera(f, cams.freeTarget(f, { vehicles: [] }), 800, 600);
+  const grabbed = proj.screenToGround(before, 500, 300, cams.FREE.height); // pans are exact at the target height
+  const moved = cams.freePan(f, 60, 40, proj.focal(before));
+  assert.equal(moved.follow, null);
+  const after = cams.freeCamera(moved, [moved.tx, moved.ty], 800, 600);
+  const s = proj.project(after, [grabbed[0], grabbed[1], cams.FREE.height]);
+  assert.ok(Math.abs(s[0] - 560) < 1e-6 && Math.abs(s[1] - 340) < 1e-6, `the grabbed point follows the pointer: ${s}`);
+});
+
+test("free camera: it follows a clicked vehicle, and double-click comes back to the ego", () => {
+  const frame = { vehicles: [
+    { id: "ego", pose: [0, 0, 0], active: true }, { id: "bot2", pose: [1.5, 0.5, 0], active: true }, { id: "gone", pose: [0.5, 0, 0], active: false },
+  ] };
+  let f = cams.makeFree(0, 0, 0);
+  const cam = cams.freeCamera(f, cams.freeTarget(f, frame), 800, 600);
+  const at = proj.project(cam, [1.5, 0.5, 0.05]);
+  assert.equal(cams.pickVehicle(cam, frame, at[0] + 5, at[1] - 5), "bot2");
+  assert.equal(cams.pickVehicle(cam, frame, 2, 2), null, "nothing near the corner");
+  const gone = proj.project(cam, [0.5, 0, 0.05]);
+  assert.notEqual(cams.pickVehicle(cam, frame, gone[0], gone[1], 3), "gone");
+  f = cams.freeFollow(f, "bot2");
+  assert.deepEqual(cams.freeTarget(f, frame), [1.5, 0.5]);
+  assert.deepEqual(cams.freeTarget({ ...f, follow: "gone", tx: 9, ty: 9 }, frame), [9, 9], "an inactive vehicle is not followed");
+  assert.deepEqual(cams.freeTarget(cams.freeFollow(f, "ego"), frame), [0, 0]);
+});
+
+test("mode changes glide critically damped from the old camera to the new", () => {
+  const a = proj.makeCamera({ x: 0, y: 0, z: 1, yaw: 3, pitch: 0.2, fov: 1 });
+  const b = proj.makeCamera({ x: 4, y: 2, z: 3, yaw: -3, pitch: 1.2, fov: 1.2 });
+  const mid = cams.blendCameras(a, b, 0.5);
+  assert.ok(Math.abs(mid.x - 2) < 1e-12 && Math.abs(mid.z - 2) < 1e-12 && Math.abs(mid.pitch - 0.7) < 1e-12);
+  assert.ok(Math.abs(Math.abs(mid.yaw) - (3 + (2 * Math.PI - 6) / 2)) < 1e-9, "yaw turns the short way, through pi");
+  assert.deepEqual(cams.blendCameras(a, b, 1), { ...b, near: Math.min(a.near, b.near) });
+  let blend = cams.startBlend(a), last = 0, steps = 0;
+  while (blend) {
+    assert.ok(blend.s >= last && blend.s <= 1, "never back, never past");
+    last = blend.s;
+    blend = cams.blendStep(blend, 1 / 60);
+    steps++;
+  }
+  assert.ok(steps > 20 && steps < 90, `glides in ${steps} frames`);
+});

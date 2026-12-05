@@ -62,3 +62,24 @@ test("viewports tile the canvas and one carries the HUD", () => {
   assert.deepEqual([chase.camera, chase.width, bird.camera, bird.x], ["chase", 620, "bird", 620]);
   assert.equal(viewports("bird", 10, 10)[0].camera, "bird");
 });
+
+test("keys 1 to 4 pick the chase, cockpit, bird's-eye and free cameras", async () => {
+  const { CAMERAS } = await import("../../src/synthax/server/static/js/viewmode.js");
+  assert.deepEqual(CAMERAS, ["chase", "cockpit", "bird", "free"]);
+  let s = initialView();
+  for (const [k, mode] of [["2", "cockpit"], ["4", "free"], ["3", "bird"], ["1", "chase"]]) {
+    const out = reduce(s, keyCommand(key(k)));
+    assert.equal(out.forward, null);
+    assert.equal(out.state.mode, mode);
+    s = out.state;
+  }
+  assert.equal(keyCommand(key("5")), null);
+  assert.equal(keyCommand(key("2"), true), null, "typing a 2 in a field");
+  assert.equal(reduce(initialView("free"), "next-view").state.mode, "chase", "V goes back into its cycle");
+});
+
+test("cockpit and free fill the view and carry the HUD", () => {
+  for (const mode of ["cockpit", "free"]) {
+    assert.deepEqual(viewports(mode, 1920, 1080), [{ x: 0, y: 0, width: 1920, height: 1080, camera: mode, hud: true }]);
+  }
+});

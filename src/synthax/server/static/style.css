@@ -193,3 +193,9 @@ label.file input { display: none; }
 #advanced { border-top: 1px solid var(--line); padding-top: 8px; }
 #advanced summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0 8px; }
 #panel { width: 320px; }
+#cam-chooser { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 20px); }
+#cam-chooser[hidden], #cam-hint[hidden] { display: none; }
+#cam-chooser button { background: rgba(8, 11, 17, 0.78); color: #eef2f8; border-color: #3a4456; padding: 4px 10px; font-size: 13px; }
+#cam-chooser button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+#cam-hint { font-size: 12px; color: #d5dbe6; background: rgba(8, 11, 17, 0.78); padding: 4px 8px; border-radius: 4px; }
+#demo { touch-action: none; }
