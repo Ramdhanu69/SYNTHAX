@@ -25,7 +25,12 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 - 01 app shell: `python -m synthax.app` (native window), home screen with Car bot / Drone bot / Custom tiles and hash
   routes, simple Car console (the old panels under Advanced), chase / cockpit / bird's-eye / free cameras, fixed 1080p
   backing store with quality tiers, the new look (sky glow, fog, lighting, kerbs, buildings, car models). `docs/app.md`.
-  Drone and Custom are "coming soon" screens.
+  Drone is a "coming soon" screen.
+- 02 custom maps and bots: parked and slow cars of the parking lot and lane change scenes now run; `PathFollower`;
+  custom map documents (`scene/custom.py`) and `/api/custom/*`; the map editor on `#/custom` (tools, undo, snapping,
+  three examples, Save / Open, Test it with the path follower, a model or random); extra junction bots (up to 4, drivers
+  oracle, path, blank or a model) from the Bots panel under Advanced, with their own colours in the view, brackets and
+  HUD; `scripts/custom_check.py`.
 
 **Running or pending**
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
@@ -34,7 +39,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 
 **Plan to the 15 December submission**
 1. 01 app shell: done.
-2. 02 Custom map editor, path follower, multiple bots at the junction.
+2. 02 Custom map editor, path follower, multiple bots at the junction: done.
 3. 03 Blank learner with staged training and a live training view.
 4. 04 Minimal drone.
 5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
@@ -79,14 +84,21 @@ training runs, models and `worlds.json` results: do not touch it.
 - `imaging/png.py`: `read_png`, `write_png`. `imaging/mask.py`: Otsu `obstacle_mask`, `open_mask`.
 - `imaging/components.py`: `label_components`. `imaging/rects.py`: `component_rectangles`.
 - `imaging/markers.py`: `find_markers` (green start, red goal). `imaging/fromimage.py`: `scene_from_image`.
-- `scenarios/junction.py`: `generate_junction`, `JunctionConfig`.
+- `scenarios/junction.py`: `generate_junction`, `JunctionConfig`, `add_extra_bots` (extra bots `extra1..4` in the
+  free start slots; their drivers in `metadata["extra_bots"]`).
+- `custom.py`: custom map documents (map editor format): `check_document` (errors with `where`), `build_scene`,
+  `CustomError`; limits 4 to 30 m, 60 obstacles, 50 route points, 4 bots.
 - `scenarios/lane_change.py`: `generate_lane_change`. `scenarios/parking_lot.py`: `generate_parking_lot`.
 
 **`sim/`**
 - `__init__.py`: registers `Synthax-Scene-v0` and `Synthax-Junction-v0`.
 - `scene_world.py`: `SceneWorld` (`load`, `actuate`, `step`, `raycast`, `contacts`, `despawn`, `snapshot`).
 - `scene_env.py`: `SceneEnv`, `FixedSceneSource`, `LevelSceneSource`, `as_scene_source`.
-- `car_env.py`: `CarSceneEnv`, `JunctionSource`, `junction_config` (40 s timeout).
+- `car_env.py`: `CarSceneEnv`, `JunctionSource` (`extra_bots`), `junction_config` (40 s timeout).
+- `path_follower.py`: `PathFollower` (pure pursuit along a route, slows for bends, stops for obstacles its 15 rays
+  see on the route ahead), `EgoPathFollower` (driver on the `ego_route` path).
+- `junction_bots.py`: `DrivenBot` (extra bot with driver `path`, `blank` or `model:<id>`), `bot_observation` (the
+  `JunctionEnv` observation from a bot's seat, without noise).
 - `junction_env.py`: `JunctionEnv`.
 - `oracle.py`: `SceneOracle`, `plan_scene_path`. `junction_oracle.py`: `JunctionOracle`.
 - `trace.py`: `TraceRecorder`, `load_trace`. `trace_tools.py`: `summarize_trace`, `trace_to_csv`.
@@ -110,6 +122,8 @@ training runs, models and `worlds.json` results: do not touch it.
 - `drivers.py`: `make_driver`, `driver_status`. `frames.py`: `make_frame`, `scene_payload`, `overlays`,
   `detect_objects`, `clearance`.
 - `library.py`: `SceneLibrary`, `GENERATORS`. `uploads.py`: `scene_from_upload`.
+- `custom_maps.py`: `CustomMaps` (saved custom maps in `custom_maps/`, names `<slug>-<8 hex>.json`, at most 200),
+  `MapError`, `file_name`.
 - `demo.py`: `load_playlist`, `validate_playlist`. `export.py`: `export_html` (offline replay page).
 - `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`.
 - `training.py`: `TrainLauncher` (runs `scripts/train_junction.py` as a subprocess).
@@ -125,10 +139,12 @@ training runs, models and `worlds.json` results: do not touch it.
   report. `junction_fingerprint.py`: behaviour digest and speed.
 - `scripts/scene_demo.py`: oracle drive with crossing actors. `validate_scenes.py`: check a scene folder.
   `trace_summary.py`: summarise a trace. `find_demo_seeds.py`: build the demo playlist.
-- `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `demo_check.py`:
+- `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `custom_check.py`:
+  end-to-end custom map check (load, 200 path-follower steps). `demo_check.py`:
   end-to-end demo data check. `app_check.py`: starts the app with `--no-window` and fetches the page and every asset.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
+- `custom_maps/`: saved custom maps (contents git-ignored by its own `.gitignore`).
 - `tests/`: flat `test_*.py` files; `server_helpers.py` (`Live`: real server on a free port); `golden_phase2.json`,
   `layout_hashes.json`, `scene_hashes.json` (recorded hashes; do not re-record to make a test pass);
   `tests/js/*.test.mjs` with `fakectx.mjs` and `junction_frame.json` (a level 3 junction scene and frame).
@@ -183,12 +199,14 @@ spaces. It ignores `arena_size`, `n_obstacles`, `goal_radius`. Subclass hooks: `
 
 ### `CarSceneEnv`
 Car ego only. Action `(steer, throttle)` goes to the car after delay, backlash and vibration. Domain parameters set
-`mass`, `lateral_friction`, `speed_scale`. Car actors must have a `waypoints` behaviour and become `TrafficCar`.
+`mass`, `lateral_friction`, `speed_scale`. Car actors with a `waypoints` behaviour become `TrafficCar`, `stationary` ones
+stay parked; extra junction bots become `TrafficCar` (driver `oracle`) or `DrivenBot`.
 Observation, reward and end are `SceneEnv`'s. Adds `info["min_clearance"]`.
 
 ### `JunctionEnv`
 `traffic_level` 0 to 3 or a tuple (default `(0, 1, 2)`, picked by `level_seed % len`); `drive_side` `left` (default) or
-`right`; `perception` `lidar`, `tracks` or `lidar+tracks` (default). Action `(steer, throttle)`. Observation, all in
+`right`; `perception` `lidar`, `tracks` or `lidar+tracks` (default); `extra_bots` (driver names, default none: the
+ego's scene and behaviour are unchanged). Action `(steer, throttle)`. Observation, all in
 [-1, 1], size 39 (`lidar+tracks`), 27 (`lidar`) or 23 (`tracks`); a missing block is removed, not zeroed:
 
 | Block (39-value order) | Size | Scaling |
@@ -262,12 +280,16 @@ validate but raise `NotImplementedError` in the simulator. Actors: `stationary`,
 actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged state.
 
 ## Drivers and sessions
-- Drivers: `zero`, `random`, `oracle` (junction or scene oracle by ego type), `policy:<path.zip>` (SB3, needs
-  `--policies`), `model:<id>` (registry model).
-- `driver_status` text exists only for the junction oracle.
+- Drivers: `zero`, `random`, `oracle` (junction or scene oracle by ego type), `path` (path follower on the
+  `ego_route` path), `policy:<path.zip>` (SB3, needs `--policies`), `model:<id>` (registry model).
+- `driver_status` text exists for the junction oracle and the path follower.
+- Extra bots with a `model:` driver get their policy from the session at every reset; a model error stops that bot
+  only (its status says so). Frames list them in `bots` (`id`, `driver`, `status`, `active`) and carry `driver` on
+  their `vehicles` and `objects` entries.
 - Sessions start paused. Real-time stepping happens only inside the SSE stream loop; `step` commands run at once. A
   `ModelError` pauses the session and sets `driver_error`.
-- Scene ids: `file:<stem>`, `level` (`seed`), `junction` (`seed` 40000, `traffic_level` 1, `drive_side` left),
+- Scene ids: `file:<stem>`, `level` (`seed`), `junction` (`seed` 40000, `traffic_level` 1, `drive_side` left,
+  `extra_bots` [] of `oracle`, `path`, `blank`, `model:<id>`; too few free start slots answers 400),
   `upload:<hex>` (memory only).
 - Limits: 8 sessions, 600 s idle reap (checked on requests), JSON body 2 MiB, model upload 20 MiB (64 MiB unpacked), PNG
   plan 1024x1024 pixels in total, 32 uploaded scenes, speed 0.1 to 20, one eval job or one training run at a time, 4
@@ -293,6 +315,10 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 | GET `/api/eval/<id>` | progress, results, paired comparisons, episodes |
 | POST `/api/eval/<id>/cancel` | cancel after the current episode |
 | GET `/api/eval/<id>/episode?model=<id>&seed=<n>` | re-run one episode with its trace |
+| POST `/api/custom/validate` | check a custom map document: `valid`, `errors` (`where`, `message`) |
+| POST `/api/custom/load` | `document`, `driver` (default `path`), `seed`: a session on it (`scene_id` `upload:<hash>`) |
+| GET `/api/custom/saved` | saved maps; `?file=<name>` one map's document |
+| POST `/api/custom/saved` | save a valid document (201 `file`; 409 when 200 are saved) |
 | POST `/api/train` | start junction training (`--allow-train` only) |
 | GET `/api/train/log` | status and log tail (`--allow-train` only) |
 | POST `/api/train/stop` | stop training (`--allow-train` only) |
@@ -305,13 +331,17 @@ the reference in comparisons.
 settings dialog. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
 simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
-events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, plus `screen` and `quality` from the shell). `style.css`
+events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, `bots` (the Bots panel's drivers), `adopt` (the map
+editor hands over its session), plus `screen` and `quality` from the shell). `style.css`
 holds one dark theme. There is no training UI. Modules in `static/js`:
 
 `demoview.js` (entry point: demo view, replay, demo mode, keys, free-camera input, starts the dashboard and the
-shell), `shell.js` (DOM glue: screens, home tiles, previews, settings, the Car console), `router.js` (hash routes and
+shell), `shell.js` (DOM glue: screens, home tiles, previews, settings, the Car console, the Bots panel),
+`editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
+`#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open), `presets.js` (the three
+example maps), `router.js` (hash routes and
 the screen registry; later work adds a screen with `registerScreen`), `home.js` (tile colours with contrast checks,
-canvas icons, Drone and Custom previews), `carconsole.js` (situations, drivers, speeds and plain-words status),
+canvas icons, Drone preview), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers),
 `dashboard.js` (DOM code for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo
 picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, kerbs, buildings
 and window rows), `look.js` (sun lighting and distance fog), `renderer.js` (Canvas 2D painting, fixed 1920x1080 or
@@ -320,8 +350,8 @@ tile), `projection.js` (camera at any position, yaw, pitch and field of view; `l
 `screenToGround`), `camera.js` (follow rig; chase, cockpit, bird's-eye and free cameras; vehicle picking; damped mode
 blends), `vehicles.js` (car models: wheels, body, tapered cabin, lamps, contact shadow), `figures.js` (pedestrians and
 poles), `annotations.js` (risk brackets and labels, sized by the backing pixel ratio), `overlays.js` (route ribbon,
-stop line, conflict zone), `hud.js` (speed arc, intent arrow, gap, driver status, banner), `theme.js` (palette, fog,
-risk shapes, contrast checks, reduced motion), `viewmode.js` (camera modes, keys 1 to 4, V cycle, split), `demo.js`
+stop line, conflict zone), `hud.js` (speed arc, intent arrow, gap, driver status, banner, extra bot rows), `theme.js` (palette, fog,
+risk shapes, bot colours, contrast checks, reduced motion), `viewmode.js` (camera modes, keys 1 to 4, V cycle, split), `demo.js`
 (demo playlist state machine), `replay.js` (trace to frames, event markers, player), `scrubber.js` (replay scrubber),
 `objects.js` (JS copy of `detect_objects` for replays), `recorder.js` (PNG screenshot and WebM recording), `compare.js`
 (A/B lock-step state machine), `models.js` (model badges, labels, upload pre-checks), `evalpanel.js` (eval request,
@@ -426,8 +456,12 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 
 **Traps** (found by reading the code; not all reproduced by running)
 
-- `generate_lane_change` and `generate_parking_lot` default to car actors without `waypoints`, which `CarSceneEnv`
-  rejects at reset, so these scenes cannot be simulated as generated. Their tests cover generation only.
+- Extra junction bots take the bot arms' free start slots (9 in all); a level 3 junction can leave only 3, so a
+  4th bot is refused (400), also on a `traffic_level` command, which then changes nothing.
+- A `model:` bot uses the ego's observation layout from its own seat without sensor noise; models trained on noisy
+  sensors may drive it a little differently.
+- Custom maps share one observation shape (`CarSceneEnv`, 23 values), so the editor lists models after the first
+  Test it, from the models that fit that map.
 - A car in plain `SceneEnv` is mis-driven: (speed, yaw rate) is read as (steer, throttle).
 - The ego car in car envs weighs the domain-parameter mass (nominal 1.0 kg), not the car's 1.2 kg.
 - `CarSceneEnv` observations scale speed by 1.0 m/s, although the car reaches 1.5 m/s (`JunctionEnv` uses 1.5).
@@ -488,4 +522,4 @@ $PY scripts/evaluate_junction.py --model oracle --workers 2
 
 ---
 
-Last updated: 2026-12-05, after the 01 app shell (commit `7555e14` and the one adding this line).
+Last updated: 2026-12-05, after 02 custom maps and multiple bots (commit `216b13e` and the one adding this line).

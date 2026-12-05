@@ -54,3 +54,11 @@ test("every screen, the camera chooser and the settings dialog are in the page",
   assert.match(html, /<title>SYNTHAX<\/title>/);
   assert.ok(!/ style="/.test(html), "no inline styles: the page's CSP allows only the style sheet");
 });
+
+test("the page reaches the map editor's modules and has every element the shell looks up", () => {
+  const { seen } = reachedFromPage();
+  for (const name of ["editor.js", "editorview.js", "presets.js"]) assert.ok(seen.has(name), name);
+  const ids = new Set([...source("shell.js").matchAll(/\$\("([\w-]+)"\)/g)].map((m) => m[1]));
+  for (const id of ["bot-driver", "bot-add", "bot-list", "back-editor"]) assert.ok(ids.has(id), id);
+  for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
+});

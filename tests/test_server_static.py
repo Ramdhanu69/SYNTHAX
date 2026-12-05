@@ -35,6 +35,9 @@ def raw_get(live, path):
         ("/static/index.html", "index.html", "text/html"),
         ("/static/app.js", "app.js", "text/javascript"),
         ("/static/style.css", "style.css", "text/css"),
+        ("/static/js/editor.js", "js/editor.js", "text/javascript"),
+        ("/static/js/editorview.js", "js/editorview.js", "text/javascript"),
+        ("/static/js/presets.js", "js/presets.js", "text/javascript"),
     ],
 )
 def test_files_are_served_with_their_types(live, path, name, ctype):
@@ -70,6 +73,9 @@ def test_html_has_a_strict_policy_and_no_external_resources(live):
         "/static/index.html%0a",
         "/../pyproject.toml",
         "/static/__init__.py",
+        "/static/js/../../custom_maps.py",
+        "/static/js/..%2f..%2fcustom_maps.py",
+        "/static/js/editor.js/../../../scene/custom.py",
     ],
 )
 def test_traversal_and_unknown_files_are_refused(live, path):
