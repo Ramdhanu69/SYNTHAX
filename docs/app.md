@@ -25,5 +25,7 @@ pywebview is optional and not a project dependency. Without it the app opens a c
 ## Troubleshooting
 - "cannot listen on 127.0.0.1:N": that port is in use. Leave out `--port`, or pick another.
 - The window does not open: run with `--no-window` and open the printed address in any browser.
+- Settings (picture quality) are kept per address. With a free port they reset on each start; pass the same
+  `--port` every time to keep them.
 - Scenes and models come from `scenes/` and `models/` in the folder you start it from: start it from the repository
   root.

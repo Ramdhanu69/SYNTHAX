@@ -1,34 +1,22 @@
+/* One dark look for the whole app, matching the demo view. */
 :root {
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --ink: #1d2330;
-  --muted: #6b7385;
-  --line: #d9dde5;
-  --accent: #2f6fde;
-  --floor: #fbfbfc;
-  --obstacle: #59606e;
-  --wall: #2b303a;
-  --lane: #c9cfdb;
+  color-scheme: dark;
+  --bg: #0f131b;
+  --panel: #171c26;
+  --ink: #e6e9ef;
+  --muted: #a3acbd;
+  --line: #2c3341;
+  --accent: #3f8cff;
+  --floor: #20242d;
+  --obstacle: #8a93a5;
+  --wall: #b7bfcd;
+  --lane: #3a4150;
   --route: #e0a23a;
   --goal: #2fa86a;
-  --ego: #2f6fde;
+  --ego: #3f8cff;
   --actor: #d0573c;
-  --ray: rgba(47, 111, 222, 0.22);
-  --hit: #c23b3b;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171d;
-    --panel: #1c2028;
-    --ink: #e6e9ef;
-    --muted: #9aa3b5;
-    --line: #2e3440;
-    --floor: #20242d;
-    --obstacle: #8a93a5;
-    --wall: #b7bfcd;
-    --lane: #3a4150;
-    --ray: rgba(120, 165, 255, 0.25);
-  }
+  --ray: rgba(120, 165, 255, 0.25);
+  --hit: #ff6b6b;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -41,16 +29,57 @@ body {
 }
 header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-h1 { font-size: 16px; margin: 0; }
-#status { color: var(--muted); }
+h1 { font-size: 17px; margin: 0; letter-spacing: 0.12em; }
+#brand { color: var(--ink); text-decoration: none; }
+.back { color: var(--ink); text-decoration: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; }
+.back[hidden] { display: none; }
+#screen-name { font-weight: 600; }
+#status { color: var(--muted); margin-left: auto; }
 #status.error { color: var(--hit); }
 main { flex: 1; display: flex; min-height: 0; }
+.screen { flex: 1; min-width: 0; min-height: 0; }
+.screen[hidden] { display: none !important; } /* over each screen's own display */
+.screen.car { display: flex; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid #7fd3ff; outline-offset: 2px; }
+h2:focus { outline: none; }
+/* Home: three large tiles. */
+.home { overflow: auto; padding: clamp(16px, 4vh, 48px) clamp(16px, 4vw, 56px); }
+.home h2 { font-size: clamp(22px, 3.2vw, 34px); margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 clamp(14px, 3vh, 32px); font-size: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); max-width: 1200px; }
+.tile { display: flex; flex-direction: column; gap: 8px; min-height: clamp(220px, 46vh, 400px); padding: clamp(16px, 2.4vw, 28px);
+  border-radius: 12px; background: var(--tile-bg); color: var(--tile-ink); text-decoration: none; border: 2px solid transparent;
+  transition: border-color 0.15s, transform 0.15s; }
+.tile:hover { border-color: var(--tile-accent); transform: translateY(-2px); }
+.tile-icon { width: clamp(64px, 8vw, 96px); height: auto; aspect-ratio: 1; }
+.tile-title { font-size: clamp(20px, 2.4vw, 28px); font-weight: 700; margin-top: 12px; }
+.tile-text { color: var(--tile-text); font-size: 15px; line-height: 1.45; }
+.tile-badge { align-self: flex-start; margin-top: auto; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid currentColor; color: var(--tile-text, var(--muted)); }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:hover { transform: none; } }
+/* Drone and Custom: what is coming. */
+.info { overflow: auto; display: flex; padding: 24px; }
+.info-card { margin: auto; display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 420px); gap: 32px; align-items: center; }
+.info-card canvas { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+.info-text h2 { font-size: 28px; margin: 10px 0; }
+.info-text p, .info-text li { font-size: 16px; line-height: 1.5; }
+.info-text ul { padding-left: 20px; color: var(--muted); }
+a.button { display: inline-block; margin-top: 8px; padding: 8px 16px; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+@media (max-width: 1100px) { .info-card { grid-template-columns: minmax(0, 520px); } }
+/* Settings */
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(420px, 92vw); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h2 { margin: 0 0 10px; font-size: 18px; }
+dialog select { width: 220px; }
+#settings-info { display: block; min-height: 1.2em; }
+#settings-close { margin-top: 10px; background: var(--accent); border-color: var(--accent); color: #fff; }
 #stage { flex: 1; position: relative; min-width: 0; }
 #view, #demo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #view[hidden], #demo[hidden] { display: none; }
@@ -101,7 +130,8 @@ button:hover { border-color: var(--accent); }
 #hud dt { color: var(--muted); }
 #hud dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
-  main { flex-direction: column; }
+  .screen.car { flex-direction: column; }
+  .tiles { grid-template-columns: 1fr; }
   #stage { min-height: 60vh; }
   #panel { width: auto; border-left: 0; border-top: 1px solid var(--line); }
 }
@@ -121,7 +151,7 @@ label.file input { display: none; }
 .model-list li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid currentColor; white-space: nowrap; }
-.badge.ok { color: #1b7f4b; }
+.badge.ok { color: #4cc38a; }
 .badge.bad { color: var(--hit); border-style: dashed; }
 .badge.unknown { color: var(--muted); border-style: dotted; }
 #model-info, #eval-info { display: block; min-height: 1.2em; overflow-wrap: anywhere; }

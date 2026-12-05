@@ -6,13 +6,14 @@
 import { THEME, prefersReducedMotion } from "./theme.js";
 import { drawDemo, egoOf } from "./compose.js";
 import { makeFollow, followStep } from "./camera.js";
-import { HUD_WIDTH, fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
+import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
 import { initialView, keyCommand, reduce, viewports } from "./viewmode.js";
 import { fileName, makeRecorder, recordingSupport, screenshot, downloadBlob } from "./recorder.js";
 import { advancePlayer, extractMarkers, framesFromTrace, makePlayer, playerCommand, seek } from "./replay.js";
 import { makeScrubber } from "./scrubber.js";
 import { captionFor, demoStep, startDemo } from "./demo.js";
 import { startDashboard } from "./dashboard.js";
+import { startShell } from "./shell.js";
 
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
@@ -51,7 +52,7 @@ export function startDemoView(doc, win) {
   const ctx = canvas.getContext("2d");
   const st = {
     scene: null, frame: null, follow: makeFollow(), quality: makeQuality(loadQuality(win)), view: initialView(modeSelect.value),
-    replay: null, demo: null, visible: false, raf: 0, last: 0, drew: false, dirty: true,
+    replay: null, demo: null, visible: false, active: false, raf: 0, last: 0, drew: false, dirty: true,
   };
   const scrubber = makeScrubber(doc, (i) => { st.replay.player = seek(st.replay.player, i); st.dirty = true; }, replayCommand);
   const demoButton = doc.getElementById("demo-mode"), caption = doc.getElementById("caption"), info = doc.getElementById("rec-info");
@@ -139,12 +140,12 @@ export function startDemoView(doc, win) {
     topDown.hidden = on;
     st.dirty = true;
     win.dispatchEvent(new Event("resize")); // the top-down view refits when it comes back
-    if (on && !st.raf) st.raf = win.requestAnimationFrame(tick);
+    if (on && st.active && !st.raf) st.raf = win.requestAnimationFrame(tick);
   }
 
   function tick(now) {
     st.raf = 0;
-    if (!st.visible) return;
+    if (!st.visible || !st.active) { st.last = 0; return; }
     const dt = st.last ? Math.min(0.1, (now - st.last) / 1000) : 0;
     if (st.drew && dt > 0) st.quality.sample(dt * 1000); // the interval between drawn frames
     st.last = now;
@@ -163,7 +164,7 @@ export function startDemoView(doc, win) {
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3;
       const q = st.quality;
       if (fitFixed(canvas, q.res) || st.dirty || moving) {
-        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, q.effects, canvas.width / HUD_WIDTH);
+        drawDemo(ctx, st.scene, frame, st.follow, viewports(st.view.mode, canvas.width, canvas.height), THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth));
         if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;
@@ -182,11 +183,18 @@ export function startDemoView(doc, win) {
   win.addEventListener("synthax:trace", (e) => startReplay(e.detail));
   win.addEventListener("synthax:quality", (e) => { st.quality = makeQuality(e.detail); st.dirty = true; });
   win.addEventListener("resize", () => { if (st.visible) place(); });
+  // Draw only while the Car screen shows.
+  win.addEventListener("synthax:screen", (e) => {
+    st.active = e.detail === "car";
+    if (!st.active) return;
+    win.dispatchEvent(new Event("resize")); // both views measured nothing while hidden
+    if (st.visible && !st.raf) st.raf = win.requestAnimationFrame(tick);
+  });
   kind.addEventListener("change", () => show(kind.value === "demo"));
   modeSelect.addEventListener("change", () => command("mode:" + modeSelect.value));
   doc.addEventListener("keydown", (ev) => {
     const t = ev.target, editable = t && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName));
-    const cmd = st.visible ? keyCommand(ev, editable) : null;
+    const cmd = st.visible && st.active ? keyCommand(ev, editable) : null;
     if (!cmd) return;
     ev.preventDefault(); // Space and the arrows would scroll the page
     command(cmd);
@@ -208,4 +216,5 @@ export function startDemoView(doc, win) {
 if (typeof document !== "undefined") {
   startDemoView(document, window);
   startDashboard(document, window);
+  startShell(document, window);
 }

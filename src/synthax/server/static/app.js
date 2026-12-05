@@ -180,6 +180,7 @@ function showFrame(frame) {
 window.addEventListener("synthax:command", (ev) => {
   const c = ev.detail.command;
   if (c === "play") control({ cmd: "play" });
+  else if (c === "pause") control({ cmd: "pause" });
   else if (c === "toggle-play") control({ cmd: state.frame && state.frame.running ? "pause" : "play" });
   else if (c === "step-forward") control({ cmd: "step", n: 1 });
   else if (c === "reset") control({ cmd: "reset" });
@@ -325,7 +326,7 @@ function fillScenes(selectId) {
 
 async function refreshScenes(selectId) {
   scenes = (await api("GET", "/api/scenes")).scenes;
-  fillScenes(selectId || (scenes.find((e) => !e.error) || {}).id);
+  fillScenes(selectId || (scenes.find((e) => e.id === "junction") || scenes.find((e) => !e.error) || {}).id);
 }
 
 function initControls() {

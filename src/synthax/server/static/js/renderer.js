@@ -46,7 +46,6 @@ export const RESOLUTIONS = {
   full: { name: "1080p", width: 1920, height: 1080 },
   reduced: { name: "720p", width: 1280, height: 720 },
 };
-export const HUD_WIDTH = 1280; // the HUD is laid out for this many CSS pixels across
 export const RES_HOLD_FRAMES = 60; // slow frames, with effects already off, before the resolution drops
 export const QUALITY_MODES = ["auto", "high", "fast"];
 export const QUALITY_KEY = "synthax.quality";

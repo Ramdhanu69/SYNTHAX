@@ -52,10 +52,10 @@ export function screenBox(cam, shape) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-// Corner brackets (8 lines) around a screen box, inflated by `pad` px.
-export function bracketLines([x0, y0, x1, y1], pad = 3) {
+// Corner brackets (8 lines) around a screen box, inflated by `pad` px, arms at most `arm` px.
+export function bracketLines([x0, y0, x1, y1], pad = 3, arm = 18) {
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
-  const l = Math.max(4, Math.min(18, 0.3 * Math.min(x1 - x0, y1 - y0)));
+  const l = Math.max(4, Math.min(arm, 0.3 * Math.min(x1 - x0, y1 - y0)));
   return [
     [[x0, y0], [x0 + l, y0]], [[x0, y0], [x0, y0 + l]],
     [[x1, y0], [x1 - l, y0]], [[x1, y0], [x1, y0 + l]],
@@ -65,8 +65,9 @@ export function bracketLines([x0, y0, x1, y1], pad = 3) {
 }
 
 // Brackets and a label for each of the nearest `MAX_LABELS` objects. `theme.risk` maps a
-// risk level to a colour; `theme.labelBackground` is the label plate colour.
-export function annotationItems(cam, frame, scene, theme) {
+// risk level to a colour; `theme.labelBackground` is the label plate colour. `px` is the
+// screen's pixels per CSS pixel, so labels keep their size on a large backing store.
+export function annotationItems(cam, frame, scene, theme, px = 1) {
   const items = [];
   for (const obj of (frame.objects || []).slice(0, MAX_LABELS)) {
     const shape = objectShape(obj, frame, scene);
@@ -75,13 +76,13 @@ export function annotationItems(cam, frame, scene, theme) {
     const [cx, cy] = shape.footprint.reduce(([sx, sy], [x, y]) => [sx + x / shape.footprint.length, sy + y / shape.footprint.length], [0, 0]);
     const depth = toCamera(cam, [cx, cy, 0])[2];
     const color = theme.risk[obj.risk];
-    const width = obj.risk === 2 ? 2.5 : 1.5;
-    for (const pts of bracketLines(box)) items.push({ kind: "line", layer: LAYER.LABEL, depth, order: 0, pts, stroke: color, width });
-    const label = labelText(obj), x = (box[0] + box[2]) / 2, y = box[1] - 10;
-    items.push({ kind: "text", layer: LAYER.LABEL, depth, order: 1, x, y, text: label, color, size: 12, align: "center", background: theme.labelBackground, risk: obj.risk });
+    const width = (obj.risk === 2 ? 2.5 : 1.5) * px, size = 12 * px;
+    for (const pts of bracketLines(box, 3 * px, 18 * px)) items.push({ kind: "line", layer: LAYER.LABEL, depth, order: 0, pts, stroke: color, width });
+    const label = labelText(obj), x = (box[0] + box[2]) / 2, y = box[1] - 10 * px;
+    items.push({ kind: "text", layer: LAYER.LABEL, depth, order: 1, x, y, text: label, color, size, align: "center", background: theme.labelBackground, risk: obj.risk });
     // The risk shape left of the label, so risk does not rest on colour alone.
-    const gx = x - (label.length * 0.55 * 12) / 2 - 14;
-    items.push({ kind: "poly", layer: LAYER.LABEL, depth, order: 2, pts: riskGlyph(obj.risk, gx, y, 6), fill: color, stroke: theme.labelBackground, glyph: RISK_SHAPES[obj.risk] });
+    const gx = x - (label.length * 0.55 * size) / 2 - 14 * px;
+    items.push({ kind: "poly", layer: LAYER.LABEL, depth, order: 2, pts: riskGlyph(obj.risk, gx, y, 6 * px), fill: color, stroke: theme.labelBackground, glyph: RISK_SHAPES[obj.risk] });
   }
   return items;
 }

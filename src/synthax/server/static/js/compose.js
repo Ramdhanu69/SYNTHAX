@@ -15,7 +15,7 @@ export function egoOf(frame) {
   return frame.vehicles.find((v) => v.kind === "ego");
 }
 
-export function buildItems(cam, scene, frame, theme, tier) {
+export function buildItems(cam, scene, frame, theme, tier, px = 1) {
   const ego = egoOf(frame);
   const cars = tier.shadows ? theme.cars : { ego: { ...theme.cars.ego, shadow: null }, actor: { ...theme.cars.actor, shadow: null } };
   return sortItems([
@@ -23,7 +23,7 @@ export function buildItems(cam, scene, frame, theme, tier) {
     ...overlayItems(cam, scene.overlays, ego.pose, theme.overlay),
     ...vehicleItems(cam, frame, cars),
     ...figureItems(cam, frame, scene, theme.figures, tier.sides),
-    ...annotationItems(cam, frame, scene, theme),
+    ...annotationItems(cam, frame, scene, theme, px),
   ]);
 }
 
@@ -32,11 +32,11 @@ export function cameraFor(kind, follow, width, height) {
 }
 
 // Draw each viewport ({ x, y, width, height, camera: "chase" | "bird", hud }) in pixels of
-// the context; `scale` turns CSS pixels into backing pixels for the HUD.
+// the context; `scale` turns CSS pixels into backing pixels for the HUD and the labels.
 export function drawDemo(ctx, scene, frame, follow, viewports, theme, tier, scale = 1) {
   for (const vp of viewports) {
     const cam = cameraFor(vp.camera, follow, vp.width, vp.height);
-    const items = buildItems(cam, scene, frame, theme, tier);
+    const items = buildItems(cam, scene, frame, theme, tier, scale);
     renderView(ctx, { ...vp, horizon: horizonY(cam), sky: theme.sky, ground: theme.horizonGround }, items, tier);
     if (vp.hud) {
       ctx.save();
