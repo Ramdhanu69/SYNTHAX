@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-06)
+## Status (2026-12-06): submission-ready (tag `v1.0-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -62,7 +62,11 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 3. 03 Blank learner with staged training and a live training view: 03a (environment, curriculum, training,
    evaluation) and 03b (training view, learning journey, trained bots in blank slots) done.
 4. 04 Minimal drone: done.
-5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
+5. 05 Phase 5 verdict, README, demo script (`docs/DEMO.md`), `scripts/final_check.py` (all checks and `pytest -q`
+   passed on 2026-12-06): done. Freeze on 13 December.
+
+**Next ideas (not done)**: a learned drone; a learner that generalises across maps; training several learners
+together; Stage 7C.
 
 ## Frozen zone (lifted 2026-12-05)
 The Phase 5 results are in, so the freeze on Phases 1 to 5 code is lifted. The results come from tag
@@ -193,7 +197,8 @@ training runs, models and `worlds.json` results: do not touch it.
   end-to-end custom map check (load, 200 path-follower steps). `demo_check.py`:
   end-to-end demo data check. `app_check.py`: starts the app with `--no-window` and fetches the page and every asset.
   `train_check.py`: a fake goal training run through the API (start, progress, milestones, stop), then 100 steps of
-  its final milestone in a session. `drone_check.py`: an autopilot flight of up to 600 steps through the API.
+  its final milestone in a session. `drone_check.py`: an autopilot flight of up to 600 steps through the API. `final_check.py`: runs all of these and
+  `pytest -q`, prints a pass or fail table.
 - `scripts/evaluate_drone.py`: the autopilot and random on drone scenes, rates with Wilson intervals.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
@@ -687,4 +692,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-06, after 04 minimal drone (commits `696398b` to `8dda07d` and the one adding this line).
+Last updated: 2026-12-06, after 05 final docs (README, roadmap, demo script, `scripts/final_check.py`).
