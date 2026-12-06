@@ -1,6 +1,7 @@
 """The desktop app launcher (python -m synthax.app) with fake windows and browsers."""
 
 import socket
+import urllib.error
 import urllib.request
 
 import pytest
@@ -59,6 +60,21 @@ def test_pywebview_window_when_installed():
     assert SIZE == (1360, 820) and MIN_SIZE == (1000, 640)
     assert fake.page[0] == 200 and b"<html" in fake.page[1]
     assert refused(url), "closing the window stops the server"
+
+
+def test_the_page_may_train_unless_no_train():
+    seen = []
+
+    def window(url, fullscreen):
+        try:
+            seen.append(fetch(url + "api/train/status")[0])
+        except urllib.error.HTTPError as e:
+            seen.append(e.code)
+        return "pywebview"
+
+    assert main(["--port", "0"], window=window) == 0
+    assert main(["--port", "0", "--no-train"], window=window) == 0
+    assert seen == [200, 403]
 
 
 def test_chromeless_browser_when_pywebview_is_missing():

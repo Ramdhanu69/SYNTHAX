@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy-file", default=None,
                         help="your own Python file defining act(obs) and optionally reset(); it runs with your rights")
     parser.add_argument("--allow-train", action="store_true",
-                        help="let the page start scripts/train_junction.py runs (off by default)")
+                        help="let the page start training runs, scripts/train_junction.py and train_goal.py (off by default)")
     parser.add_argument("--verbose", action="store_true", help="log every request")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:

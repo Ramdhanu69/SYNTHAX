@@ -1,9 +1,10 @@
-"""``python -m synthax.app [--port N] [--no-window] [--fullscreen]``
+"""``python -m synthax.app [--port N] [--no-window] [--fullscreen] [--no-train]``
 
 Starts the live server on 127.0.0.1 (a free port unless ``--port`` is given) in a background
 thread and shows its page in a native window: pywebview when it is installed, else a
 chromeless Edge or Chrome ``--app`` window, else it prints the address. Closing the window
 stops the server. With ``--no-window`` (or no window available) it serves until Ctrl+C.
+The page may start training runs (the app trusts this computer); ``--no-train`` turns that off.
 See docs/app.md.
 """
 
@@ -109,11 +110,12 @@ def main(
     parser.add_argument("--port", type=int, default=0, help="TCP port on 127.0.0.1 (default: any free port)")
     parser.add_argument("--no-window", action="store_true", help="only serve; open the printed address yourself")
     parser.add_argument("--fullscreen", action="store_true", help="open the window full screen")
+    parser.add_argument("--no-train", action="store_true", help="do not let the page start training runs")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if not 0 <= args.port <= 65535:
         parser.error("--port must be 0 to 65535")
     try:
-        server = SimServer(port=args.port, scenes_dir="scenes", models_dir="models")
+        server = SimServer(port=args.port, scenes_dir="scenes", models_dir="models", allow_train=not args.no_train)
     except OSError as e:
         print(f"error: cannot listen on {HOST}:{args.port}: {e}", file=sys.stderr)
         return 1

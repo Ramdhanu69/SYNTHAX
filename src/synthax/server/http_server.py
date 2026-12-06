@@ -36,10 +36,24 @@ Route                                       Answer
 ``POST /api/train``                         202 the launcher view: starts
                                             ``scripts/train_junction.py`` (``training``; 409
                                             while a run or a job runs)
-``GET /api/train/log``                      ``{"running", "returncode", "args", "lines"}``
-``POST /api/train/stop``                    the launcher view after stopping the run
-                                            (the three ``/api/train`` routes answer 403
-                                            unless the server allows training)
+``POST /api/train/start``                   202 the launcher view: starts a goal-only run
+                                            of ``scripts/train_goal.py`` on a saved map or the
+                                            junction (``training.goal_request``; 409 while a
+                                            run or a job runs)
+``GET /api/train/log``,                     the launcher view: ``{"running", "returncode",
+``GET /api/train/status``                   "kind", "run", "map_name", "stopping", "args",
+                                            "lines"}``
+``GET /api/train/progress``                 the goal-only run's ``progress.summarize`` with
+                                            ``run``, ``running``, ``kind`` and ``map_name``
+                                            (``{"run": null}`` before a run)
+``GET /api/train/milestones``               ``{"run", "kind", "map", "map_name", "scene",
+                                            "params", "seed", "latest", "milestones"}``: model
+                                            ids (``run:<run>/<file>``) of the run's milestones,
+                                            the scene to watch them on, and its seed
+``POST /api/train/stop``                    the launcher view after asking the run to stop
+                                            (a goal-only run gets its STOP file; a junction
+                                            run is ended); the ``/api/train`` routes answer
+                                            403 unless the server allows training
 ``POST /api/custom/validate``               ``{"valid", "errors"}`` for an editor document
                                             (``synthax.scene.custom``); each error has
                                             ``where`` (its JSON path) and ``message``
@@ -91,6 +105,7 @@ from synthax.models.policy_file import PolicyFile
 from synthax.models.registry import ModelRegistry, env_dims
 from synthax.scene import scene_hash
 from synthax.scene.custom import CustomError, build_scene, check_document
+from synthax.train.progress import summarize
 
 from .controls import MAX_SEED, apply_command, parse_command
 from .custom_maps import MAX_DOCUMENT, CustomMaps, MapError
@@ -117,6 +132,13 @@ CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; cha
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 _UPLOAD_NAME = re.compile(r"[A-Za-z0-9 ._()-]{1,200}\.npz", re.IGNORECASE)
 _EVAL = re.compile(r"^/api/eval/([0-9a-f]{16})(?:/(cancel|episode))?$")
+_MILESTONE_FILE = re.compile(r"[0-9]{2}_[a-z0-9_]{1,30}\.npz")
+JOURNEY_SEED = 50000  # a validation seed (docs/seeds_scenes.md): milestones are watched on it
+JOURNEY_TRAFFIC = 1  # light traffic when a junction run's milestones are watched
+TRAIN_ROUTES = {
+    "/api/train": "POST", "/api/train/log": "GET", "/api/train/stop": "POST", "/api/train/start": "POST",
+    "/api/train/status": "GET", "/api/train/progress": "GET", "/api/train/milestones": "GET",
+}
 
 
 class ApiError(Exception):
@@ -142,6 +164,7 @@ class SimServer(ThreadingHTTPServer):
         policy_file: PolicyFile | None = None,
         allow_train: bool = False,
         train_command: list[str] | None = None,
+        goal_train_command: list[str] | None = None,
         custom_dir: str | Path = "custom_maps",
         runs_dir: str | Path = "runs",
     ) -> None:
@@ -150,7 +173,7 @@ class SimServer(ThreadingHTTPServer):
         self.runs_dir = Path(runs_dir)
         self.models = ModelRegistry(models_dir, policy_file, self.runs_dir)
         self.allow_train = allow_train
-        self.training = TrainLauncher(train_command)
+        self.training = TrainLauncher(train_command, goal_train_command)
         self.evaljobs = EvalJobs(self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None)
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
@@ -197,6 +220,43 @@ class SimServer(ThreadingHTTPServer):
             return {"scene": scene_id, "obs_dim": obs_dim, "action_dim": action_dim, "models": self.models.entries(env)}
         finally:
             env.close()
+
+    def train_progress(self) -> dict[str, Any]:
+        goal, view = self.training.goal, self.training.view()
+        if goal is None:
+            return {"run": None}
+        info = {"run": goal["run"], "running": view["running"] and view["kind"] == "goal", "kind": goal["kind"],
+                "map_name": goal["map_name"]}
+        return {**info, **summarize(goal["run_dir"] / "progress.jsonl", goal["kind"], goal["total_timesteps"])}
+
+    def train_milestones(self) -> dict[str, Any]:
+        """The goal-only run's milestone models, its latest model, and the scene to watch them on."""
+        goal = self.training.goal
+        if goal is None:
+            return {"run": None, "milestones": [], "latest": None}
+        run_dir, run = goal["run_dir"], goal["run"]
+        try:
+            index = json.loads((run_dir / "milestones.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            index = []
+        milestones = [
+            {"label": e["label"], "step": e["step"], "stage": e.get("stage"), "stage_success": e.get("stage_success"),
+             "model": f"run:{run}/{e['file'][: -len('.npz')]}"}
+            for e in (index if isinstance(index, list) else [])
+            if isinstance(e, dict) and isinstance(e.get("file"), str) and _MILESTONE_FILE.fullmatch(e["file"])
+        ]
+        if goal["document"] is None:
+            scene, params = "junction", {"seed": JOURNEY_SEED, "traffic_level": JOURNEY_TRAFFIC}
+        else:
+            built = build_scene(goal["document"])
+            uid = scene_hash(built)[:16]
+            self.library.add(uid, built)
+            scene, params = f"upload:{uid}", None
+        return {
+            "run": run, "kind": goal["kind"], "map": goal["map"], "map_name": goal["map_name"], "scene": scene,
+            "params": params, "seed": JOURNEY_SEED,
+            "latest": f"run:{run}/latest" if (run_dir / "latest.npz").is_file() else None, "milestones": milestones,
+        }
 
     def reap(self) -> None:
         """Close sessions idle for longer than ``idle_timeout``."""
@@ -448,18 +508,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.eval_route(method, path)
             except JobError as e:
                 raise ApiError(e.status, str(e)) from e
-        train = {"/api/train": "POST", "/api/train/log": "GET", "/api/train/stop": "POST"}
-        if path in train:
+        if path in TRAIN_ROUTES:
             if not server.allow_train:
-                raise ApiError(403, "training is off; start the server with --allow-train")
-            if method != train[path]:
+                raise ApiError(403, "training is off; the app turns it on unless --no-train, the server with --allow-train")
+            if method != TRAIN_ROUTES[path]:
                 raise ApiError(405, f"{method} is not allowed on {path}")
-            if path == "/api/train/log":
+            if path in ("/api/train/log", "/api/train/status"):
                 return self.send_json(200, server.training.view())
             if path == "/api/train/stop":
-                return self.send_json(200, server.training.stop())
+                return self.send_json(200, server.training.request_stop())
+            if path == "/api/train/progress":
+                return self.send_json(200, server.train_progress())
+            if path == "/api/train/milestones":
+                return self.send_json(200, server.train_milestones())
+            busy = lambda: server.evaljobs.running() is not None  # noqa: E731
             try:
-                return self.send_json(202, server.training.start(self.read_json(), lambda: server.evaljobs.running() is not None))
+                if path == "/api/train/start":
+                    view = server.training.start_goal(self.read_json(), busy, server.custom_maps, server.runs_dir)
+                    return self.send_json(202, view)
+                return self.send_json(202, server.training.start(self.read_json(), busy))
             except JobError as e:
                 raise ApiError(e.status, str(e)) from e
         m = _SESSION.match(path)
