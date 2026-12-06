@@ -6,7 +6,9 @@ import { THEME, botColor } from "../../src/synthax/server/static/js/theme.js";
 import { vehicleItems } from "../../src/synthax/server/static/js/vehicles.js";
 import { annotationItems, labelText } from "../../src/synthax/server/static/js/annotations.js";
 import { botText, drawHud, hudModel } from "../../src/synthax/server/static/js/hud.js";
-import { BOT_DRIVERS, MAX_BOTS, botDriverOptions, botRows } from "../../src/synthax/server/static/js/carconsole.js";
+import {
+  BLANK, BOT_DRIVERS, MAX_BOTS, NEW_BOT, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, trainedBots,
+} from "../../src/synthax/server/static/js/carconsole.js";
 import { freeCamera, freeFollow, freeTarget, makeFree, pickVehicle } from "../../src/synthax/server/static/js/camera.js";
 
 const cam = makeCamera({ x: 0, y: -1, z: 0.45, yaw: Math.PI / 2, pitch: 0.3 });
@@ -75,4 +77,32 @@ test("the free camera follows an extra bot that is clicked", () => {
   assert.equal(picked, "extra1");
   f = freeFollow(f, picked);
   assert.deepEqual(freeTarget(f, FRAME), [-0.4, 1.5]);
+});
+
+test("a blank bot can be given a trained bot, newest first, or a new one can be trained", () => {
+  const goal = (id, created, extra = {}) => ({
+    id, kind: "npz", name: id, manifest: { env_id: "Synthax-Goal-v0" }, compatible: true,
+    record: { map_name: "Narrow gap", steps: 800000, created }, ...extra,
+  });
+  const models = [
+    { id: "oracle", kind: "builtin", compatible: true },
+    { id: "npz:car_a", kind: "npz", name: "car_a", manifest: { env_id: "Synthax-Car-v0" }, compatible: true },
+    goal("npz:old", "2026-12-01T10:00:00"),
+    goal("npz:new", "2026-12-06T09:00:00", { record: { map_name: "junction", steps: 3500000, created: "2026-12-06T09:00:00" } }),
+    goal("npz:misfit", "2026-12-07T09:00:00", { compatible: false }),
+    goal("npz:bare", "2026-12-08T09:00:00", { record: undefined }),
+  ];
+  assert.deepEqual(trainedBots(models), [
+    { driver: "model:npz:new", label: "Trained on junction · 3,500,000 steps" },
+    { driver: "model:npz:old", label: "Trained on Narrow gap · 800,000 steps" },
+  ]);
+  assert.deepEqual(slotChoices(models).map((o) => o.driver), [BLANK, "model:npz:new", "model:npz:old", NEW_BOT]);
+  assert.deepEqual(slotChoices([]).map((o) => o.driver), [BLANK, NEW_BOT], "with no trained bot it stays a placeholder");
+  assert.ok(isSlot(models, "blank") && isSlot(models, "model:npz:old"));
+  assert.ok(!isSlot(models, "path") && !isSlot(models, "model:npz:car_a"));
+  const bots = ["path", "blank"];
+  assert.deepEqual(chooseSlot(bots, 1, "model:npz:new"), { bots: ["path", "model:npz:new"], train: false });
+  assert.deepEqual(chooseSlot(bots, 1, NEW_BOT), { bots, train: true });
+  assert.deepEqual(chooseSlot(["model:npz:new"], 0, BLANK), { bots: ["blank"], train: false });
+  assert.deepEqual(bots, ["path", "blank"], "the list is not changed in place");
 });

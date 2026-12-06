@@ -77,4 +77,5 @@ test("the training screens: modules reached, every element looked up in the page
   assert.ok(source("dashboard.js").includes('"synthax:compare"') && source("dashboard.js").includes('"synthax:compare-done"'));
   assert.ok(source("trainview.js").includes('"synthax:compare-done"') && source("trainview.js").includes('"synthax:train-open"'));
   for (const name of ["editorview.js", "shell.js"]) assert.ok(source(name).includes('"synthax:train-open"'), name);
+  assert.match(source("shell.js"), /chooseSlot\(bots, i, pick\.value\)/, "blank bots get their choices in the Bots panel");
 });

@@ -12,7 +12,7 @@ import { startTraining } from "./trainview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
 import {
-  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
+  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
 } from "./carconsole.js";
 
 export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom", train: "Training", journey: "Learning journey" };
@@ -119,6 +119,7 @@ function initConsole(doc, win) {
     }
     if (st.choice === "model") showPicker();
     showBotDrivers();
+    showBots();
   }
 
   // The bots panel: the drivers of the extra junction bots, sent to app.js on every change.
@@ -142,6 +143,30 @@ function initConsole(doc, win) {
       swatch.className = "bot-swatch";
       swatch.style.background = b.color;
       name.textContent = `${b.id}: ${b.driver}`;
+      if (isSlot(st.models, b.driver)) {
+        // A blank bot: give it a trained bot, keep it blank, or train a new one for the junction.
+        const pick = doc.createElement("select");
+        pick.setAttribute("aria-label", `Driver of ${b.id}`);
+        for (const o of slotChoices(st.models)) {
+          const opt = doc.createElement("option");
+          opt.value = o.driver;
+          opt.textContent = o.label;
+          pick.appendChild(opt);
+        }
+        pick.value = b.driver;
+        pick.addEventListener("change", () => {
+          const out = chooseSlot(bots, i, pick.value);
+          if (out.train) {
+            pick.value = b.driver;
+            win.dispatchEvent(new CustomEvent("synthax:train-open", { detail: { junction: true } }));
+            return;
+          }
+          bots.splice(0, bots.length, ...out.bots);
+          changed();
+        });
+        name.textContent = `${b.id}: `;
+        name.appendChild(pick);
+      }
       remove.type = "button";
       remove.textContent = "Remove";
       remove.setAttribute("aria-label", `Remove ${b.id}`);
