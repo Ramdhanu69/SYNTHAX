@@ -1,6 +1,6 @@
 # SYNTHAX Roadmap
 
-Status (2026-12-05): Phases 1 to 5 are done, Phase 6 is done and
+Status (2026-12-06): Phases 1 to 6 and 8 are done and
 Phase 7 has Stages 7A and 7B done (7C not done). Each phase ends with something that runs and can be
 tested. Phases 0 to 5 are dated in weeks relative to the start (Week 0 = project kickoff).
 
@@ -103,13 +103,15 @@ Goal: a car at a road junction with traffic. Stages 7A and 7B are done; 7C is no
 - [x] 7B: `JunctionEnv` (`Synthax-Junction-v0`), `scripts/train_junction.py`, `scripts/evaluate_junction.py`. Full suite at the end of 7B: 523 passed, 1 skipped.
 - [ ] 7C: train `car_a_v1` (2,000,000 steps) and evaluate it once against the oracle. Not done; it needs an idle CPU, so Phase 5 must be finished first.
 
-## Later phases (not started)
+## Phase 8: Live app, goal learner, drone (2026-12-06)
 
-- Live server and dashboard.
-- Image import (a scene from a picture).
-- Drone and tunnel.
-- Bring-your-own-model.
-- Demo layer.
+Details: `docs/CONTEXT.md`, `docs/app.md`.
+
+- [x] Live app: local server, Canvas 2D client, the desktop window (`python -m synthax.app`), Car bot, Custom maps, Train a bot and Learning journey screens, bring-your-own-model, batch evaluation and A/B compare.
+- [x] Goal-only learner (`Synthax-Goal-v0`, no route): 100% on the Narrow gap map (200 held-out seeds, one training seed) against 77.5% for the path follower; 52.5% on the junction with traffic against 100% for the oracle. One-map result.
+- [x] Minimal drone (`Synthax-Drone-v0`): scripted autopilot reaches the goal 100 of 100 on each of three scenes; random crashes 100 of 100. No drone learning.
+
+Not done: a learned drone, a learner that generalises across maps, training several learners together, Stage 7C (`car_a_v1`), registering `Synthax-Scene-v0` in `src/synthax/__init__.py`.
 
 ## Stretch goals (after Week 8)
 

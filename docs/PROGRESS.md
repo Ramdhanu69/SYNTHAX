@@ -2,6 +2,19 @@
 
 Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
 
+## 2026-12-06, Phases 6 to 8 (scene platform, junction, live app, goal learner, drone)
+
+Done:
+
+- Phases 6 and 7 (scene platform; junction, Stages 7A and 7B): see the entries of 2026-11-21 and 2026-11-22.
+- Live app: desktop window, Car bot, Custom maps, Train a bot, Learning journey, models, evaluation, compare.
+- Goal-only learner, one training seed each, 200 held-out seeds 60000 to 60199: Narrow gap 100% (Wilson 0.98 to
+  1.00) against the path follower 77.5%, random 0%, do-nothing 0%; junction with traffic 52.5% (0.46 to 0.59), 6.5%
+  collisions, 41% timeouts, against the oracle 100%. A one-map result, not a general driver.
+- Drone: scripted autopilot 100 of 100 on each of three scenes (seeds 60000 to 60099); random crashes 100 of 100.
+
+Not done: a learned drone, a learner that generalises across maps, multi-learner training, Stage 7C.
+
 ## 2026-12-05, Phase 5, Stages T and E (result)
 
 Done:
