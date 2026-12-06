@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-05)
+## Status (2026-12-06)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -34,9 +34,18 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 - 03a goal-only learner: `GoalEnv` (`Synthax-Goal-v0`; no route, steer and throttle only), `CustomSource` (seeded
   jitter) and `JunctionGoalSource`, the staged `Curriculum`, `scripts/train_goal.py` and `scripts/evaluate_goal.py`.
   Only 100,000-step smoke runs so far (results under "How to run"); no full training.
+- 03b training view: `train_goal.py` writes `latest.npz` at checkpoints and milestone models (`milestones/NN_label.npz`:
+  untrained, `stage_<x>` on each promotion, final) with `milestones.json`; `train/progress.py` summarizes a run;
+  `/api/train/start|status|progress|stop|milestones` (on in the app unless `--no-train`); goal models drive the ego and
+  junction bots (`sim/goal_seat.py`) and run in eval jobs on saved maps (`map`) with the `path` expert. In the app:
+  Train a bot (map editor and Car console) with Quick try / Proper / Long, the `#/train` panel (learning curve, stage
+  in plain words, speed, time left, Stop, Watch it now), the `#/journey` screen (milestones side by side in the compare
+  view, 50-try report card) and blank junction bots given a trained bot. `scripts/train_check.py`. Only fake runs in
+  tests; no real training was started from the app yet.
 
 **Running or pending**
-- 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run").
+- 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
+  the app's Train a bot.
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
 - After Stage E: register `Synthax-Scene-v0` in `src/synthax/__init__.py`, add README, ROADMAP and PROGRESS entries
   (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
@@ -45,7 +54,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 1. 01 app shell: done.
 2. 02 Custom map editor, path follower, multiple bots at the junction: done.
 3. 03 Blank learner with staged training and a live training view: 03a (environment, curriculum, training,
-   evaluation) done; the live training view is still to do.
+   evaluation) and 03b (training view, learning journey, trained bots in blank slots) done.
 4. 04 Minimal drone.
 5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
 
@@ -108,6 +117,8 @@ training runs, models and `worlds.json` results: do not touch it.
 - `junction_env.py`: `JunctionEnv`.
 - `goal_env.py`: `GoalEnv` (goal-only car), `CustomSource` (custom map document with seeded jitter, `map_hash`,
   curriculum `stage`), `JunctionGoalSource` (traffic level from the stage).
+- `goal_seat.py`: `GoalDriver` (a `Synthax-Goal-v0` model driving the ego or, with `for_bot`, a junction bot whose
+  goal is the end of its route; builds `GoalEnv`'s observation without editing it), `goal_dims`, `goal_problem`.
 - `oracle.py`: `SceneOracle`, `plan_scene_path`. `junction_oracle.py`: `JunctionOracle`.
 - `trace.py`: `TraceRecorder`, `load_trace`. `trace_tools.py`: `summarize_trace`, `trace_to_csv`.
 - `vehicles/base.py`: `Vehicle`, `register_vehicle`, `make_vehicle`. `vehicles/tyre.py`: `tyre_force_step`,
@@ -119,13 +130,17 @@ training runs, models and `worlds.json` results: do not touch it.
 **`models/` (bring your own model)**
 - `adapter.py`: `ModelAdapter`, `ModelError`, `validate_manifest`, `checked_action`.
 - `numpy_mlp.py`: `NumpyMLP`, `read_npz`, `load_mlp`, `load_mlp_bytes`.
-- `registry.py`: `ModelRegistry`, `check_compatible`, `env_dims`.
-- `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`. `policy_file.py`: `PolicyFile` (timeout guard).
+- `registry.py`: `ModelRegistry` (ids `npz:<stem>`, `run:<run>/latest` and `run:<run>/NN_label` from `runs/`
+  listings; npz entries carry their `.json` `record`), `check_compatible`, `env_dims`, `read_record`, `model_problem`.
+- `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`, `PathModel` (`path`, the path follower as expert).
+  `PROBLEMS` says when a built-in does not fit. `policy_file.py`: `PolicyFile` (timeout guard).
 - `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
 
 **`train/` (pure Python, no torch)**
 - `curriculum.py`: `Curriculum` (stages, rolling-success promotion, never back, `reset_options`, `save`/`load`),
   `STAGES`, `CLOSE_GOAL`, `WINDOW` 100, `THRESHOLD` 0.7.
+- `progress.py`: `summarize` (a run's `progress.jsonl`: curve of at most 500 points, stage changes, stage in plain
+  words, steps per second, time left), `stage_text`, `read_lines`.
 
 **`server/`**
 - `__main__.py`: CLI, `export-html` subcommand.
@@ -138,7 +153,9 @@ training runs, models and `worlds.json` results: do not touch it.
   `MapError`, `file_name`.
 - `demo.py`: `load_playlist`, `validate_playlist`. `export.py`: `export_html` (offline replay page).
 - `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`.
-- `training.py`: `TrainLauncher` (runs `scripts/train_junction.py` as a subprocess).
+- `training.py`: `TrainLauncher` (one subprocess at a time: `scripts/train_junction.py`, or `scripts/train_goal.py`
+  with `goal_request`'s whitelisted keys into `runs/app-<map slug>-<YYYYmmdd-HHMMSS>`; a goal run stops by its STOP
+  file), `goal_request`, `run_name`.
 - `static/`: the browser client (see "Client modules").
 
 ### Other folders
@@ -156,6 +173,8 @@ training runs, models and `worlds.json` results: do not touch it.
 - `scripts/export_model.py`: SB3 to `.npz`. `model_check.py`: end-to-end model check on a real server. `custom_check.py`:
   end-to-end custom map check (load, 200 path-follower steps). `demo_check.py`:
   end-to-end demo data check. `app_check.py`: starts the app with `--no-window` and fetches the page and every asset.
+  `train_check.py`: a fake goal training run through the API (start, progress, milestones, stop), then 100 steps of
+  its final milestone in a session.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
 - `custom_maps/`: saved custom maps (contents git-ignored by its own `.gitignore`).
@@ -356,29 +375,41 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 | POST `/api/custom/load` | `document`, `driver` (default `path`), `seed`: a session on it (`scene_id` `upload:<hash>`) |
 | GET `/api/custom/saved` | saved maps; `?file=<name>` one map's document |
 | POST `/api/custom/saved` | save a valid document (201 `file`; 409 when 200 are saved) |
-| POST `/api/train` | start junction training (`--allow-train` only) |
-| GET `/api/train/log` | status and log tail (`--allow-train` only) |
-| POST `/api/train/stop` | stop training (`--allow-train` only) |
+| POST `/api/train` | start junction training (`train_junction.py`) |
+| POST `/api/train/start` | start a goal run: `map` (a saved map file) or `junction: true`, `total_timesteps` (10,000 to 20,000,000, default 800,000), `n_envs` (1 to 8, default 4), `seed`; 202 |
+| GET `/api/train/status`, `/api/train/log` | status (`run`, `kind`, `map_name`, `running`, `stopping`, `returncode`) and log tail |
+| GET `/api/train/progress` | the goal run's summary (`train/progress.py`), or `{"run": null}` |
+| GET `/api/train/milestones` | the run's milestones as `run:` model ids, `latest`, and the journey's `scene`, `seed` 50000, `params` |
+| POST `/api/train/stop` | stop: a goal run at its next check by its STOP file, others at once |
 
-Eval spec: `models`, `scene`, `traffic_level`, `episodes` (default 20), `seed_start`, `world` D|R|E. The first model is
-the reference in comparisons.
+The `/api/train/*` routes answer 403 unless training is on: on in `python -m synthax.app` unless `--no-train`, off in
+`python -m synthax.server` unless `--allow-train`.
+
+Eval spec: `models`, `scene` or `map` (a saved map file; jitter 0.1, level seed = episode seed), `traffic_level`
+(junction only), `episodes` (default 20), `seed_start`, `world` D|R|E. The first model is the reference in comparisons.
 
 ## Client modules (`server/static`)
-`index.html` holds four screens behind hash routes (`#/home`, `#/car`, `#/drone`, `#/custom`), the top bar and the
-settings dialog. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
+`index.html` holds six screens behind hash routes (`#/home`, `#/car`, `#/drone`, `#/custom`, `#/train`,
+`#/journey`), the top bar, the settings dialog and the Train a bot dialog. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
 simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
 events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, `bots` (the Bots panel's drivers), `adopt` (the map
-editor hands over its session), plus `screen` and `quality` from the shell). `style.css`
-holds one dark theme. There is no training UI. Modules in `static/js`:
+editor hands over its session), plus `screen` and `quality` from the shell). Between modules: `train-open` (open the
+Train a bot dialog with `{ document }` or `{ junction: true }`), `compare` (load two models into the compare view with
+labels and a caption, and play) and `compare-done` (both sides finished). `style.css` holds one dark theme. Modules in
+`static/js`:
 
 `demoview.js` (entry point: demo view, replay, demo mode, keys, free-camera input, starts the dashboard and the
 shell), `shell.js` (DOM glue: screens, home tiles, previews, settings, the Car console, the Bots panel),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
-`#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open), `presets.js` (the three
+`#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
+plain words), `training.js` (durations, train request, times and steps in words, learning-curve geometry and drawing,
+colour checks), `journey.js` (milestone captions, pair sequencing, compare request, report card request),
+`trainview.js` (DOM of the Train a bot dialog, `#/train` and `#/journey`), `presets.js` (the three
 example maps), `router.js` (hash routes and
 the screen registry; later work adds a screen with `registerScreen`), `home.js` (tile colours with contrast checks,
-canvas icons, Drone preview), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers),
+canvas icons, Drone preview), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers, blank slots: trained bots newest
+first or Train a new one),
 `dashboard.js` (DOM code for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo
 picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, kerbs, buildings
 and window rows), `look.js` (sun lighting and distance fog), `renderer.js` (Canvas 2D painting, fixed 1920x1080 or
@@ -438,7 +469,9 @@ changes; Auto quality drops effects first, then 720p.
   server-chosen name.
 - The API never runs uploaded code. `policy:` paths are confined to `--policies`; SB3 files are pickles, so that folder
   is trusted.
-- Training is off by default and starts without a shell from whitelisted keys.
+- Training is off in the server unless `--allow-train` and on in the desktop app unless `--no-train`; it starts
+  without a shell from whitelisted keys (a saved map file from `custom_maps/` or the junction; steps, envs and seed
+  within caps), one run at a time. Run models load only as `.npz` through `run:` ids found in folder listings.
 
 ## How to run
 Python is the conda environment (PyBullet has no Windows wheel on PyPI):
@@ -495,6 +528,14 @@ $PY scripts/train_goal.py --junction --out runs/goal_junction_s0 --total-timeste
 $PY scripts/evaluate_goal.py --map custom_maps/narrow-gap-714a20d3.json --model models/goal_gap_s0.npz --episodes 200 --start-seed 60000
 $PY scripts/evaluate_goal.py --junction --model models/goal_junction_s0.npz --episodes 200 --start-seed 60000
 ```
+
+**Training from the app (03b)**: draw or open a map on `#/custom` and press Train a bot (or Train a bot for this
+junction in the Car console), pick Quick try (800,000 steps, about 10 min), Proper (3,500,000, about 40 min) or Long
+(15,000,000, a few hours); the estimates assume about 1,440 steps/s. The app saves the map, starts
+`train_goal.py --out runs/app-...` and opens `#/train`. Watch it now drives `latest.npz` in the live view; Learning
+journey replays the milestones on seed 50000 and grades the final one on 50 tries against random, do-nothing and the
+expert. A finished run exports `models/<run>.npz`, which the Bots panel offers to blank junction bots.
+`& $PY scripts/train_check.py` checks the whole flow with a fake trainer in about 5 s.
 
 Smoke runs (2026-12-05, 100,000 steps, 4 envs, seed 0, nothing else running): Narrow gap about 1,440 steps/s, the
 curriculum went a -> b -> c1 -> c2 (promotions at episodes 119, 219, 319; rolling stage success 0.12 to 0.63 in a,
@@ -588,4 +629,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-05, after 03a goal-only learner (commit `5475b8c` and the one adding this line).
+Last updated: 2026-12-06, after 03b training view (commits `72f8b73` to `8c99947` and the one adding this line).

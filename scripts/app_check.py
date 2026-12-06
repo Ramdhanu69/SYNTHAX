@@ -1,9 +1,9 @@
 """End-to-end check of the desktop app: ``python scripts/app_check.py``.
 
 Starts ``python -m synthax.app --no-window`` on a free port, fetches the page, checks that
-it has a screen for every route (#/home, #/car, #/drone, #/custom), and fetches every asset
-the routes need: the style sheet, the scripts and every ES module they import, each with
-its content type. Stops the app and exits 0 when everything resolves, else 1.
+it has a screen for every route (#/home, #/car, #/drone, #/custom, #/train, #/journey), and
+fetches every asset the routes need: the style sheet, the scripts and every ES module they
+import, each with its content type. Stops the app and exits 0 when everything resolves, else 1.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROUTES = ("home", "car", "drone", "custom")
+ROUTES = ("home", "car", "drone", "custom", "train", "journey")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
 STOP_TIMEOUT = 30.0  # s to wait for the app to exit
 _IMPORT = re.compile(r'^import \{[^}]*\} from "(\./[A-Za-z0-9_-]+\.js)";$', re.M)
