@@ -124,6 +124,17 @@ class DroneEnv(gym.Env):
         truncated = not terminated and self._steps >= self.max_steps
         return self._observation(), float(reward), terminated, truncated, self._info(success, crashed)
 
+    def clearance(self) -> float:
+        """Distance (m) from the drone's centre to the nearest obstacle box; inf without boxes."""
+        if not self.scene.boxes:
+            return math.inf
+        boxes = self.scene.boxes
+        lo = np.array([(b.center[0] - b.half[0], b.center[1] - b.half[1], b.z0) for b in boxes])
+        hi = np.array([(b.center[0] + b.half[0], b.center[1] + b.half[1], b.z1) for b in boxes])
+        position = np.asarray(self.world.state().position)
+        gap = np.maximum(np.maximum(lo - position, position - hi), 0.0)
+        return float(np.sqrt((gap * gap).sum(axis=1)).min())
+
     def _goal_distance(self) -> float:
         return float(np.linalg.norm(np.asarray(self.scene.goal) - np.asarray(self.world.state().position)))
 

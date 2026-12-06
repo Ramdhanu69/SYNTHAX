@@ -4,6 +4,8 @@ A job spec (``parse_spec``) is a JSON object with ``models`` (1 to ``MAX_MODELS`
 distinct model ids), and optional ``scene`` (a scene id, default ``junction``) or ``map``
 (the file name of a map saved in the server's ``custom_maps`` folder: each seed is then
 also the level seed of the map with ``MAP_JITTER``, as goal-only training ends),
+or a drone scene ``drone:<name>`` (``field_easy``, ``field_dense``, ``tunnel``; each seed is
+also the level seed, the world must be ``D``, and the model ``autopilot`` flies it too),
 ``traffic_level`` (junction only: 0 to 3, or null for levels 0 to 2 cycled by seed),
 ``episodes`` (1 to ``MAX_EPISODES`` per model, default 20), ``seed_start`` (default 0)
 and ``world`` (``D`` nominal, ``R`` randomization k = 1, ``E`` k = 3; default ``D``).
@@ -28,8 +30,12 @@ from typing import Any, Callable
 
 import numpy as np
 
+from synthax.drone.autopilot import Autopilot
+from synthax.drone.env import DroneEnv
+from synthax.drone.scenes import SCENES as DRONE_SCENES
+from synthax.drone.world import CONTROL_HZ as DRONE_HZ
 from synthax.eval.stats import bootstrap_mean_ci, permutation_p, wilson
-from synthax.models.adapter import ModelError
+from synthax.models.adapter import ModelAdapter, ModelError
 from synthax.sim.trace import TraceRecorder
 
 from .controls import MAX_SEED
@@ -45,6 +51,8 @@ WORLDS = {"D": None, "R": 1.0, "E": 3.0}  # randomization scale k
 OUTCOMES = ("success", "collision", "timeout", "error")
 EXACT_LIMIT = 4000  # label splits enumerated by permutation_p at most; beyond, the same p in closed form
 MAP_JITTER = 0.1  # m and rad: the start and obstacle jitter of saved maps, as scripts/train_goal.py's last stage
+DRONE_PREFIX = "drone:"
+AUTOPILOT = "autopilot"
 
 
 class JobError(ValueError):
@@ -111,8 +119,34 @@ def parse_spec(body: Any) -> JobSpec:
     return JobSpec(tuple(models), scene, level, episodes, seed_start, world, map_file)
 
 
+class AutopilotModel(ModelAdapter):
+    """The drone autopilot as a model: it plans on the scene of each episode and reads the drone's state."""
+
+    metadata = {"name": AUTOPILOT, "description": "The drone autopilot: plans a path and flies it.", "source": "builtin"}
+    action_dim = 4
+
+    def __init__(self, env: Any, seed: int) -> None:
+        if not isinstance(env.unwrapped, DroneEnv):
+            raise ModelError("autopilot: flies drones only")
+        self.env = env.unwrapped
+        self.reset()
+
+    def reset(self) -> None:
+        self.pilot = Autopilot(self.env.scene)
+
+    def act(self, obs: np.ndarray) -> np.ndarray:
+        return self.pilot.act(self.env.world.state())
+
+
 def make_job_env(spec: JobSpec, library: SceneLibrary, maps: CustomMaps | None = None) -> tuple[Any, bool]:
-    """The environment of a job, and whether the seed is also the level seed (junction, saved maps)."""
+    """The environment of a job, and whether the seed is also the level seed (junction, saved maps, drones)."""
+    if spec.scene.startswith(DRONE_PREFIX):
+        name = spec.scene[len(DRONE_PREFIX) :]
+        if name not in DRONE_SCENES:
+            raise JobError(f"scene: no drone scene {name[:80]!r}; expected one of {', '.join(DRONE_SCENES)}")
+        if spec.world != "D":
+            raise JobError("world: drone scenes have no randomization; use D")
+        return DroneEnv(name), True
     from synthax.env import EnvConfig
     from synthax.randomization import RandomizationConfig
     from synthax.sim.car_env import CarSceneEnv, junction_config
@@ -151,7 +185,11 @@ def run_episode(env: Any, factory: Callable[[Any, int], Any], seed: int, level_s
     obs, info = env.reset(seed=seed, options={"level_seed": level_seed})
     model = factory(env, seed)
     model.reset()
-    trace = TraceRecorder(env.scene.name, 1.0 / env.config.control_hz) if record else None
+    trace = None
+    if record and isinstance(env.unwrapped, DroneEnv):
+        trace = TraceRecorder(f"drone {env.scene.kind}", 1.0 / DRONE_HZ)
+    elif record:
+        trace = TraceRecorder(env.scene.name, 1.0 / env.config.control_hz)
     if trace:
         trace.record(env.world.snapshot(), info)
     total, steps, error, smallest = 0.0, 0, None, math.inf
@@ -268,6 +306,10 @@ class EvalJobs:
         self.jobs: dict[str, Job] = {}
         self.lock = threading.Lock()
 
+    def model(self, model_id: str) -> Any:
+        """The factory of a model id: the registry's, or the drone autopilot."""
+        return AutopilotModel if model_id == AUTOPILOT else self.factory(model_id)
+
     def running(self) -> Job | None:
         with self.lock:
             return next((j for j in self.jobs.values() if j.status == "running"), None)
@@ -275,7 +317,7 @@ class EvalJobs:
     def start(self, body: Any) -> Job:
         spec = parse_spec(body)
         try:
-            factories = {m: self.factory(m) for m in spec.models}
+            factories = {m: self.model(m) for m in spec.models}
         except ModelError as e:
             raise JobError(str(e)) from e
         env, level_is_seed = make_job_env(spec, self.library, self.maps)
@@ -333,7 +375,7 @@ class EvalJobs:
         if seed not in job.spec.seeds:
             raise JobError(f"seed: {seed} is not in job {jid} ({job.spec.seed_start} to {job.spec.seeds[-1]})")
         try:
-            factory = self.factory(model)
+            factory = self.model(model)
         except ModelError as e:
             raise JobError(str(e)) from e
         env, level_is_seed = make_job_env(job.spec, self.library, self.maps)

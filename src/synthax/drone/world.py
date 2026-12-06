@@ -175,6 +175,11 @@ class DroneWorld:
             rotation=rot,
         )
 
+    def snapshot(self) -> dict[str, tuple[float, float, float]]:
+        """The drone's ground pose, ``{"drone": (x, y, yaw)}``, as traces record bodies."""
+        s = self.state()
+        return {"drone": (s.position[0], s.position[1], s.attitude[2])}
+
     def contacts(self) -> tuple[str, ...]:
         """Names of the bodies the drone touches: ``"floor"``, ``"arena"`` or box ids."""
         names: dict[str, None] = {}

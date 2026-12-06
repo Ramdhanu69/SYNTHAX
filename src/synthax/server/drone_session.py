@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from synthax.drone.autopilot import Autopilot, box_distance
+from synthax.drone.autopilot import Autopilot
 from synthax.drone.env import DroneEnv
 from synthax.drone.scenes import SCENES, to_dict
 from synthax.drone.world import ARENA, CONTROL_HZ, FLOOR
@@ -139,23 +139,12 @@ class DroneSession(SimSession):
             self.level_seed = self.seed
             super().reset()
 
-    def _clearance(self, smallest: float) -> float:
-        scene = self.env.scene
-        lo = np.array([(b.center[0] - b.half[0], b.center[1] - b.half[1], b.z0) for b in scene.boxes]).reshape(-1, 3)
-        hi = np.array([(b.center[0] + b.half[0], b.center[1] + b.half[1], b.z1) for b in scene.boxes]).reshape(-1, 3)
-        now = float(box_distance(np.array([self.env.world.state().position]), lo, hi)[0])
-        return min(smallest, now)
-
-    def _snapshot(self) -> dict[str, tuple[float, float, float]]:
-        s = self.env.world.state()
-        return {"drone": (s.position[0], s.position[1], s.attitude[2])}
-
     def _on_reset(self) -> None:
         self.trace = TraceRecorder(f"drone {self.source.scene}", self.dt)
-        self.trace.record(self._snapshot(), self.info)
+        self.trace.record(self.env.world.snapshot(), self.info)
 
     def _on_step(self) -> None:
-        self.trace.record(self._snapshot(), self.info)
+        self.trace.record(self.env.world.snapshot(), self.info)
 
     def set_source(self, source: DroneSpec) -> None:
         with self.lock:
