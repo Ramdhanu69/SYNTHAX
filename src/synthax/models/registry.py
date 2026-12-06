@@ -8,15 +8,24 @@ Id                  Model
 ``policy-file``     the ``--policy-file`` of this server run, if any
 ``npz:<stem>``      ``<models_dir>/<stem>.npz`` (``NumpyMLP``); stems are letters,
                     digits, ``_`` and ``-``
+``run:<run>/<file>`` a training run's weights-only model in ``<runs_dir>/<run>``:
+                    ``latest`` (``latest.npz``) or a milestone ``NN_label``
+                    (``milestones/NN_label.npz``); not listed by ``entries``
 =================== ===========================================================
 
 The folder is created on first use with a ``.gitignore`` that ignores everything in it.
-An npz id is looked up in the folder listing, never joined onto a path. Uploads
+An npz or run id is looked up in folder listings, never joined onto a path. Uploads
 (``add``) are validated in memory and saved under a generated name, never the client's.
+
+Models whose manifest names ``Synthax-Goal-v0`` (goal-only cars) drive through
+``synthax.sim.goal_seat.GoalDriver``, which builds their own observation in any car
+environment. An npz entry carries ``record``: a few fields of the ``<stem>.json`` that
+``scripts/train_goal.py`` writes beside its export (map name, steps, ...), when there is one.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
@@ -32,7 +41,36 @@ from .policy_file import PolicyFile
 ModelFactory = Callable[[Any, int], ModelAdapter]
 NPZ_PREFIX = "npz:"
 POLICY_FILE = "policy-file"
+RUN_PREFIX = "run:"
+GOAL_ENV_ID = "Synthax-Goal-v0"
 _STEM = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_RUN_ID = re.compile(r"run:([A-Za-z0-9_-]{1,40})/(latest|[0-9]{2}_[a-z0-9_]{1,30})")
+RECORD_KEYS = ("map_name", "map", "steps", "stage", "stage_success", "seed", "created")
+MAX_RECORD = 64 * 1024  # bytes of a <stem>.json record read at most
+
+
+def read_record(path: Path) -> dict[str, Any] | None:
+    """The display fields of a model's ``.json`` record, or None."""
+    try:
+        if not path.is_file() or path.stat().st_size > MAX_RECORD:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return {k: data[k] for k in RECORD_KEYS if k in data} if isinstance(data, dict) else None
+
+
+def model_problem(model: NumpyMLP, env: Any) -> str | None:
+    """Why a loaded model cannot drive ``env`` (reset), or None."""
+    if model.manifest["env_id"] == GOAL_ENV_ID:
+        from synthax.sim.goal_seat import goal_problem
+
+        return goal_problem(model.manifest, env)
+    try:
+        check_compatible(model.manifest, *env_dims(env))
+    except ModelError as e:
+        return str(e)
+    return None
 
 
 def env_dims(env: Any) -> tuple[int, int]:
@@ -52,9 +90,12 @@ def check_compatible(manifest: dict[str, Any], obs_dim: int, action_dim: int) ->
 
 
 class ModelRegistry:
-    def __init__(self, models_dir: str | Path = "models", policy_file: PolicyFile | None = None) -> None:
+    def __init__(
+        self, models_dir: str | Path = "models", policy_file: PolicyFile | None = None, runs_dir: str | Path | None = None,
+    ) -> None:
         self.models_dir = Path(models_dir)
         self.policy_file = policy_file
+        self.runs_dir = Path(runs_dir) if runs_dir is not None else None
         self._cache: dict[Path, tuple[tuple[int, int], NumpyMLP | ModelError]] = {}
         self._lock = threading.Lock()
 
@@ -67,6 +108,16 @@ class ModelRegistry:
     def _files(self) -> dict[str, Path]:
         d = self.ensure_dir()
         return {NPZ_PREFIX + p.stem: p for p in sorted(d.glob("*.npz")) if p.is_file() and _STEM.fullmatch(p.stem)}
+
+    def _run_file(self, model_id: str) -> Path | None:
+        m = _RUN_ID.fullmatch(model_id)
+        if m is None or self.runs_dir is None or not self.runs_dir.is_dir():
+            return None
+        run = {p.name: p for p in self.runs_dir.iterdir() if p.is_dir()}.get(m.group(1))
+        folder = None if run is None else run if m.group(2) == "latest" else run / "milestones"
+        if folder is None or not folder.is_dir():
+            return None
+        return {p.name: p for p in folder.iterdir() if p.is_file()}.get(m.group(2) + ".npz")
 
     def _load(self, path: Path) -> NumpyMLP:
         """The model in a file, cached until the file changes; ``ModelError`` if invalid."""
@@ -88,7 +139,6 @@ class ModelRegistry:
 
     def entries(self, env: Any = None) -> list[dict[str, Any]]:
         """Every model with its metadata; with a (reset) ``env``, ``compatible`` and ``reason``."""
-        dims = env_dims(env) if env is not None else None
         out = []
 
         def fit(entry: dict[str, Any], problem: Callable[[], str | None]) -> dict[str, Any]:
@@ -108,15 +158,12 @@ class ModelRegistry:
                 out.append({"id": mid, "kind": "npz", "error": str(e)})
                 continue
 
-            def problem(model: NumpyMLP = model) -> str | None:
-                try:
-                    check_compatible(model.manifest, *dims)  # type: ignore[misc]
-                except ModelError as e:
-                    return str(e)
-                return None
-
             meta = {"activation": model.activation, "layers": model.metadata["layers"]}
-            out.append(fit({"id": mid, "kind": "npz", "name": model.manifest["name"], "manifest": model.manifest, **meta}, problem))
+            record = read_record(path.with_suffix(".json"))
+            if record is not None:
+                meta["record"] = record
+            entry = {"id": mid, "kind": "npz", "name": model.manifest["name"], "manifest": model.manifest, **meta}
+            out.append(fit(entry, lambda model=model: model_problem(model, env)))
         return out
 
     def factory(self, model_id: Any) -> ModelFactory:
@@ -130,10 +177,14 @@ class ModelRegistry:
             if self.policy_file is None:
                 raise ModelError("model: this server was started without --policy-file")
             return self.policy_file
-        path = self._files().get(model_id)
+        path = self._run_file(model_id) if model_id.startswith(RUN_PREFIX) else self._files().get(model_id)
         if path is None:
             raise ModelError(f"model: unknown id {model_id[:80]!r}")
         model = self._load(path)
+        if model.manifest["env_id"] == GOAL_ENV_ID:
+            from synthax.sim.goal_seat import GoalDriver
+
+            return lambda env, seed: GoalDriver(model, env, seed)
 
         def make(env: Any, seed: int) -> ModelAdapter:
             check_compatible(model.manifest, *env_dims(env))

@@ -143,10 +143,12 @@ class SimServer(ThreadingHTTPServer):
         allow_train: bool = False,
         train_command: list[str] | None = None,
         custom_dir: str | Path = "custom_maps",
+        runs_dir: str | Path = "runs",
     ) -> None:
         self.library = SceneLibrary(scenes_dir)
         self.custom_maps = CustomMaps(custom_dir)
-        self.models = ModelRegistry(models_dir, policy_file)
+        self.runs_dir = Path(runs_dir)
+        self.models = ModelRegistry(models_dir, policy_file, self.runs_dir)
         self.allow_train = allow_train
         self.training = TrainLauncher(train_command)
         self.evaljobs = EvalJobs(self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None)

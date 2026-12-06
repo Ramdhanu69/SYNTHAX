@@ -118,13 +118,15 @@ class SimSession:
             self._on_reset()
 
     def _attach_bot_models(self) -> None:
-        """Give each extra bot with a ``model:`` driver its policy (without ``bot_driver`` they wait)."""
+        """Give each extra bot with a ``model:`` driver its policy (without ``bot_driver`` they wait).
+        A policy with ``for_bot`` (a goal-only model) is given the bot, to observe from its seat."""
         if self.bot_driver is None:
             return
         for actor in self.env.actors:
             driver = getattr(actor, "driver", "")
             if driver.startswith("model:"):
-                actor.policy = self.bot_driver(driver)(self.env, self.seed)
+                policy = self.bot_driver(driver)(self.env, self.seed)
+                actor.policy = policy.for_bot(actor) if hasattr(policy, "for_bot") else policy
 
     def step(self, n: int = 1) -> int:
         """Run up to ``n`` control steps; stops at the end of the episode. Returns the steps run."""
