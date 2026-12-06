@@ -119,3 +119,17 @@ def test_bad_drone_requests_are_refused(live):
 def test_car_sessions_refuse_the_autopilot(live):
     status, body = live.call("POST", "/api/sessions", {"scene": "junction", "driver": "autopilot"})
     assert status == 400 and "autopilot" in body["error"]
+
+
+@pytest.mark.parametrize("name", ["drone3d", "droneconsole", "droneview"])
+def test_the_drone_modules_are_served_as_javascript(live, name):
+    status, headers, body = live.request("GET", f"/static/js/{name}.js")
+    assert status == 200 and headers["Content-Type"] == "text/javascript; charset=utf-8" and body.startswith(b"//")
+    assert headers["X-Content-Type-Options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    "path", ["/static/js/../js/drone3d.js", "/static/js/%2e%2e/droneview.js", "/static/js/drone3d.js%00.html", "/static/js/drone/droneview.js", "/static/js/droneconsole.mjs"],
+)
+def test_traversal_to_the_drone_modules_is_refused(live, path):
+    assert live.request("GET", path)[0] == 404

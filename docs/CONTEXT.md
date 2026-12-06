@@ -25,7 +25,6 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 - 01 app shell: `python -m synthax.app` (native window), home screen with Car bot / Drone bot / Custom tiles and hash
   routes, simple Car console (the old panels under Advanced), chase / cockpit / bird's-eye / free cameras, fixed 1080p
   backing store with quality tiers, the new look (sky glow, fog, lighting, kerbs, buildings, car models). `docs/app.md`.
-  Drone is a "coming soon" screen.
 - 02 custom maps and bots: parked and slow cars of the parking lot and lane change scenes now run; `PathFollower`;
   custom map documents (`scene/custom.py`) and `/api/custom/*`; the map editor on `#/custom` (tools, undo, snapping,
   three examples, Save / Open, Test it with the path follower, a model or random); extra junction bots (up to 4, drivers
@@ -42,6 +41,13 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   in plain words, speed, time left, Stop, Watch it now), the `#/journey` screen (milestones side by side in the compare
   view, 50-try report card) and blank junction bots given a trained bot. `scripts/train_check.py`. Only fake runs in
   tests; no real training was started from the app yet.
+- 04 minimal drone (`src/synthax/drone`): a quadrotor in PyBullet (thrust and body rates, inner rate loop), seeded
+  scenes (`field_easy`, `field_dense`, `tunnel`), a scripted autopilot (A* on a 0.25 m 3D grid, smoothing, speed
+  profile, cascaded control; no learning), `DroneEnv` (`Synthax-Drone-v0`, goal-only), drone sessions on the server
+  (autopilot, random, `model:<id>`), the `#/drone` screen in pseudo-3D (scene cards, Who flies?, Play / Pause /
+  Restart, speed, status line, altitude and speed readout, four cameras, seed under Advanced), drone eval jobs
+  (`drone:<scene>`, model `autopilot`), `scripts/evaluate_drone.py` and `scripts/drone_check.py`. Autopilot results
+  under "How to run". No drone model has been trained.
 
 **Running or pending**
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
@@ -55,7 +61,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 2. 02 Custom map editor, path follower, multiple bots at the junction: done.
 3. 03 Blank learner with staged training and a live training view: 03a (environment, curriculum, training,
    evaluation) and 03b (training view, learning journey, trained bots in blank slots) done.
-4. 04 Minimal drone.
+4. 04 Minimal drone: done.
 5. 05 Phase 5 verdict, README, demo script. Freeze on 13 December.
 
 ## Frozen zone (lifted 2026-12-05)
@@ -106,7 +112,7 @@ training runs, models and `worlds.json` results: do not touch it.
 - `scenarios/lane_change.py`: `generate_lane_change`. `scenarios/parking_lot.py`: `generate_parking_lot`.
 
 **`sim/`**
-- `__init__.py`: registers `Synthax-Scene-v0`, `Synthax-Junction-v0` and `Synthax-Goal-v0`.
+- `__init__.py`: registers `Synthax-Scene-v0`, `Synthax-Junction-v0`, `Synthax-Goal-v0` and `Synthax-Drone-v0`.
 - `scene_world.py`: `SceneWorld` (`load`, `actuate`, `step`, `raycast`, `contacts`, `despawn`, `snapshot`).
 - `scene_env.py`: `SceneEnv`, `FixedSceneSource`, `LevelSceneSource`, `as_scene_source`.
 - `car_env.py`: `CarSceneEnv`, `JunctionSource` (`extra_bots`), `junction_config` (40 s timeout).
@@ -136,6 +142,16 @@ training runs, models and `worlds.json` results: do not touch it.
   `PROBLEMS` says when a built-in does not fit. `policy_file.py`: `PolicyFile` (timeout guard).
 - `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
 
+**`drone/` (beside the car code; no learning)**
+- `world.py`: `DroneWorld` (own DIRECT client, 240 Hz with 8 substeps per 30 Hz step; floor, arena walls and ceiling,
+  boxes; action `(thrust, roll rate, pitch rate, yaw rate)` in [-1, 1], thrust 0 = hover; `state`, `snapshot`,
+  `contacts`, `collision` (the floor only after take-off), `raycast`), `Box3`, `DroneState`.
+- `scenes.py`: `DroneScene`, `obstacle_field(seed, density)`, `tunnel(seed)`, `SCENES`, `make_scene`, `validate`,
+  `to_dict`, `scene_hash`, `occupancy`, `reachable` (every scene is checked to have a free way through).
+- `autopilot.py`: `Autopilot(scene)` (`act(state)`, `status`, `path`, `waypoints`, `speeds`, `gaps`), `astar`,
+  `box_distance`.
+- `env.py`: `DroneEnv(scene)`: name, `DroneScene` or a source with `scene(level_seed)`; `clearance()`.
+
 **`train/` (pure Python, no torch)**
 - `curriculum.py`: `Curriculum` (stages, rolling-success promotion, never back, `reset_options`, `save`/`load`),
   `STAGES`, `CLOSE_GOAL`, `WINDOW` 100, `THRESHOLD` 0.7.
@@ -152,7 +168,10 @@ training runs, models and `worlds.json` results: do not touch it.
 - `custom_maps.py`: `CustomMaps` (saved custom maps in `custom_maps/`, names `<slug>-<8 hex>.json`, at most 200),
   `MapError`, `file_name`.
 - `demo.py`: `load_playlist`, `validate_playlist`. `export.py`: `export_html` (offline replay page).
-- `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`.
+- `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`, `AutopilotModel` (the drone
+  autopilot as the model `autopilot`).
+- `drone_session.py`: `DroneSession` (scene `drone`, `params` `{"scene"}`, seed = level seed), `drone_spec`,
+  `drone_driver`, `drone_frame`, `drone_status`.
 - `training.py`: `TrainLauncher` (one subprocess at a time: `scripts/train_junction.py`, or `scripts/train_goal.py`
   with `goal_request`'s whitelisted keys into `runs/app-<map slug>-<YYYYmmdd-HHMMSS>`; a goal run stops by its STOP
   file), `goal_request`, `run_name`.
@@ -174,13 +193,15 @@ training runs, models and `worlds.json` results: do not touch it.
   end-to-end custom map check (load, 200 path-follower steps). `demo_check.py`:
   end-to-end demo data check. `app_check.py`: starts the app with `--no-window` and fetches the page and every asset.
   `train_check.py`: a fake goal training run through the API (start, progress, milestones, stop), then 100 steps of
-  its final milestone in a session.
+  its final milestone in a session. `drone_check.py`: an autopilot flight of up to 600 steps through the API.
+- `scripts/evaluate_drone.py`: the autopilot and random on drone scenes, rates with Wilson intervals.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
 - `custom_maps/`: saved custom maps (contents git-ignored by its own `.gitignore`).
 - `tests/`: flat `test_*.py` files; `server_helpers.py` (`Live`: real server on a free port); `golden_phase2.json`,
   `layout_hashes.json`, `scene_hashes.json` (recorded hashes; do not re-record to make a test pass);
-  `tests/js/*.test.mjs` with `fakectx.mjs` and `junction_frame.json` (a level 3 junction scene and frame).
+  `tests/js/*.test.mjs` with `fakectx.mjs`, `junction_frame.json` (a level 3 junction scene and frame) and
+  `drone_frame.json` (a dense field and a tunnel in flight).
 - `docs/`: `app.md` (the desktop app), `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
   `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
   `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`,
@@ -194,6 +215,7 @@ training runs, models and `worlds.json` results: do not touch it.
 | `Synthax-Scene-v0` | `import synthax.sim` | `SceneEnv(scene_source, config)` | 900 steps |
 | `Synthax-Junction-v0` | `import synthax.sim` | `JunctionEnv(traffic_level, drive_side, perception, config)` | 1200 steps (40 s) |
 | `Synthax-Goal-v0` | `import synthax.sim` | `GoalEnv(scene_source, config, tracks)` | 10 s + 3 s per metre start to goal |
+| `Synthax-Drone-v0` | `import synthax.sim` | `DroneEnv(scene)` | 10 s + 2 s per metre start to goal |
 | not registered | construct directly | `CarSceneEnv(scene_source, config)` | `EnvConfig` (30 s unless `junction_config()`) |
 
 No `max_episode_steps` is registered; each env truncates itself. Physics 240 Hz, control 30 Hz.
@@ -280,6 +302,14 @@ Curriculum stages: custom maps a (goal 2 m, no obstacles), b (full distance), c1
 obstacles, a seeded subset), d (full map with 0.1 m / 0.1 rad jitter); junction a to d = traffic levels 0 to 3.
 Promotion when 70% of the stage's last 100 episodes succeed.
 
+### `DroneEnv`
+Goal-only: the observation (33 values in [-1, 1]) has 20 rays (16 level in the heading frame, up, down, 45 deg up and
+down ahead; / 5 m), the goal direction in the body frame (3), tanh(distance / 5 m), body velocity / 3 m/s (3), roll
+and pitch / (pi/2) and the previous action (4); never the autopilot's path. Reward progress - 0.01 - 10 on a crash + 10
+inside the 0.4 m goal ball. The level seed (reset option `level_seed`) picks the scene. `info`: `level_seed`,
+`scene_hash`, `success`, `collided`, `collided_with` (`floor`, `arena` or a box id), `distance_to_goal`,
+`episode_steps`, `max_steps`.
+
 ## Randomization, RNG streams and seeds
 | Parameter | Nominal | Training (k = 1) | Hard limits |
 | --- | --- | --- | --- |
@@ -346,7 +376,8 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
   `ModelError` pauses the session and sets `driver_error`.
 - Scene ids: `file:<stem>`, `level` (`seed`), `junction` (`seed` 40000, `traffic_level` 1, `drive_side` left,
   `extra_bots` [] of `oracle`, `path`, `blank`, `model:<id>`; too few free start slots answers 400),
-  `upload:<hex>` (memory only).
+  `upload:<hex>` (memory only), `drone` (`params` `{"scene": "field_easy" | "field_dense" | "tunnel"}`, the seed is
+  the level seed; drivers `autopilot`, `random`, `zero`, `model:<id>` when the model fits the drone).
 - Limits: 8 sessions, 600 s idle reap (checked on requests), JSON body 2 MiB, model upload 20 MiB (64 MiB unpacked), PNG
   plan 1024x1024 pixels in total, 32 uploaded scenes, speed 0.1 to 20, one eval job or one training run at a time, 4
   models and 200 episodes per job.
@@ -387,10 +418,16 @@ The `/api/train/*` routes answer 403 unless training is on: on in `python -m syn
 
 Eval spec: `models`, `scene` or `map` (a saved map file; jitter 0.1, level seed = episode seed), `traffic_level`
 (junction only), `episodes` (default 20), `seed_start`, `world` D|R|E. The first model is the reference in comparisons.
+A drone scene is `drone:<name>` (world D only, level seed = episode seed) and adds the model `autopilot`.
+
+Drone frames (`kind: "drone"`): `drone` (`position`, `attitude`, `velocity`, `speed`, `altitude`, `action`), `goal`,
+`arena`, `boxes`, `path` (the autopilot's, thinned), `driver_status` and `hud` (`speed`, `altitude`, `goal_distance`,
+`time`, `clearance`, `min_clearance`, `collided_with`, `success`, ...).
 
 ## Client modules (`server/static`)
 `index.html` holds six screens behind hash routes (`#/home`, `#/car`, `#/drone`, `#/custom`, `#/train`,
-`#/journey`), the top bar, the settings dialog and the Train a bot dialog. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
+`#/journey`), the top bar, the settings dialog and the Train a bot dialog. The Drone screen has its own canvas
+`#drone-view`, camera buttons, readout and panel. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
 simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
 events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, `bots` (the Bots panel's drivers), `adopt` (the map
@@ -400,7 +437,12 @@ labels and a caption, and play) and `compare-done` (both sides finished). `style
 `static/js`:
 
 `demoview.js` (entry point: demo view, replay, demo mode, keys, free-camera input, starts the dashboard and the
-shell), `shell.js` (DOM glue: screens, home tiles, previews, settings, the Car console, the Bots panel),
+shell), `shell.js` (DOM glue: screens, home tiles, settings, the Car console, the Bots panel),
+`drone3d.js` (the drone in pseudo-3D: floating boxes with undersides, the drone with arms and spinning rotor discs and
+a floor shadow, the path as a glowing ribbon, the goal ring, see-through tunnel walls, height ticks on pillars, floor
+grid; the drone's chase, cockpit, top-down and free cameras; at most 1200 items), `droneconsole.js` (scene cards, Who
+flies? options, seed parsing, speeds, session request, status line, readout), `droneview.js` (DOM of `#/drone`: its
+own session and stream, controls, cameras, drawing loop while the screen shows),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
 plain words), `training.js` (durations, train request, times and steps in words, learning-curve geometry and drawing,
@@ -408,11 +450,11 @@ colour checks), `journey.js` (milestone captions, pair sequencing, compare reque
 `trainview.js` (DOM of the Train a bot dialog, `#/train` and `#/journey`), `presets.js` (the three
 example maps), `router.js` (hash routes and
 the screen registry; later work adds a screen with `registerScreen`), `home.js` (tile colours with contrast checks,
-canvas icons, Drone preview), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers, blank slots: trained bots newest
+canvas icons), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers, blank slots: trained bots newest
 first or Train a new one),
 `dashboard.js` (DOM code for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo
-picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, kerbs, buildings
-and window rows), `look.js` (sun lighting and distance fog), `renderer.js` (Canvas 2D painting, fixed 1920x1080 or
+picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, raised boxes, kerbs,
+buildings and window rows), `look.js` (sun lighting and distance fog), `renderer.js` (Canvas 2D painting, fixed 1920x1080 or
 1280x720 backing store, letterbox, quality modes Auto / High / Fast stored in `localStorage`, effects tier, asphalt
 tile), `projection.js` (camera at any position, yaw, pitch and field of view; `lookAt`, `orbitCamera`,
 `screenToGround`), `camera.js` (follow rig; chase, cockpit, bird's-eye and free cameras; vehicle picking; damped mode
@@ -427,7 +469,8 @@ result rows, interval bar chart), `episodes.js` (failed-episode filtering and re
 point of the exported offline replay page; chase, cockpit and bird's-eye; free falls back to chase).
 
 **Performance**: `tests/js/perf.test.mjs` holds the junction draw-list build under 8 ms (median of 200; about 1.7 ms
-measured) and at most 1200 items (about 600). The demo view draws only while the Car screen shows and the picture
+measured) and at most 1200 items (about 600); `tests/js/drone3d.test.mjs` holds the same limits for the drone view
+in all four cameras. The demo view draws only while the Car screen shows and the picture
 changes; Auto quality drops effects first, then 720p.
 
 ## Model formats
@@ -494,6 +537,19 @@ scripts from the repository root; several defaults are relative.
 In bash, `PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe`. Rebuild the environment: `micromamba create
 -n .conda -c conda-forge python=3.11 pybullet gymnasium numpy pytest`, then `$PY -m pip install -e . --no-deps`.
 `.venv/` is empty and unused.
+
+**Drone (04)**
+
+```bash
+$PY scripts/drone_check.py                    # autopilot flight through the API on a free port
+$PY scripts/evaluate_drone.py                 # autopilot and random, seeds 60000 to 60099, all three scenes
+$PY scripts/evaluate_drone.py --episodes 20 --scenes tunnel --out runs/drone_eval.json
+```
+
+Results (2026-12-06, `scripts/evaluate_drone.py`, seeds 60000 to 60099, 100 per scene, Wilson 95%): the autopilot
+succeeds 100/100 on `field_easy`, `field_dense` and `tunnel` (success [96%, 100%], no collision, no timeout; mean
+465, 488 and 599 steps; closest approach of the drone's centre to a box 0.30, 0.29 and 0.22 m, the drone's half
+diagonal being 0.17 m). Random crashes 100/100 in each (mean about 50 steps). The whole run takes about 4 minutes.
 
 **Phase 5**
 ```bash
@@ -626,7 +682,9 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
   looks the same at every window size.
 - Goal-only learner: no route, path errors or speed input in the observation; new files beside the existing envs, so
   every recorded hash and the junction digest stay the same.
+- Drone: a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
+  with an inner rate loop rather than four motor forces.
 
 ---
 
-Last updated: 2026-12-06, after 03b training view (commits `72f8b73` to `8c99947` and the one adding this line).
+Last updated: 2026-12-06, after 04 minimal drone (commits `696398b` to `8dda07d` and the one adding this line).
