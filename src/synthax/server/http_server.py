@@ -11,7 +11,9 @@ Route                                       Answer
                                             scenes folder has none; 500 if it is broken)
 ``POST /api/sessions``                     201 ``{"id", "scene", "frame"}``; body ``{"scene": id,
                                             "params": {...}, "seed": int, "driver": name}``
-                                            (only ``scene`` is required)
+                                            (only ``scene`` is required; scene ``drone``
+                                            makes a ``drone_session`` with its own drivers
+                                            and frames)
 ``GET /api/sessions/<id>``                  ``{"id", "scene", "frame"}``
 ``GET /api/sessions/<id>/frame``            the current frame (``synthax.server.frames``)
 ``POST /api/sessions/<id>/control``         ``{"frame"}`` after a command (``controls``)
@@ -99,6 +101,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+from synthax.drone.env import DroneEnv
 from synthax.models.adapter import ModelError
 from synthax.models.numpy_mlp import MAX_FILE as MAX_MODEL_FILE
 from synthax.models.policy_file import PolicyFile
@@ -111,6 +114,7 @@ from .controls import MAX_SEED, apply_command, parse_command
 from .custom_maps import MAX_DOCUMENT, CustomMaps, MapError
 from .demo import PlaylistError, load_playlist
 from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, make_driver, model_driver
+from .drone_session import DRONE_SCENE_ID, DroneSession, drone_driver, drone_spec
 from .evaljobs import EvalJobs, JobError
 from .frames import make_frame, scene_payload
 from .library import LibraryError, SceneLibrary, describe
@@ -212,11 +216,14 @@ class SimServer(ThreadingHTTPServer):
 
     def model_list(self, scene_id: str) -> dict[str, Any]:
         """The models, with their fit to a scene's environment (built and reset once)."""
-        try:
-            source = self.library.resolve(scene_id)
-        except LibraryError as e:
-            raise ApiError(400, str(e)) from e
-        env, level_seed = make_env(source)
+        if scene_id == DRONE_SCENE_ID:
+            env, level_seed = DroneEnv(), 0
+        else:
+            try:
+                source = self.library.resolve(scene_id)
+            except LibraryError as e:
+                raise ApiError(400, str(e)) from e
+            env, level_seed = make_env(source)
         try:
             env.reset(seed=0, options={"level_seed": level_seed})
             obs_dim, action_dim = env_dims(env)
@@ -292,10 +299,14 @@ class SimServer(ThreadingHTTPServer):
             if len(self.sessions) >= self.max_sessions:
                 raise ApiError(503, f"too many sessions (at most {self.max_sessions}); delete one first")
         try:
-            source = self.library.resolve(body["scene"], params)
-            factory = self.resolve_driver(driver)
-            session = SimSession(source, seed=seed, driver=factory, driver_name=driver, bot_driver=self.resolve_driver)
-        except ValueError as e:  # LibraryError, DriverError, no free start slot for an extra bot
+            if body["scene"] == DRONE_SCENE_ID:
+                factory = drone_driver(driver, self.models)
+                session = DroneSession(drone_spec(params), seed=seed, driver=factory, driver_name=driver)
+            else:
+                source = self.library.resolve(body["scene"], params)
+                factory = self.resolve_driver(driver)
+                session = SimSession(source, seed=seed, driver=factory, driver_name=driver, bot_driver=self.resolve_driver)
+        except ValueError as e:  # LibraryError, DriverError, DroneParamsError, no free start slot for an extra bot
             raise ApiError(400, str(e)) from e
         sid = secrets.token_hex(8)
         with self.sessions_lock:
@@ -560,8 +571,12 @@ class Handler(BaseHTTPRequestHandler):
             disposition = {"Content-Disposition": f'attachment; filename="{filename}"'}
             return self.send_bytes(200, data, "application/json; charset=utf-8", disposition)
         command = self.read_json()
+        if isinstance(session, DroneSession):
+            resolve = lambda name: drone_driver(name, server.models)  # noqa: E731
+        else:
+            resolve = server.resolve_driver
         try:
-            apply_command(session, parse_command(command), server.resolve_driver)
+            apply_command(session, parse_command(command), resolve)
         except ValueError as e:  # ControlError, DriverError
             raise ApiError(400, str(e)) from e
         return self.send_json(200, {"frame": make_frame(session)})

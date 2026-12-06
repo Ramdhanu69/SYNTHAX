@@ -180,7 +180,11 @@ def overlays(scene: Scene) -> dict[str, Any]:
 
 def scene_payload(scene: Scene) -> dict[str, Any]:
     """What a viewer needs to draw the static scene: bounds, every solid (walls first), paths,
-    and the demo view's ``overlays``."""
+    and the demo view's ``overlays``. A drone scene gives ``name`` and ``drone`` (its plain form)."""
+    if not isinstance(scene, Scene):
+        from synthax.drone.scenes import to_dict
+
+        return {"name": f"drone {scene.kind}", "drone": to_dict(scene)}
     return {
         "name": scene.name,
         "description": scene.description,
@@ -195,6 +199,10 @@ def scene_payload(scene: Scene) -> dict[str, Any]:
 
 def make_frame(session: Any) -> dict[str, Any]:
     """The frame of a ``SimSession`` now. Reads the world; changes nothing."""
+    if getattr(session, "kind", None) == "drone":
+        from .drone_session import drone_frame
+
+        return drone_frame(session)
     with session.lock:
         env = session.env
         world, scene, c = env.world, env.scene, env.config
