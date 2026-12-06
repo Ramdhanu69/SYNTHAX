@@ -90,6 +90,20 @@ export function prism(cam, footprint, z0, z1, style, order = 0, depth = undefine
   return items;
 }
 
+// A box that may float above the ground (a roof block, the top bar of a ring): the prism from z0
+// to z1, and its underside when the camera is below it.
+export function elevatedBox(cam, footprint, z0, z1, style, order = 0, depth = undefined) {
+  const [cx, cy] = centroid(footprint);
+  depth ??= toCamera(cam, [cx, cy, (z0 + z1) / 2])[2];
+  const items = prism(cam, footprint, z0, z1, style, order, depth);
+  if (cam.z < z0) {
+    const p = projectPolygon(cam, footprint.map(([x, y]) => [x, y, z0]));
+    const fill = style.color ? shade(style.color, lightFactor(0, 0, -1)) : style.side;
+    if (p) items.push({ kind: "poly", layer: LAYER.SOLID, depth, order: order + 0.5, pts: p.pts, fill, stroke: style.stroke, edge: style.edge, alpha: style.alpha });
+  }
+  return items;
+}
+
 // A polyline `width` metres wide as one ground quad per segment.
 export function strip(points, width) {
   const quads = [];

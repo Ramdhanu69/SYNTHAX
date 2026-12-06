@@ -27,8 +27,7 @@
     <a class="tile" id="tile-drone" href="#/drone">
       <canvas class="tile-icon" width="96" height="96" aria-hidden="true"></canvas>
       <span class="tile-title">Drone bot</span>
-      <span class="tile-text">A small drone that takes off, flies to a pad and lands.</span>
-      <span class="tile-badge">Coming soon</span>
+      <span class="tile-text">Watch a small drone fly through pillars and tunnels to its goal, on autopilot or a trained model.</span>
     </a>
     <a class="tile" id="tile-custom" href="#/custom">
       <canvas class="tile-icon" width="96" height="96" aria-hidden="true"></canvas>
@@ -38,20 +37,37 @@
   </div>
   <p class="hint">Tab moves between the tiles; Enter opens one.</p>
 </section>
-<section id="screen-drone" class="screen info" aria-labelledby="drone-title" hidden>
-  <div class="info-card">
-    <canvas id="drone-preview" width="480" height="240" aria-label="Preview: a drone takes off, flies to a pad and lands"></canvas>
-    <div class="info-text">
-      <span class="tile-badge">Coming soon</span>
-      <h2 id="drone-title" tabindex="-1">Drone bot</h2>
-      <p>A small four-rotor drone that takes off, flies to a landing pad and lands, while gusts of wind push it around.</p>
-      <ul>
-        <li>Watch an expert pilot fly it.</li>
-        <li>Let a trained model fly it, and see how it copes with wind it never felt in training.</li>
-      </ul>
-      <a class="button" href="#/home">Back to home</a>
+<section id="screen-drone" class="screen drone" aria-labelledby="drone-title" hidden>
+  <h2 id="drone-title" class="visually-hidden" tabindex="-1">Drone bot</h2>
+  <section id="drone-stage">
+    <canvas id="drone-view" aria-label="The drone and its surroundings, seen from the chosen camera"></canvas>
+    <div id="drone-cams" role="group" aria-label="Camera"></div>
+    <p id="drone-cam-hint" hidden>Drag to turn, wheel to zoom</p>
+    <dl id="drone-hud" aria-label="Flight readout">
+      <dt>Altitude</dt><dd id="drone-alt">0.0 m</dd>
+      <dt>Speed</dt><dd id="drone-speed">0.0 m/s</dd>
+      <dt>Time</dt><dd id="drone-time">0.0 s</dd>
+    </dl>
+  </section>
+  <aside id="drone-panel">
+    <h3>Pick a scene</h3>
+    <div id="drone-scenes" class="cards"></div>
+    <h3>Who flies?</h3>
+    <label>Pilot <select id="drone-driver"></select></label>
+    <div class="big-buttons">
+      <button id="drone-play" type="button">Play</button>
+      <button id="drone-pause" type="button">Pause</button>
+      <button id="drone-restart" type="button">Restart</button>
     </div>
-  </div>
+    <label>Speed <select id="drone-speed-pick"></select></label>
+    <p id="drone-status" class="plain-status" role="status">Getting ready</p>
+    <details id="drone-advanced">
+      <summary>Advanced</summary>
+      <label>Seed <input id="drone-seed" type="text" inputmode="numeric" maxlength="10"></label>
+      <button id="drone-seed-go" type="button">Fly this seed</button>
+      <p class="hint">Each seed builds a different layout of the chosen scene.</p>
+    </details>
+  </aside>
 </section>
 <section id="screen-custom" class="screen custom" aria-labelledby="custom-title" hidden>
   <h2 id="custom-title" class="visually-hidden" tabindex="-1">Custom map editor</h2>

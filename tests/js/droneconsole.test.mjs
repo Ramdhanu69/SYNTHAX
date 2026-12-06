@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  DRONE_SCENES, MAX_SEED, SPEEDS, driverOptions, hudText, parseSeed, sessionRequest, speedLabel, statusLine,
+} from "../../src/synthax/server/static/js/droneconsole.js";
+
+const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
+const html = readFileSync(new URL("index.html", STATIC), "utf8");
+const view = readFileSync(new URL("js/droneview.js", STATIC), "utf8");
+
+test("the three scene cards name the server's drone scenes", () => {
+  assert.deepEqual(DRONE_SCENES.map((s) => s.id), ["field_easy", "field_dense", "tunnel"]);
+  assert.deepEqual(DRONE_SCENES.map((s) => s.title), ["Obstacle field, easy", "Obstacle field, dense", "Tunnel"]);
+  assert.ok(DRONE_SCENES.every((s) => s.text.length > 10));
+});
+
+test("who flies: the autopilot, models that fit the drone, then random", () => {
+  assert.deepEqual(driverOptions([]), [
+    { value: "autopilot", label: "Autopilot" },
+    { value: "", label: "A trained model (none fits the drone yet)", disabled: true },
+    { value: "random", label: "Random" },
+  ]);
+  const models = [
+    { id: "random", kind: "builtin", compatible: true },
+    { id: "oracle", kind: "builtin", compatible: false },
+    { id: "npz:hover", kind: "npz", name: "hover", compatible: true },
+    { id: "npz:carbot", kind: "npz", name: "carbot", compatible: false },
+  ];
+  assert.deepEqual(driverOptions(models).map((o) => o.value), ["autopilot", "model:npz:hover", "random"]);
+  assert.equal(driverOptions(models)[1].label, "A trained model: hover");
+});
+
+test("the seed box takes whole numbers from 0 to the largest seed", () => {
+  assert.equal(parseSeed("12"), 12);
+  assert.equal(parseSeed(" 7 "), 7);
+  assert.equal(parseSeed(String(MAX_SEED)), MAX_SEED);
+  for (const bad of ["", "-1", "1.5", "abc", "1e3", String(MAX_SEED + 1), null]) assert.equal(parseSeed(bad), null, String(bad));
+});
+
+test("a session request for the server, speeds and their labels", () => {
+  assert.deepEqual(sessionRequest("tunnel", 4, "autopilot"), { scene: "drone", params: { scene: "tunnel" }, seed: 4, driver: "autopilot" });
+  assert.deepEqual(SPEEDS.map(speedLabel), ["Half speed", "Real time", "2x faster", "4x faster"]);
+});
+
+test("the status line and the readout in plain words", () => {
+  assert.equal(statusLine(null), "Getting ready");
+  assert.equal(statusLine({ driver_status: "slowing for a gap" }), "Slowing for a gap");
+  assert.equal(statusLine({ driver_status: "crashed into an obstacle", done: true }), "Crashed into an obstacle");
+  assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 0 }), "Ready: press Play");
+  assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 5 }), "Paused");
+  assert.equal(statusLine({ driver_status: "", done: false, running: true, driver: "random" }), "Flying at random");
+  assert.equal(statusLine({ driver_status: "", done: true }), "Finished");
+  assert.deepEqual(hudText({ hud: { altitude: 1.234, speed: 0.06, time: 12.04 } }), { altitude: "1.2 m", speed: "0.1 m/s", time: "12.0 s" });
+});
+
+test("the page has every element the Drone screen looks up, and the shell starts it", () => {
+  const ids = [...view.matchAll(/\$\("([\w-]+)"\)/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 14);
+  for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
+  const shell = readFileSync(new URL("js/shell.js", STATIC), "utf8");
+  assert.match(shell, /import \{ startDrone \} from "\.\/droneview\.js"/);
+  assert.match(shell, /screen\("drone", startDrone\(doc, win\)\)/);
+  assert.ok(!html.includes("Coming soon"));
+});

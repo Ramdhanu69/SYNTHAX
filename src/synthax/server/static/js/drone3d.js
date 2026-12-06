@@ -1,0 +1,213 @@
+// The Drone screen's pseudo-3D picture, from a drone frame (server/drone_session.py): the arena
+// floor with a grid, boxes standing or floating (pillars, walls, blocks, rings; tunnel walls as
+// see-through prisms) with height ticks, the autopilot's path as a glowing ribbon in the air, the
+// goal ring over its pad, and the drone (body, four arms, spinning rotor discs, a soft shadow on
+// the floor below). Cameras: chase, cockpit, bird's-eye (top-down) and free orbit. Pure, no DOM.
+
+import { LAYER, boxFootprint, circleFootprint, elevatedBox, groundPoly, sortItems } from "./drawlist.js";
+import { horizonY, makeCamera, orbitCamera, projectPolygon, projectSegment, scaleAt, toCamera } from "./projection.js";
+import { applyFog, lightFactor, shade } from "./look.js";
+import { renderView } from "./renderer.js";
+
+export const DRONE_LOOK = {
+  sky: "#060a12", skyGlow: "#2e3f5a", horizonGround: "#161d29",
+  fog: { color: "#26354a", near: 6, far: 26, max: 0.65 },
+  floor: "#1a2230", grid: "#2b3648", gridMajor: "#3d4b63", border: "#6a7a94",
+  pillar: "#8a93a6", wall: "#a3875f", block: "#b0705a", ring: "#e0a83c", tunnel: "#6f8fb3", tick: "#e8edf5", edge: "#0b0f16",
+  path: "#4fd1ff", goal: "#7dff9a", pad: "#24553a",
+  body: "#e3e8f0", canopy: "#c7a6ff", arm: "#4a5263", front: "#ff8a4c", back: "#d6ddea", blade: "#f4f7fb", shadow: "#000000",
+};
+
+export const DRONE_ITEM_CAP = 1200;
+export const TUNNEL_ALPHA = 0.3;
+export const TICK_STEP = 0.5; // m between height ticks; every second one is bold
+export const TICK_RANGE = 10; // m: boxes farther away get no ticks
+export const ARM = 0.12; // m, centre to rotor (synthax.drone.world.ARM)
+export const ROTOR = 0.05; // m, rotor disc radius
+export const SPIN = 40; // rad/s of the drawn blades
+
+export const DRONE_CHASE = { back: 2.2, up: 0.55, pitch: 0.3, fov: 1.05 };
+export const DRONE_COCKPIT = { forward: 0.16, up: 0.02, pitch: 0.12, fov: 1.25 };
+export const DRONE_TOP = { up: 8, fov: 1.0 };
+export const DRONE_FREE_DIST = 4; // m, the free orbit's first distance
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+
+// Body to world rotation of (roll, pitch, yaw): Rz(yaw) Ry(pitch) Rx(roll), as PyBullet's Euler angles.
+export function rotation([roll, pitch, yaw]) {
+  const cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  return [
+    [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+    [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+    [-sp, cp * sr, cp * cr],
+  ];
+}
+
+export function rotate(R, v) {
+  return [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+}
+
+// A box of the drone in its body frame (centre c, half axes u, v, w): the faces facing the camera,
+// lit, each ordered by its own depth so the model's parts paint far to near.
+function bodyBox(cam, pos, R, c, axes, color, depth, edge) {
+  const items = [];
+  const world = (p) => add(pos, rotate(R, p));
+  for (let k = 0; k < 3; k++) {
+    const axis = axes[k], o1 = axes[(k + 1) % 3], o2 = axes[(k + 2) % 3];
+    for (const s of [1, -1]) {
+      const n = rotate(R, scale(axis, s)), fc = world(add(c, scale(axis, s)));
+      if (n[0] * (cam.x - fc[0]) + n[1] * (cam.y - fc[1]) + n[2] * (cam.z - fc[2]) <= 0) continue;
+      const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => world(add(add(add(c, scale(axis, s)), scale(o1, a)), scale(o2, b))));
+      const p = projectPolygon(cam, corners);
+      if (p) items.push({ kind: "poly", layer: LAYER.SOLID, depth, order: -p.depth, pts: p.pts, fill: shade(color, lightFactor(...n)), edge });
+    }
+  }
+  return items;
+}
+
+// The drone model at its pose; `t` (s) turns the blades. Rotors on the nose side are `front`-coloured.
+export function droneItems(cam, drone, look, t = 0, sides = 10) {
+  const pos = drone.position, R = rotation(drone.attitude);
+  const depth = toCamera(cam, pos)[2];
+  const items = [];
+  const z = Math.max(0, pos[2]), fade = Math.max(0.25, 1 - z / 4);
+  for (const [r, alpha] of [[0.22 + 0.06 * z, 0.16 * fade], [0.13 + 0.03 * z, 0.3 * fade]]) {
+    items.push(groundPoly(cam, circleFootprint(pos[0], pos[1], r, 16), { fill: look.shadow, alpha }, LAYER.MARKING, 0.002));
+  }
+  items.push(...bodyBox(cam, pos, R, [0, 0, 0], [[0.055, 0, 0], [0, 0.04, 0], [0, 0, 0.022]], look.body, depth, look.edge));
+  items.push(...bodyBox(cam, pos, R, [0.01, 0, 0.03], [[0.03, 0, 0], [0, 0.022, 0], [0, 0, 0.008]], look.canopy, depth, look.edge));
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2, d = [Math.cos(a), Math.sin(a), 0], across = [-Math.sin(a), Math.cos(a), 0];
+    const hub = scale(d, ARM);
+    items.push(...bodyBox(cam, pos, R, scale(d, ARM / 2), [scale(d, ARM / 2), scale(across, 0.009), [0, 0, 0.006]], look.arm, depth));
+    items.push(...bodyBox(cam, pos, R, add(hub, [0, 0, 0.01]), [[0.013, 0, 0], [0, 0.013, 0], [0, 0, 0.012]], look.arm, depth));
+    const top = add(hub, [0, 0, 0.026]), centre = add(pos, rotate(R, top));
+    const ring = Array.from({ length: sides }, (_, k) => {
+      const th = (2 * Math.PI * k) / sides;
+      return add(pos, rotate(R, add(top, [ROTOR * Math.cos(th), ROTOR * Math.sin(th), 0])));
+    });
+    const disc = projectPolygon(cam, ring), own = toCamera(cam, centre)[2];
+    if (disc) items.push({ kind: "poly", layer: LAYER.SOLID, depth, order: -own + 1e-3, pts: disc.pts, fill: d[0] > 0 ? look.front : look.back, alpha: 0.35 });
+    const phi = SPIN * t * (i % 2 ? 1 : -1) + i, tip = [ROTOR * 0.95 * Math.cos(phi), ROTOR * 0.95 * Math.sin(phi), 0];
+    const blade = projectSegment(cam, add(pos, rotate(R, add(top, tip))), add(pos, rotate(R, add(top, scale(tip, -1)))));
+    if (blade) {
+      const width = Math.min(6, Math.max(1, 0.01 * scaleAt(cam, own)));
+      items.push({ kind: "line", layer: LAYER.SOLID, depth, order: -own + 2e-3, pts: blade.pts, stroke: look.blade, width, alpha: 0.9 });
+    }
+  }
+  return items.filter(Boolean);
+}
+
+// Height ticks on the sides of a box that face the camera: a line every TICK_STEP m.
+function tickItems(cam, fp, z0, z1, look, depth) {
+  const items = [];
+  for (let z = Math.ceil((z0 + 1e-6) / TICK_STEP) * TICK_STEP; z < z1 - 1e-6; z += TICK_STEP) {
+    for (let i = 0; i < fp.length; i++) {
+      const a = fp[i], b = fp[(i + 1) % fp.length], ex = b[0] - a[0], ey = b[1] - a[1];
+      if (ey * (cam.x - a[0]) - ex * (cam.y - a[1]) <= 0) continue;
+      const len = Math.hypot(ex, ey), ox = (ey / len) * 0.004, oy = (-ex / len) * 0.004; // just off the face
+      const seg = projectSegment(cam, [a[0] + ox, a[1] + oy, z], [b[0] + ox, b[1] + oy, z]);
+      const bold = Math.abs(z / (2 * TICK_STEP) - Math.round(z / (2 * TICK_STEP))) < 1e-6;
+      if (seg) items.push({ kind: "line", layer: LAYER.SOLID, depth, order: 0.6, pts: seg.pts, stroke: look.tick, width: bold ? 2 : 1, alpha: bold ? 0.7 : 0.4 });
+    }
+  }
+  return items;
+}
+
+// One scene box: an elevated prism coloured by kind (tunnel walls see-through, without ticks).
+export function boxItems(cam, box, look) {
+  const fp = boxFootprint(box.center[0], box.center[1], box.half[0], box.half[1]);
+  const depth = toCamera(cam, [box.center[0], box.center[1], (box.z0 + box.z1) / 2])[2];
+  const tunnel = box.kind === "tunnel";
+  const style = tunnel ? { color: look.tunnel, alpha: TUNNEL_ALPHA } : { color: look[box.kind] || look.pillar, edge: look.edge };
+  const items = elevatedBox(cam, fp, box.z0, box.z1, style, 0, depth);
+  if (!tunnel && Math.hypot(box.center[0] - cam.x, box.center[1] - cam.y) < TICK_RANGE) items.push(...tickItems(cam, fp, box.z0, box.z1, look, depth));
+  return items;
+}
+
+function lineItem(cam, a, b, stroke, width, layer = LAYER.MARKING, extra = {}) {
+  const seg = projectSegment(cam, a, b);
+  return seg && { kind: "line", layer, depth: seg.depth, order: 0, pts: seg.pts, stroke, width, ...extra };
+}
+
+// The arena floor, a 1 m grid (every 5 m bolder) and its border.
+export function floorItems(cam, arena, look) {
+  const [sx, sy] = arena;
+  const items = [groundPoly(cam, [[0, 0], [sx, 0], [sx, sy], [0, sy]], { fill: look.floor })];
+  for (let x = 1; x < sx - 1e-6; x += 1) items.push(lineItem(cam, [x, 0, 0], [x, sy, 0], x % 5 ? look.grid : look.gridMajor, 1));
+  for (let y = 1; y < sy - 1e-6; y += 1) items.push(lineItem(cam, [0, y, 0], [sx, y, 0], y % 5 ? look.grid : look.gridMajor, 1));
+  const c = [[0, 0, 0], [sx, 0, 0], [sx, sy, 0], [0, sy, 0]];
+  for (let i = 0; i < 4; i++) items.push(lineItem(cam, c[i], c[(i + 1) % 4], look.border, 2));
+  return items.filter(Boolean);
+}
+
+// The planned path as a glowing ribbon in the air: one line per segment, thinner with distance.
+export function pathItems(cam, path, look) {
+  const items = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const seg = projectSegment(cam, path[i], path[i + 1]);
+    if (!seg) continue;
+    const width = Math.min(14, Math.max(1.5, 0.035 * scaleAt(cam, seg.depth)));
+    items.push({ kind: "line", layer: LAYER.SOLID, depth: seg.depth, order: 0, pts: seg.pts, stroke: look.path, width, alpha: 0.8, glow: look.path });
+  }
+  return items;
+}
+
+// The goal: a glowing ring at its height, a pad on the floor below and a dashed stem between.
+export function goalItems(cam, goal, look, segments = 24) {
+  const [gx, gy, gz] = goal.position, r = goal.radius;
+  const items = [groundPoly(cam, circleFootprint(gx, gy, r, segments), { fill: look.pad }, LAYER.MARKING, 0.003)];
+  items.push(lineItem(cam, [gx, gy, 0], [gx, gy, gz], look.goal, 1.5, LAYER.SOLID, { dash: [6, 6], alpha: 0.6 }));
+  const ring = circleFootprint(gx, gy, r, segments);
+  for (let i = 0; i < segments; i++) {
+    const a = ring[i], b = ring[(i + 1) % segments];
+    const seg = projectSegment(cam, [a[0], a[1], gz], [b[0], b[1], gz]);
+    if (seg) {
+      const width = Math.min(10, Math.max(1.5, 0.03 * scaleAt(cam, seg.depth)));
+      items.push({ kind: "line", layer: LAYER.SOLID, depth: seg.depth, order: 0, pts: seg.pts, stroke: look.goal, width, glow: look.goal });
+    }
+  }
+  return items.filter(Boolean);
+}
+
+// Keep the `cap` nearest items, in their order.
+export function capItems(items, cap = DRONE_ITEM_CAP) {
+  if (items.length <= cap) return items;
+  const keep = new Set(items.map((it, i) => [it.depth, i]).sort((a, b) => a[0] - b[0]).slice(0, cap).map(([, i]) => i));
+  return items.filter((_, i) => keep.has(i));
+}
+
+// The whole picture of a frame through a camera, fogged, sorted and capped.
+export function buildDroneItems(cam, frame, look, tier, t = 0) {
+  const items = [
+    ...floorItems(cam, frame.arena, look),
+    ...frame.boxes.flatMap((b) => boxItems(cam, b, look)),
+    ...pathItems(cam, frame.path, look),
+    ...goalItems(cam, frame.goal, look),
+    ...droneItems(cam, frame.drone, look, t, tier.sides),
+  ];
+  if (look.fog) applyFog(items, look.fog, [LAYER.MARKING, LAYER.SOLID]);
+  return capItems(sortItems(items));
+}
+
+// The camera of a mode (viewmode.CAMERAS) for a drone: `follow` is camera.js's smoothed follow of
+// the drone's ground position and heading; `free` is { tx, ty, tz, dist, yaw, pitch }.
+export function droneCamera(kind, drone, follow, free, width, height) {
+  const [x, y, z] = drone.position, yaw = drone.attitude[2];
+  if (kind === "cockpit") {
+    const c = DRONE_COCKPIT;
+    return makeCamera({ x: x + c.forward * Math.cos(yaw), y: y + c.forward * Math.sin(yaw), z: z + c.up, yaw, pitch: c.pitch, fov: c.fov, near: 0.02, width, height });
+  }
+  if (kind === "bird") return makeCamera({ x: follow.x, y: follow.y, z: z + DRONE_TOP.up, yaw: follow.yaw, pitch: Math.PI / 2, fov: DRONE_TOP.fov, width, height });
+  if (kind === "free" && free) return orbitCamera([free.tx, free.ty, free.tz], free.dist, free.yaw, free.pitch, { fov: 1.0, width, height });
+  const c = DRONE_CHASE;
+  return makeCamera({ x: follow.x - c.back * Math.cos(follow.yaw), y: follow.y - c.back * Math.sin(follow.yaw), z: z + c.up, yaw: follow.yaw, pitch: c.pitch, fov: c.fov, width, height });
+}
+
+// Paint one viewport ({ x, y, width, height }) of a frame through a camera.
+export function drawDroneView(ctx, vp, cam, frame, look, tier, t = 0) {
+  const items = buildDroneItems(cam, frame, look, tier, t);
+  renderView(ctx, { ...vp, horizon: horizonY(cam), sky: look.sky, glow: look.skyGlow, ground: look.horizonGround }, items, tier);
+  return items.length;
+}

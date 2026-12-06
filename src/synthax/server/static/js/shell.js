@@ -1,16 +1,16 @@
 // The app shell: the screens behind the hash routes (home, car, drone, custom, train, journey),
-// the home tiles, the preview on the Drone screen, and the settings dialog. DOM glue only; routes
-// are router.js, drawings home.js, the Custom screen's map editor editorview.js, the training
+// the home tiles and the settings dialog. DOM glue only; routes are router.js, drawings home.js,
+// the Drone screen droneview.js, the Custom screen's map editor editorview.js, the training
 // screens trainview.js. It tells the other modules which screen
 // is showing with a "synthax:screen" window event, and the demo view the quality with
 // "synthax:quality".
 
 import { makeRouter, registerScreen, startRouter } from "./router.js";
-import { PREVIEW, TILES, drawDronePreview, drawIcon } from "./home.js";
+import { TILES, drawIcon } from "./home.js";
+import { startDrone } from "./droneview.js";
 import { startEditor } from "./editorview.js";
 import { startTraining } from "./trainview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
-import { prefersReducedMotion } from "./theme.js";
 import {
   DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
 } from "./carconsole.js";
@@ -243,7 +243,6 @@ function initConsole(doc, win) {
 export function startShell(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const router = makeRouter();
-  let anim = 0;
 
   for (const t of TILES) {
     const tile = $("tile-" + t.id);
@@ -251,22 +250,6 @@ export function startShell(doc, win) {
       tile.style.setProperty(prop, value);
     }
     drawIcon(tile.querySelector("canvas").getContext("2d"), t.id, ICON_SIZE, t.accent, t.bg);
-  }
-
-  function stopPreview() {
-    if (anim) win.cancelAnimationFrame(anim);
-    anim = 0;
-  }
-
-  // Animate a preview while its screen shows; with reduced motion draw one still frame.
-  function preview(canvas, draw, colors) {
-    const ctx = canvas.getContext("2d");
-    const frame = (now) => {
-      draw(ctx, now / 1000, canvas.width, canvas.height, colors);
-      anim = prefersReducedMotion(win) ? 0 : win.requestAnimationFrame(frame);
-    };
-    stopPreview();
-    frame(prefersReducedMotion(win) ? 4000 : 0);
   }
 
   function screen(name, extra = {}) {
@@ -291,7 +274,7 @@ export function startShell(doc, win) {
 
   screen("home");
   screen("car", { leave: () => win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: "pause" } })) });
-  screen("drone", { enter: () => preview($("drone-preview"), drawDronePreview, PREVIEW.drone), leave: stopPreview });
+  screen("drone", startDrone(doc, win));
   screen("custom", startEditor(doc, win));
   const training = startTraining(doc, win);
   screen("train", training.train);

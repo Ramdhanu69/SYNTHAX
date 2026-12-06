@@ -1,5 +1,5 @@
 // The home screen's tiles (route, colours) and the canvas drawings of the app's screens:
-// tile icons and the small animated previews of the Drone and Custom screens. Pure: it
+// tile icons. Pure: it
 // draws on a 2D context it is given. Every text colour is checked with theme.contrastRatio.
 
 import { contrastRatio } from "./theme.js";
@@ -107,48 +107,5 @@ export function drawIcon(ctx, kind, size, color, background) {
 }
 
 export const PREVIEW = {
-  drone: { bg: "#10162a", ground: "#1b2338", pad: "#f0c43c", body: "#e3d4ff", rotor: "#c7a6ff", shadow: "rgba(0,0,0,0.45)" },
   custom: { bg: "#0f1d1a", grid: "#1d3530", block: "#2c4a42", route: "#7fe0b8", car: "#e8edf5", start: "#56b4e9", goal: "#ff7043" }, // the map editor
 };
-
-export const DRONE_CYCLE = 8; // s: take off, fly to the far pad, land, and back
-
-// Where the preview drone is at time t (s), in a w x h box: { x, y, lift } (lift 0 on a pad).
-export function dronePose(t, w, h) {
-  const phase = (((t % DRONE_CYCLE) + DRONE_CYCLE) % DRONE_CYCLE) / DRONE_CYCLE;
-  const leg = phase < 0.5 ? phase * 2 : (1 - phase) * 2; // 0 to 1 and back
-  const lift = Math.sin(Math.PI * Math.min(1, Math.max(0, (leg - 0.05) / 0.9)));
-  const along = 0.5 - 0.5 * Math.cos(Math.PI * leg);
-  const ground = h * 0.78;
-  return { x: w * (0.22 + 0.56 * along), y: ground - 14 - lift * h * 0.42 + Math.sin(t * 3) * 2 * lift, lift };
-}
-
-// One frame of the Drone screen's preview. `c`: bg, ground, pad, body, rotor, shadow.
-export function drawDronePreview(ctx, t, w, h, c) {
-  ctx.fillStyle = c.bg;
-  ctx.fillRect(0, 0, w, h);
-  const ground = h * 0.78;
-  ctx.fillStyle = c.ground;
-  ctx.fillRect(0, ground, w, h - ground);
-  ctx.fillStyle = c.pad;
-  for (const x of [w * 0.22, w * 0.78]) ctx.fillRect(x - 26, ground - 3, 52, 6);
-  const p = dronePose(t, w, h);
-  ctx.fillStyle = c.shadow;
-  ctx.beginPath();
-  ctx.ellipse(p.x, ground, 30 - 12 * p.lift, 5 - 2 * p.lift, 0, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.strokeStyle = c.body;
-  ctx.lineWidth = 4;
-  lines(ctx, [[p.x - 28, p.y], [p.x + 28, p.y]]);
-  ctx.stroke();
-  ctx.fillStyle = c.body;
-  ctx.fillRect(p.x - 10, p.y - 6, 20, 12);
-  ctx.strokeStyle = c.rotor;
-  ctx.lineWidth = 2;
-  const spin = p.lift > 0.02 ? 1 : 0.15;
-  for (const x of [p.x - 28, p.x + 28]) {
-    const blade = 16 * Math.abs(Math.cos(t * 40 * spin));
-    lines(ctx, [[x - blade, p.y - 6], [x + blade, p.y - 6]]);
-    ctx.stroke();
-  }
-}

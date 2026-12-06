@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
 import {
-  DRONE_CYCLE, PREVIEW, TILES, contrastFailures, dronePose, drawDronePreview, drawIcon, tilePairs,
+  TILES, contrastFailures, drawIcon, tilePairs,
 } from "../../src/synthax/server/static/js/home.js";
 import { SCREEN_TITLES } from "../../src/synthax/server/static/js/shell.js";
 import { contrastRatio } from "../../src/synthax/server/static/js/theme.js";
@@ -42,18 +42,6 @@ test("each icon is drawn with paths in its own colour, inside its box", () => {
     for (const c of pts) assert.ok(c[1] >= 0 && c[1] <= 100 && c[2] >= 0 && c[2] <= 100, `${t.id} ${c}`);
     assert.equal(ctx.calls[ctx.calls.length - 1][0], "restore");
   }
-});
-
-test("the drone preview takes off from one pad and lands on the other", () => {
-  const w = 480, h = 240;
-  const start = dronePose(0, w, h), mid = dronePose(DRONE_CYCLE / 4, w, h), far = dronePose(DRONE_CYCLE / 2, w, h);
-  assert.ok(start.lift < 0.01 && far.lift < 0.01);
-  assert.ok(mid.lift > 0.99 && mid.y < start.y - 80);
-  assert.ok(Math.abs(start.x - w * 0.22) < 1 && Math.abs(far.x - w * 0.78) < 1);
-  assert.deepEqual(dronePose(1.3 + DRONE_CYCLE, w, h), dronePose(1.3 + DRONE_CYCLE, w, h));
-  const ctx = fakeContext();
-  drawDronePreview(ctx, 2, w, h, PREVIEW.drone);
-  assert.deepEqual(ctx.calls.find((c) => c[0] === "fillRect").slice(1), [0, 0, w, h]);
 });
 
 test("the page has every element the shell looks up, and the settings dialog", () => {
