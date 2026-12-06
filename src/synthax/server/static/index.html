@@ -82,6 +82,7 @@
     <label>Driver <select id="editor-driver"></select></label>
     <p id="editor-driver-hint" class="hint">Test the map once to list the loaded models that fit it.</p>
     <button id="editor-test" class="primary" type="button" title="Load this map and watch the car drive it">Test it</button>
+    <button id="editor-train" type="button" title="Train a new bot on this map, from nothing">Train a bot</button>
     <p id="editor-info" role="status"></p>
     <ul id="editor-errors" class="editor-errors"></ul>
     <h3>Examples</h3>
@@ -93,6 +94,41 @@
       <button id="editor-open" type="button" title="Open the map chosen above">Open map</button>
     </div>
   </aside>
+</section>
+<section id="screen-train" class="screen train" aria-labelledby="train-title" hidden>
+  <div class="train-main">
+    <h2 id="train-title" tabindex="-1">Training a bot</h2>
+    <p id="train-what" class="lead"></p>
+    <p id="train-stage" class="plain-status" role="status"></p>
+    <canvas id="train-curve" aria-label="Learning curve: how often the bot reached its goal, over the training steps"></canvas>
+    <p class="hint">The blue line is how often the bot reached its goal in its last 100 tries. Orange dashed lines mark where it moved on to a harder stage.</p>
+  </div>
+  <aside id="train-panel">
+    <dl class="train-facts">
+      <dt>Steps</dt><dd id="train-steps">-</dd>
+      <dt>Speed</dt><dd id="train-speed">-</dd>
+      <dt>Time so far</dt><dd id="train-elapsed">-</dd>
+      <dt>Time left (estimate)</dt><dd id="train-eta">-</dd>
+    </dl>
+    <button id="train-watch" class="primary" type="button" title="Open the newest saved model in the live view, driving">Watch it now</button>
+    <button id="train-stop" type="button" title="Stop training; what it has learned is kept">Stop</button>
+    <a id="train-journey" class="button" href="#/journey">Learning journey</a>
+    <p id="train-info" class="hint" role="status"></p>
+  </aside>
+</section>
+<section id="screen-journey" class="screen journey" aria-labelledby="journey-title" hidden>
+  <div class="journey-card">
+    <h2 id="journey-title" tabindex="-1">Learning journey</h2>
+    <p id="journey-what" class="lead"></p>
+    <ol id="journey-list" class="journey-list"></ol>
+    <div class="buttons two">
+      <button id="journey-play" class="primary" type="button" title="Replay the saved moments two at a time, side by side, on the same road">Replay the journey</button>
+      <button id="journey-report" type="button" title="50 tries each for your bot, a random driver, one that does nothing and the expert">Report card (50 tries)</button>
+    </div>
+    <p id="journey-info" class="hint" role="status"></p>
+    <ul id="journey-results" class="journey-results"></ul>
+    <a class="button" href="#/train">Back to training</a>
+  </div>
 </section>
 <section id="screen-car" class="screen car" aria-labelledby="car-title" hidden>
   <h2 id="car-title" class="visually-hidden" tabindex="-1">Car bot</h2>
@@ -128,6 +164,7 @@
         <button id="compare-close" type="button">Close</button>
       </div>
       <p class="hint">Scene, seed and traffic come from the Scenario panel. Keys: Space play/pause, Right step, Up/Down speed, R reset.</p>
+      <p id="compare-caption" class="compare-caption" hidden></p>
       <div class="compare-views">
         <figure><canvas id="compare-view-a" aria-label="Model A"></canvas><figcaption id="compare-status-a"></figcaption></figure>
         <figure><canvas id="compare-view-b" aria-label="Model B"></canvas><figcaption id="compare-status-b"></figcaption></figure>
@@ -150,6 +187,7 @@
       <label>Speed <select id="c-speed"></select></label>
       <p id="plain-status" class="plain-status" role="status">Getting ready</p>
       <a id="back-editor" class="button" href="#/custom" hidden>Back to the map editor</a>
+      <button id="c-train" type="button" title="Train a new bot for the junction, from nothing">Train a bot for this junction</button>
     </section>
     <details id="advanced">
     <summary>Advanced</summary>
@@ -299,6 +337,18 @@
   </select></label>
   <output id="settings-info" class="hint"></output>
   <button id="settings-close" type="button">Done</button>
+</dialog>
+<dialog id="train-dialog" aria-labelledby="train-dialog-title">
+  <h2 id="train-dialog-title">Train a bot</h2>
+  <p id="train-dialog-what"></p>
+  <h3>How long?</h3>
+  <div id="train-durations" class="cards"></div>
+  <p class="hint">Times are estimates from this laptop's measured speed; busy traffic trains more slowly. You can stop at any time and keep what it learned.</p>
+  <p id="train-dialog-info" role="status"></p>
+  <div class="buttons two">
+    <button id="train-dialog-cancel" type="button">Cancel</button>
+    <button id="train-dialog-start" class="primary" type="button">Start training</button>
+  </div>
 </dialog>
 <script src="/static/app.js"></script>
 <script type="module" src="/static/js/demoview.js"></script>

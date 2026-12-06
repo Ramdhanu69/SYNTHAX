@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
 import { addObstacle, addWaypoint, makeEditor, newMap, select } from "../../src/synthax/server/static/js/editor.js";
 import {
-  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, selectionText, toScreen, toWorld, zoomAt,
+  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, plainWhere, selectionText, toScreen, toWorld, zoomAt,
 } from "../../src/synthax/server/static/js/editorview.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -118,4 +118,15 @@ test("the examples open in the editor as documents it can edit", async () => {
     assert.ok(p.doc.route.length >= 2 && p.doc.obstacles.length >= 3, p.id);
   }
   assert.match(source, /PRESETS/);
+});
+
+test("map errors say where in plain words", () => {
+  const cases = {
+    "obstacles[2].w": "Object 3", "obstacles[0]": "Object 1", "route[0]": "Route point 1", "bots[1].route[0]": "Bot 2",
+    "bots[0].start": "Bot 1", start: "The start", goal: "The goal", route: "The route", "size[1]": "The map size",
+    size: "The map size", scene: "The map", document: "The map", name: "The name", "odd.path": "odd.path",
+  };
+  for (const [where, words] of Object.entries(cases)) assert.equal(plainWhere(where), words, where);
+  assert.match(source, /plainWhere\(e\.where\)/);
+  assert.ok(html.includes('id="editor-train"'));
 });

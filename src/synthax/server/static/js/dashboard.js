@@ -224,14 +224,17 @@ export function startDashboard(doc, win) {
 
   // ------------------------------------------------------- A/B compare
   // Two sessions of the scenario form's scene and seed; compare.js keeps them in step.
-  const cmp = { sync: makeSync(CONTROL_DT), sids: {}, scenes: {}, frames: {}, follow: {}, models: {}, raf: 0, last: 0 };
+  const cmp = { sync: makeSync(CONTROL_DT), sids: {}, scenes: {}, frames: {}, follow: {}, models: {}, labels: {}, raf: 0, last: 0 };
   const box = $("compare");
 
+  // Tells the learning journey (trainview.js) with "synthax:compare-done" when both episodes end.
   function apply(ev) {
     if (!ev) return;
+    const before = cmp.sync.phase;
     const out = syncReduce(cmp.sync, ev);
     cmp.sync = out.state;
     for (const c of out.commands) send(c);
+    if (before !== "done" && cmp.sync.phase === "done") win.dispatchEvent(new Event("synthax:compare-done"));
   }
 
   async function send({ side, body }) {
@@ -253,9 +256,16 @@ export function startDashboard(doc, win) {
     await Promise.all(old.map((sid) => api(win, "DELETE", "/api/sessions/" + sid).catch(() => {})));
   }
 
-  async function loadCompare() {
-    const models = { a: $("compare-a").value, b: $("compare-b").value };
-    const seed = Number($("seed").value), level = Number($("traffic-level").value), scene = $("scene-select").value;
+  // The two sides from the selects and the Scenario panel, or from a "synthax:compare" request.
+  function formRequest() {
+    return {
+      models: { a: $("compare-a").value, b: $("compare-b").value },
+      seed: Number($("seed").value), traffic: Number($("traffic-level").value), scene: $("scene-select").value,
+    };
+  }
+
+  async function loadCompare(req = formRequest()) {
+    const { models, seed, traffic: level, scene } = req;
     await dropSessions();
     apply({ type: "load" });
     cmp.models = models;
@@ -286,7 +296,7 @@ export function startDashboard(doc, win) {
     cmp.follow[s] = followStep(cmp.follow[s], { pose: egoOf(frame).pose, speed: frame.ego.speed, yaw_rate: frame.ego.yaw_rate }, dt);
     drawDemo(canvas.getContext("2d"), scene, frame, cmp.follow[s], viewports("chase", canvas.width, canvas.height), THEME, TIERS.high, ratio);
     const v = cmp.sync[s];
-    setText($("compare-status-" + s), `${cmp.models[s]} · step ${frame.step}${v.outcome ? " · " + v.outcome : ""}`);
+    setText($("compare-status-" + s), `${cmp.labels[s] || cmp.models[s]} · step ${frame.step}${v.outcome ? " · " + v.outcome : ""}`);
   }
 
   function frameLoop(ms) {
@@ -316,18 +326,39 @@ export function startDashboard(doc, win) {
   }
 
   const nowS = () => win.performance.now() / 1000;
-  $("compare-open").addEventListener("click", () => {
-    fillCompareModels();
+  function openCompare() {
     box.hidden = false;
     cmp.last = 0;
     if (!cmp.raf) cmp.raf = win.requestAnimationFrame(frameLoop);
+  }
+  function caption(text) {
+    $("compare-caption").hidden = !text;
+    setText($("compare-caption"), text || "");
+  }
+  $("compare-open").addEventListener("click", () => {
+    fillCompareModels();
+    openCompare();
+  });
+  // Another screen asks for two models on a scene and seed, with labels and a caption, playing at once.
+  win.addEventListener("synthax:compare", async (ev) => {
+    const d = ev.detail;
+    openCompare();
+    caption(d.caption);
+    cmp.labels = d.labels || {};
+    await loadCompare({ models: d.models, seed: d.seed, traffic: d.traffic, scene: d.scene });
+    apply({ type: "play", now: nowS() });
   });
   $("compare-close").addEventListener("click", async () => {
     box.hidden = true;
+    caption("");
     apply({ type: "close" });
     await dropSessions();
   });
-  $("compare-load").addEventListener("click", loadCompare);
+  $("compare-load").addEventListener("click", () => {
+    cmp.labels = {};
+    caption("");
+    loadCompare();
+  });
   $("compare-play").addEventListener("click", () => apply({ type: "toggle", now: nowS() }));
   $("compare-step").addEventListener("click", () => apply({ type: "step", now: nowS() }));
   $("compare-reset").addEventListener("click", () => apply({ type: "reset", now: nowS() }));

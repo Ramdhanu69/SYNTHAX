@@ -73,6 +73,18 @@ export function driverOptions(models) {
   return [{ value: "path", label: "Path follower" }, ...loaded, { value: "random", label: "Random driver" }];
 }
 
+// Where a server error is, in plain words: "obstacles[2].w" is "Object 3", "route[0]" "Route point 1".
+export function plainWhere(where) {
+  const n = (m) => Number(m) + 1;
+  let m;
+  if ((m = /^obstacles\[(\d+)\]/.exec(where))) return `Object ${n(m[1])}`;
+  if ((m = /^route\[(\d+)\]/.exec(where))) return `Route point ${n(m[1])}`;
+  if ((m = /^bots\[(\d+)\]/.exec(where))) return `Bot ${n(m[1])}`;
+  const words = { start: "The start", goal: "The goal", route: "The route", obstacles: "The objects", bots: "The bots",
+    name: "The name", scene: "The map", document: "The map" };
+  return words[where] || (/^size/.test(where) ? "The map size" : where);
+}
+
 // The selections that server errors point at ("obstacles[2].w", "route[0]", "start", ...).
 export function errorTargets(errors) {
   const out = [];
@@ -255,7 +267,7 @@ export function startEditor(doc, win) {
     list.textContent = "";
     for (const e of errors) {
       const li = doc.createElement("li");
-      li.textContent = `${e.where}: ${e.message}`;
+      li.textContent = `${plainWhere(e.where)}: ${e.message}`;
       list.appendChild(li);
     }
   }
@@ -422,6 +434,23 @@ export function startEditor(doc, win) {
       if (st.sceneId === null) refreshModels(body.scene_id);
       win.dispatchEvent(new CustomEvent("synthax:adopt", { detail: body }));
       win.location.hash = "#/car";
+    } catch (err) {
+      info(String(err.message || err), true);
+    }
+  });
+
+  // Train a bot: a valid map goes to the training dialog (trainview.js), which saves it and starts.
+  $("editor-train").addEventListener("click", async () => {
+    info("Checking the map");
+    try {
+      const document = toDocument(st.ed);
+      const { ok, body } = await postJson(win, "/api/custom/validate", document);
+      if (!ok) { info(body.error || "Could not check the map.", true); return; }
+      showErrors(body.errors);
+      draw();
+      if (!body.valid) { info("The map has problems, marked in red and listed below. Fix them, then press Train a bot again.", true); return; }
+      info("");
+      win.dispatchEvent(new CustomEvent("synthax:train-open", { detail: { document } }));
     } catch (err) {
       info(String(err.message || err), true);
     }

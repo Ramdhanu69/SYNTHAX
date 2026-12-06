@@ -1,19 +1,21 @@
-// The app shell: the screens behind the hash routes (home, car, drone, custom), the home
-// tiles, the preview on the Drone screen, and the settings dialog. DOM glue only; routes
-// are router.js, drawings home.js, the Custom screen's map editor editorview.js. It tells the other modules which screen
+// The app shell: the screens behind the hash routes (home, car, drone, custom, train, journey),
+// the home tiles, the preview on the Drone screen, and the settings dialog. DOM glue only; routes
+// are router.js, drawings home.js, the Custom screen's map editor editorview.js, the training
+// screens trainview.js. It tells the other modules which screen
 // is showing with a "synthax:screen" window event, and the demo view the quality with
 // "synthax:quality".
 
 import { makeRouter, registerScreen, startRouter } from "./router.js";
 import { PREVIEW, TILES, drawDronePreview, drawIcon } from "./home.js";
 import { startEditor } from "./editorview.js";
+import { startTraining } from "./trainview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
 import {
   DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
 } from "./carconsole.js";
 
-export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom" };
+export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom", train: "Training", journey: "Learning journey" };
 const ICON_SIZE = 96; // px, the tile icons' canvases
 
 function initSettings(doc, win) {
@@ -172,6 +174,7 @@ function initConsole(doc, win) {
   }));
   DRIVERS.forEach((d) => card($("drivers"), d, chooseDriver));
   picker.addEventListener("change", () => useDriver(picker.value));
+  $("c-train").addEventListener("click", () => win.dispatchEvent(new CustomEvent("synthax:train-open", { detail: { junction: true } })));
   $("c-play").addEventListener("click", () => cmd("play"));
   $("c-pause").addEventListener("click", () => cmd("pause"));
   $("c-restart").addEventListener("click", () => cmd("reset"));
@@ -196,6 +199,7 @@ function initConsole(doc, win) {
     const f = e.detail, text = plainStatus(f);
     if (status.textContent !== text) status.textContent = text;
     $("back-editor").hidden = !String(f.scene).startsWith("custom");
+    $("c-train").hidden = !$("back-editor").hidden;
     const s = situationOf(f);
     press($("situations"), s ? s.id : null);
     // Follow the session's driver when it changes (a card picked with no model to drive keeps its hint).
@@ -264,6 +268,9 @@ export function startShell(doc, win) {
   screen("car", { leave: () => win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command: "pause" } })) });
   screen("drone", { enter: () => preview($("drone-preview"), drawDronePreview, PREVIEW.drone), leave: stopPreview });
   screen("custom", startEditor(doc, win));
+  const training = startTraining(doc, win);
+  screen("train", training.train);
+  screen("journey", training.journey);
   initSettings(doc, win);
   initConsole(doc, win);
   startRouter(router, win);

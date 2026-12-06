@@ -220,3 +220,29 @@ button:disabled { opacity: 0.45; cursor: default; }
 #editor-info.error { color: var(--hit); }
 .editor-errors { margin: 0; padding-left: 18px; color: var(--hit); font-size: 12.5px; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .screen.custom { flex-direction: column; } #editor-canvas { min-height: 60vh; } #editor-panel { width: auto; border-left: 0; } }
+
+/* Training panel (#/train), Learning journey (#/journey), the Train a bot dialog */
+.screen.train { display: grid; grid-template-columns: minmax(0, 1fr) 280px; min-height: 0; }
+.train-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 20px; }
+.train-main h2 { margin: 0 0 4px; font-size: 22px; }
+.train-main .lead { margin-bottom: 8px; }
+#train-curve { flex: 1; min-height: 220px; width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+#train-panel { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; }
+.train-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0 0 8px; font-size: 15px; }
+.train-facts dt { color: var(--muted); }
+.train-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+#train-panel button, #train-panel a.button { width: 100%; text-align: center; padding: 8px 10px; font-size: 15px; margin: 0; }
+.screen.journey { overflow: auto; padding: 20px; }
+.journey-card { max-width: 760px; margin: 0 auto; }
+.journey-card h2 { margin: 0 0 4px; font-size: 22px; }
+.journey-list { padding-left: 22px; margin: 0 0 12px; }
+.journey-list li { margin: 0 0 8px; line-height: 1.45; }
+.journey-list strong { display: block; font-size: 15px; }
+.journey-list span { color: var(--muted); }
+.journey-results { padding-left: 18px; line-height: 1.5; }
+.compare-caption { margin: 0 0 6px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+#train-dialog { width: min(460px, 92vw); }
+#train-dialog h2 { margin: 0 0 6px; font-size: 20px; }
+#train-dialog h3 { margin: 8px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+#editor-train, #c-train { width: 100%; margin-top: 6px; }
+@media (max-width: 1100px) { .screen.train { grid-template-columns: minmax(0, 1fr) 240px; } }

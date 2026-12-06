@@ -62,3 +62,19 @@ test("the page reaches the map editor's modules and has every element the shell 
   for (const id of ["bot-driver", "bot-add", "bot-list", "back-editor"]) assert.ok(ids.has(id), id);
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+test("the training screens: modules reached, every element looked up in the page, screens registered", () => {
+  const { seen } = reachedFromPage();
+  for (const name of ["trainview.js", "training.js", "journey.js"]) assert.ok(seen.has(name), name);
+  const ids = new Set([...source("trainview.js").matchAll(/\$\("([\w-]+)"\)/g)].map((m) => m[1]));
+  for (const id of ["train-dialog", "train-durations", "train-curve", "train-stop", "train-watch", "journey-play", "journey-report", "compare"]) {
+    assert.ok(ids.has(id), id);
+  }
+  for (const id of [...ids, "screen-train", "screen-journey", "compare-caption", "c-train", "editor-train", "train-journey"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(source("shell.js"), /screen\("train", training\.train\);\s+screen\("journey", training\.journey\);/);
+  assert.ok(source("dashboard.js").includes('"synthax:compare"') && source("dashboard.js").includes('"synthax:compare-done"'));
+  assert.ok(source("trainview.js").includes('"synthax:compare-done"') && source("trainview.js").includes('"synthax:train-open"'));
+  for (const name of ["editorview.js", "shell.js"]) assert.ok(source(name).includes('"synthax:train-open"'), name);
+});
