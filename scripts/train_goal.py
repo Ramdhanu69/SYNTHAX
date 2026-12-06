@@ -16,7 +16,15 @@ before their next reset. Writes RUN_DIR/:
   every --checkpoint-freq steps and at the end;
 - best_model.zip, best_vecnormalize.pkl, best.json: the model at the furthest stage with the
   highest rolling stage success, checked at each progress line;
-- model.zip, vecnormalize.pkl: the final model.
+- model.zip, vecnormalize.pkl: the final model;
+- latest.npz: the checkpoint's policy as a weights-only model, rewritten at every checkpoint;
+- milestones/NN_label.npz and milestones.json: weights-only models at the start (untrained), at
+  every curriculum promotion (stage_<new stage>) and at the end (final; a resumed run's final
+  replaces the earlier one), indexed with step, stage and rolling stage success (at a
+  promotion: of the stage just passed).
+
+The .npz files are written to a temporary name and renamed, so a reader (the live server,
+which loads only these, never the SB3 zips) never sees half a file.
 
 A file named STOP in RUN_DIR ends the run cleanly (the file is removed). At the end the best
 model is exported to models/<run>.npz (the run folder's name), with models/<run>.json recording the env id,
@@ -29,6 +37,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import platform
 import re
 import sys
@@ -48,6 +57,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNorm
 from evaluate_policy import machine, versions
 from synthax.env import EnvConfig
 from synthax.models.adapter import now_iso
+from synthax.models.numpy_mlp import NumpyMLP
 from synthax.models.sb3_export import export_ppo
 from synthax.sim.goal_env import CustomSource, GoalEnv, JunctionGoalSource
 from synthax.train.curriculum import Curriculum
@@ -58,6 +68,8 @@ TRAIN_JITTER = 0.1  # m and rad: start and obstacle jitter of a custom map in it
 PROGRESS_EVERY = 4096  # steps between progress lines
 RECENT = 100  # episodes in the progress rates
 STOP_CHECK = 16  # control steps of the vector env between looks for the STOP file
+LATEST = "latest.npz"
+MILESTONES = "milestones"  # folder; its index is milestones.json
 
 
 def make_env(document: dict | None, stage: dict, env_config: EnvConfig) -> Monitor:
@@ -83,6 +95,37 @@ def make_vec_env(document: dict | None, stage: dict, env_config: EnvConfig, n_en
         return DummyVecEnv(fns)
 
 
+def write_npz(mlp: NumpyMLP, path: Path) -> None:
+    tmp = path.with_name(f".{path.stem}.tmp.npz")
+    mlp.save(tmp)
+    os.replace(tmp, path)
+
+
+def export_npz(model_zip: Path, name: str) -> NumpyMLP:
+    # The run's VecNormalize normalises rewards only (norm_obs=False), so the policy needs no statistics.
+    return export_ppo(model_zip, None, name[:100], ENV_ID)
+
+
+def add_milestone(run_dir: Path, model_zip: Path, label: str, step: int, stage: str, rate: float | None) -> dict:
+    """Export ``model_zip`` as milestones/NN_label.npz and add it to milestones.json."""
+    index = run_dir / "milestones.json"
+    entries = json.loads(index.read_text()) if index.exists() else []
+    if label == "final":
+        for old in entries:
+            if old["label"] == "final":
+                (run_dir / MILESTONES / old["file"]).unlink(missing_ok=True)
+        entries = [e for e in entries if e["label"] != "final"]
+    n = max((e["index"] for e in entries), default=-1) + 1
+    entry = {"index": n, "label": label, "file": f"{n:02d}_{label}.npz", "step": step, "stage": stage,
+             "stage_success": rate}
+    (run_dir / MILESTONES).mkdir(exist_ok=True)
+    write_npz(export_npz(model_zip, f"goal {run_dir.name} {label}"), run_dir / MILESTONES / entry["file"])
+    tmp = index.with_name(".milestones.tmp.json")
+    tmp.write_text(json.dumps(entries + [entry], indent=1))
+    os.replace(tmp, index)
+    return entry
+
+
 class CurriculumProgress(BaseCallback):
     """Applies the curriculum, writes progress.jsonl, checkpoints, keeps the best model, honours STOP."""
 
@@ -106,6 +149,8 @@ class CurriculumProgress(BaseCallback):
         n = self.num_timesteps
         self.next_progress = (n // PROGRESS_EVERY + 1) * PROGRESS_EVERY
         self.next_checkpoint = (n // self.checkpoint_freq + 1) * self.checkpoint_freq
+        if not (self.run_dir / "milestones.json").exists():
+            self._milestone("untrained", self.curriculum.stage["name"], None)
 
     def _on_step(self) -> bool:
         c = self.curriculum
@@ -114,10 +159,15 @@ class CurriculumProgress(BaseCallback):
                 continue
             outcome = "success" if info["success"] else "collision" if info["collided"] else "timeout"
             self.recent.append((outcome, float(info["episode"]["r"])))
-            if info["stage"] == c.stage["name"] and c.record(info["success"]):
+            if info["stage"] != c.stage["name"]:
+                continue
+            passed = c.stage["name"]
+            window = (c.results + [bool(info["success"])])[-c.window :]
+            if c.record(info["success"]):
                 self.training_env.env_method("set_stage", c.stage)
                 print(f"curriculum: stage {c.stage['name']} from step {self.num_timesteps} "
                       f"(episode {c.episodes})", flush=True)
+                self._milestone(f"stage_{c.stage['name']}", passed, sum(window) / len(window))
         if self.num_timesteps >= self.next_progress:
             self.next_progress += PROGRESS_EVERY
             self._progress()
@@ -133,7 +183,17 @@ class CurriculumProgress(BaseCallback):
 
     def _on_training_end(self) -> None:
         self._progress()
-        self._checkpoint()
+        last = self._checkpoint()
+        add_milestone(self.run_dir, last, "final", self.num_timesteps, self.curriculum.stage["name"],
+                      self.curriculum.success_rate())
+
+    def _milestone(self, label: str, stage: str, rate: float | None) -> None:
+        tmp = self.run_dir / ".milestone.zip"
+        self.model.save(tmp)
+        try:
+            add_milestone(self.run_dir, tmp, label, self.num_timesteps, stage, rate)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def _progress(self) -> None:
         c, recent = self.curriculum, self.recent
@@ -158,11 +218,13 @@ class CurriculumProgress(BaseCallback):
             best = {"step": self.num_timesteps, "stage": c.stage["name"], "stage_success": rate}
             (self.run_dir / "best.json").write_text(json.dumps(best))
 
-    def _checkpoint(self) -> None:
+    def _checkpoint(self) -> Path:
         n, d = self.num_timesteps, self.run_dir / "checkpoints"
         self.model.save(d / f"model_{n}_steps")
         self.model.get_vec_normalize_env().save(str(d / f"model_vecnormalize_{n}_steps.pkl"))
         self.curriculum.save(d / f"curriculum_{n}_steps.json")
+        write_npz(export_npz(d / f"model_{n}_steps.zip", f"goal {self.run_dir.name} latest"), self.run_dir / LATEST)
+        return d / f"model_{n}_steps.zip"
 
 
 def export_best(run_dir: Path, goal: dict, seed: int, models_dir: Path = Path("models")) -> Path:
@@ -175,7 +237,8 @@ def export_best(run_dir: Path, goal: dict, seed: int, models_dir: Path = Path("m
     mlp.save(out)
     record = {
         "model": out.name, "env_id": ENV_ID, "obs_dim": mlp.manifest["obs_dim"], "map_hash": goal["map_hash"],
-        "map": goal["map"], "seed": seed, "steps": best["step"], "stage": best["stage"],
+        "map": goal["map"], "map_name": goal["document"].get("name") if goal["document"] else "junction",
+        "seed": seed, "steps": best["step"], "stage": best["stage"],
         "stage_success": best["stage_success"], "run_dir": str(run_dir), "created": now_iso(),
     }
     out.with_suffix(".json").write_text(json.dumps(record, indent=2))
