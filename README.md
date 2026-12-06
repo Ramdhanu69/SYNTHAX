@@ -1,34 +1,113 @@
 # SYNTHAX
 
-A headless 3D physics engine for testing how well Reinforcement Learning agents
-handle conditions they were not trained on. It is a Python library. It runs on a
-laptop CPU with no GPU.
+SYNTHAX is a headless PyBullet and Gymnasium engine, written as a Python library, for measuring how well
+Reinforcement Learning agents cope when the world changes (domain shift). It runs on a laptop CPU with no
+GPU. A desktop app on top of it lets you watch cars and drones, draw your own maps, and train and compare
+bots. The engine is the product; the app is an optional layer.
 
 - [SYNOPSIS.md](SYNOPSIS.md): what the project is and why it exists.
-- [ROADMAP.md](ROADMAP.md): phases, exit criteria and repository layout.
+- [ROADMAP.md](ROADMAP.md): phases and exit criteria. [docs/PROGRESS.md](docs/PROGRESS.md): dated log.
 
-## Status
+## The headline experiment
 
-Phase 1 (engine core) is done: headless PyBullet world, seeded level generation,
-planar robot control, raycast sensing, and tests.
+Question: does training with domain randomization (Model B) make a driving agent more robust than training with
+fixed parameters (Model A)? Both are PPO agents with the same 5,000,000-step budget, 5 training seeds each, tested
+in four worlds: D (nominal), R (the training range), E (wider than training) and HRP (a held-out "reality proxy"
+with wind and motor vibration that the training ranges do not contain). The definitions and the test were fixed
+before the evaluation ([docs/evaluation.md](docs/evaluation.md)).
 
-Phase 2 (Gymnasium bridge) is done: the `Synthax-v0` environment with
-force-based actuation (mass and friction affect motion), guaranteed-solvable
-levels, and a scripted oracle that solved 100% of held-out levels in physics
-([docs/solvability.md](docs/solvability.md); regenerate with
-`python scripts/solvability_report.py`). See [ROADMAP.md](ROADMAP.md).
+**Verdict: the hypothesis was not supported.** Success in HRP was 77.0% for Model A and 67.9% for Model B
+(exact one-sided permutation p = 0.9524, difference -9.0 points, 95% interval -17.6 to +0.9, Cliff's delta -0.60).
+Success criterion 3 (B better than A on HRP) is **not met**. B degraded less as settings got harder: at the most
+extreme setting the two are equal (65.3% against 65.7% in world E). Results are reported as they came out; nothing
+was tuned after seeing them. Full tables: [docs/report.md](docs/report.md).
 
-Phase 3 (domain randomization) is done: a parameter registry with training ranges and
-hard limits, a seeded per-episode sampler with a validity guard, mass, friction and wheel
-radius in the physics, command delay and backlash, and LiDAR noise and dropout. The oracle
-still solves 100% of held-out levels with randomized parameters
-([docs/solvability_randomized.md](docs/solvability_randomized.md)).
+## The desktop app
 
-Phase 5 (Model A fixed against Model B randomized, 5 training seeds each, worlds D, R, E and HRP)
-is done, tagged `phase5-results`. Success in HRP: Model B 67.9% against Model A 77.0% (5 vs 5
-training seeds); B is not significantly better than A at the 0.05 level (one-sided exact
-permutation p = 0.9524, difference -9.0%, bootstrap 95% interval -17.6% to +0.9%, Cliff's delta
--0.60). **Success criterion 3 is not met.** See [docs/report.md](docs/report.md).
+`python -m synthax.app` opens a window with a home screen:
+
+- **Car bot**: a junction with traffic (levels 0 to 3), a scripted driver or a model, four cameras, a plain-words
+  status line, and Advanced panels for models, batch evaluation and A/B comparison.
+- **Drone bot**: a quadrotor in three scenes (easy field, dense field, tunnel) flown by a scripted autopilot,
+  random commands or a model, in pseudo-3D with a flight readout.
+- **Custom**: a map editor (obstacles, start, goal, up to 4 extra bots), saved maps, and "Test it" with a path
+  follower, a model or random.
+- **Train a bot**: trains a goal-only driver on a map or the junction (Quick try, Proper or Long) with a live
+  learning curve.
+- **Learning journey**: replays the milestones of a training run side by side and grades the final bot.
+
+Details: [docs/app.md](docs/app.md).
+
+## Quick start
+
+```bash
+pip install -e .            # see Setup below for the conda route on Windows (PyBullet needs it)
+pip install pywebview       # optional: a native window; without it Edge or Chrome opens in app mode
+python -m synthax.app       # options: --no-window, --port N, --fullscreen
+```
+
+A desktop shortcut can be made by pointing a shortcut at the Python of that environment with the arguments
+`-m synthax.app` and the repository as the start folder.
+
+## Results
+
+| Experiment | Result | Limits |
+| --- | --- | --- |
+| Model A (fixed) on HRP | 77.0% | 5 training seeds; seed 0 was the tuned configuration |
+| Model B (randomized) on HRP | 67.9% (p = 0.9524, criterion 3 not met) | same budget; HRP is a mild world |
+| Goal-only learner, Narrow gap map | 100% (Wilson 0.98 to 1.00) | one map, one training seed, 200 seeds 60000 to 60199 |
+| Scripted path follower, same map and seeds | 77.5% | |
+| Random, do-nothing, same map | 0%, 0% | |
+| Goal-only learner, junction with traffic | 52.5% (0.46 to 0.59); 6.5% collisions, 41% timeouts | one training seed, 200 seeds 60000 to 60199 |
+| Scripted junction oracle, same seeds | 100% | uses privileged state |
+| Drone autopilot, three scenes | 100 of 100 on each | scripted, seeds 60000 to 60099 |
+| Drone, random commands | crashes 100 of 100 | |
+
+The goal-only learner sees no route: only its lidar, the goal direction and its own motion, and it outputs steer
+and throttle. It was trained on one map with small jitter, so the Narrow gap figure is a one-map result, not a
+general driver.
+
+## Reproduce the experiment
+
+Needs torch and Stable-Baselines3 (`pip install -e ".[train]"`). Check out tag `phase5-results` to get the code
+that produced the numbers. Training takes about 50 minutes per model on a laptop CPU.
+
+```bash
+python scripts/run_phase5_training.py > runs/phase5_training.log 2>&1
+python scripts/evaluate_worlds.py --model runs/<name>/best_model.zip --vecnormalize runs/<name>/best_vecnormalize.pkl --workers 6
+python scripts/phase5_report.py
+```
+
+Run the evaluation once per model (model_a_v4, model_a_s1 to s4, model_b_s0 to s4). More in "Phase 5" below. The
+goal-only and drone numbers: `scripts/evaluate_goal.py` and `scripts/evaluate_drone.py` (commands in
+[docs/CONTEXT.md](docs/CONTEXT.md), "How to run"). Check everything: `python scripts/final_check.py`.
+
+## Architecture
+
+- `src/synthax/engine`, `env`, `randomization`, `actuators`, `sensors`, `oracle`, `eval`: the Phase 1 to 5 engine,
+  environment `Synthax-v0`, domain randomization and the evaluation statistics.
+- `src/synthax/scene`: scenes as data ([docs/scene_format.md](docs/scene_format.md)); `sim`: the scene simulator,
+  car, junction and goal-only environments ([docs/scene_platform.md](docs/scene_platform.md),
+  [docs/junction.md](docs/junction.md)).
+- `src/synthax/drone`: quadrotor world, scenes, autopilot, `Synthax-Drone-v0`.
+- `src/synthax/models`, `train`: numpy-only model runtime and the training curriculum.
+- `src/synthax/server`: local-only HTTP server, sessions, evaluation jobs and the Canvas 2D browser client.
+- A file-by-file map is in [docs/CONTEXT.md](docs/CONTEXT.md).
+
+## Limitations
+
+- The goal-only learner was trained on one map (and one junction), with a single training seed each; it does not
+  generalise across maps.
+- HRP was a mild test world: both groups scored about as well in HRP as in D, so it tests robustness weakly.
+- The drone is scripted. No drone model was trained.
+- The car is a 2D physics model (bicycle-style steering and tyre forces on a plane), not a full vehicle simulator.
+- Model A seed 0 was the tuned configuration, which favours Model A slightly.
+
+## Project status
+
+Phases 1 to 8 are done (engine, domain randomization, Model A, the Model A against Model B comparison, scene
+platform and junction, live app, goal-only learner, drone). Not done: a learned drone, a learner that generalises
+across maps, multi-learner training, and the junction Stage 7C model. See [ROADMAP.md](ROADMAP.md).
 
 ## Setup
 
