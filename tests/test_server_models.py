@@ -48,7 +48,7 @@ def test_listing_with_compatibility(live, tmp_path):
     status, body = live.call("GET", "/api/models")
     assert status == 200 and body["scene"] == "junction" and (body["obs_dim"], body["action_dim"]) == (39, 2)
     models = {m["name"]: m for m in body["models"]}
-    assert [m["id"] for m in body["models"][:4]] == ["oracle", "random", "zero", "policy-file"]
+    assert [m["id"] for m in body["models"][:5]] == ["oracle", "random", "zero", "path", "policy-file"]
     assert models["fits"]["compatible"] and models["oracle"]["compatible"] and models["policy.py"]["compatible"]
     assert not models["old"]["compatible"] and "observes 23 values" in models["old"]["reason"]
     status, body = live.call("GET", "/api/models?scene=level")

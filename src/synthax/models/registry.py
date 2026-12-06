@@ -4,7 +4,8 @@
 Id                  Model
 =================== ===========================================================
 ``oracle``,         the built-ins (``builtin``)
-``random``, ``zero``
+``random``, ``zero``,
+``path``
 ``policy-file``     the ``--policy-file`` of this server run, if any
 ``npz:<stem>``      ``<models_dir>/<stem>.npz`` (``NumpyMLP``); stems are letters,
                     digits, ``_`` and ``-``
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .adapter import ModelAdapter, ModelError
-from .builtin import BUILTINS, oracle_problem
+from .builtin import BUILTINS, PROBLEMS
 from .numpy_mlp import NumpyMLP, load_mlp, load_mlp_bytes
 from .policy_file import PolicyFile
 
@@ -148,7 +149,7 @@ class ModelRegistry:
             return entry
 
         for mid, cls in BUILTINS.items():
-            out.append(fit({"id": mid, "kind": "builtin", **cls.metadata}, lambda mid=mid: oracle_problem(env) if mid == "oracle" else None))
+            out.append(fit({"id": mid, "kind": "builtin", **cls.metadata}, lambda mid=mid: PROBLEMS[mid](env) if mid in PROBLEMS else None))
         if self.policy_file is not None:
             out.append(fit({"id": POLICY_FILE, "kind": POLICY_FILE, **self.policy_file.metadata}, lambda: None))
         for mid, path in self._files().items():

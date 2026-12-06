@@ -174,7 +174,10 @@ class SimServer(ThreadingHTTPServer):
         self.models = ModelRegistry(models_dir, policy_file, self.runs_dir)
         self.allow_train = allow_train
         self.training = TrainLauncher(train_command, goal_train_command)
-        self.evaljobs = EvalJobs(self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None)
+        self.evaljobs = EvalJobs(
+            self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None,
+            self.custom_maps,
+        )
         self.policy_dir = Path(policy_dir).resolve() if policy_dir is not None else None
         self.max_sessions = max_sessions
         self.idle_timeout = idle_timeout

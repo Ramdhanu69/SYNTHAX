@@ -65,5 +65,5 @@ def test_the_oracle_refuses_a_scene_without_a_car_route():
         assert BUILTINS["zero"](env, 0).action_dim == env.action_space.shape[0]
     finally:
         env.close()
-    assert set(BUILTINS) == {"oracle", "random", "zero"}
+    assert set(BUILTINS) == {"oracle", "random", "zero", "path"}
     assert all(cls.metadata["source"] == "builtin" for cls in BUILTINS.values())

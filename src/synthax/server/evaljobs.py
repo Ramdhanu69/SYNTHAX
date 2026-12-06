@@ -1,7 +1,9 @@
 """Batch evaluation jobs: models run on the same seeds in a background thread.
 
 A job spec (``parse_spec``) is a JSON object with ``models`` (1 to ``MAX_MODELS``
-distinct model ids), and optional ``scene`` (a scene id, default ``junction``),
+distinct model ids), and optional ``scene`` (a scene id, default ``junction``) or ``map``
+(the file name of a map saved in the server's ``custom_maps`` folder: each seed is then
+also the level seed of the map with ``MAP_JITTER``, as goal-only training ends),
 ``traffic_level`` (junction only: 0 to 3, or null for levels 0 to 2 cycled by seed),
 ``episodes`` (1 to ``MAX_EPISODES`` per model, default 20), ``seed_start`` (default 0)
 and ``world`` (``D`` nominal, ``R`` randomization k = 1, ``E`` k = 3; default ``D``).
@@ -31,6 +33,7 @@ from synthax.models.adapter import ModelError
 from synthax.sim.trace import TraceRecorder
 
 from .controls import MAX_SEED
+from .custom_maps import FILE_NAME, CustomMaps, MapError
 from .frames import current_clearance, scene_payload
 from .library import LibraryError, SceneLibrary
 from .session import JunctionSpec
@@ -41,6 +44,7 @@ MAX_JOBS_KEPT = 8
 WORLDS = {"D": None, "R": 1.0, "E": 3.0}  # randomization scale k
 OUTCOMES = ("success", "collision", "timeout", "error")
 EXACT_LIMIT = 4000  # label splits enumerated by permutation_p at most; beyond, the same p in closed form
+MAP_JITTER = 0.1  # m and rad: the start and obstacle jitter of saved maps, as scripts/train_goal.py's last stage
 
 
 class JobError(ValueError):
@@ -59,6 +63,7 @@ class JobSpec:
     episodes: int = 20
     seed_start: int = 0
     world: str = "D"
+    map: str | None = None  # a saved map's file name; scene is then "map:<file>"
 
     @property
     def seeds(self) -> range:
@@ -75,7 +80,7 @@ def _int(body: dict, key: str, lo: int, hi: int, default: int) -> int:
 def parse_spec(body: Any) -> JobSpec:
     if not isinstance(body, dict):
         raise JobError("body: expected a JSON object")
-    unknown = sorted(set(body) - {"models", "scene", "traffic_level", "episodes", "seed_start", "world"})
+    unknown = sorted(set(body) - {"models", "scene", "traffic_level", "episodes", "seed_start", "world", "map"})
     if unknown:
         raise JobError(f"{unknown[0]}: unknown key")
     models = body.get("models")
@@ -84,7 +89,13 @@ def parse_spec(body: Any) -> JobSpec:
         or not all(isinstance(m, str) and 0 < len(m) <= 100 for m in models) or len(set(models)) != len(models)
     ):
         raise JobError(f"models: expected 1 to {MAX_MODELS} distinct model ids")
-    scene = body.get("scene", "junction")
+    map_file = body.get("map")
+    if map_file is not None:
+        if "scene" in body:
+            raise JobError("map: give a scene or a saved map, not both")
+        if not isinstance(map_file, str) or not FILE_NAME.fullmatch(map_file):
+            raise JobError("map: expected a saved map's file name (<name>-<8 hex>.json)")
+    scene = body.get("scene", "junction") if map_file is None else f"map:{map_file}"
     if not isinstance(scene, str) or not scene:
         raise JobError("scene: expected a scene id")
     level = body.get("traffic_level")
@@ -97,11 +108,11 @@ def parse_spec(body: Any) -> JobSpec:
     world = body.get("world", "D")
     if world not in WORLDS:
         raise JobError(f"world: expected one of {', '.join(WORLDS)}")
-    return JobSpec(tuple(models), scene, level, episodes, seed_start, world)
+    return JobSpec(tuple(models), scene, level, episodes, seed_start, world, map_file)
 
 
-def make_job_env(spec: JobSpec, library: SceneLibrary) -> tuple[Any, bool]:
-    """The environment of a job, and whether the seed is also the level seed (junction)."""
+def make_job_env(spec: JobSpec, library: SceneLibrary, maps: CustomMaps | None = None) -> tuple[Any, bool]:
+    """The environment of a job, and whether the seed is also the level seed (junction, saved maps)."""
     from synthax.env import EnvConfig
     from synthax.randomization import RandomizationConfig
     from synthax.sim.car_env import CarSceneEnv, junction_config
@@ -114,6 +125,16 @@ def make_job_env(spec: JobSpec, library: SceneLibrary) -> tuple[Any, bool]:
 
         levels = (0, 1, 2) if spec.traffic_level is None else (spec.traffic_level,)
         return JunctionEnv(levels, config=junction_config(randomization=randomization)), True
+    if spec.map is not None:
+        from synthax.sim.goal_env import CustomSource
+
+        if maps is None:
+            raise JobError("map: this server has no saved maps")
+        try:
+            source = CustomSource(maps.read(spec.map), MAP_JITTER)
+        except MapError as e:
+            raise JobError(f"map: {e}", e.status) from e
+        return CarSceneEnv(source, junction_config(randomization=randomization)), True
     try:
         source = library.resolve(spec.scene)
     except LibraryError as e:
@@ -239,8 +260,11 @@ class EvalJobs:
     """The jobs of one server; at most one runs at a time. ``busy`` names other work
     (training) that also blocks a new job, or returns None."""
 
-    def __init__(self, library: SceneLibrary, factory: Callable[[str], Any], busy: Callable[[], str | None] = lambda: None) -> None:
-        self.library, self.factory, self.busy = library, factory, busy
+    def __init__(
+        self, library: SceneLibrary, factory: Callable[[str], Any], busy: Callable[[], str | None] = lambda: None,
+        maps: CustomMaps | None = None,
+    ) -> None:
+        self.library, self.factory, self.busy, self.maps = library, factory, busy, maps
         self.jobs: dict[str, Job] = {}
         self.lock = threading.Lock()
 
@@ -254,7 +278,7 @@ class EvalJobs:
             factories = {m: self.factory(m) for m in spec.models}
         except ModelError as e:
             raise JobError(str(e)) from e
-        env, level_is_seed = make_job_env(spec, self.library)
+        env, level_is_seed = make_job_env(spec, self.library, self.maps)
         try:
             env.reset(seed=spec.seed_start, options={"level_seed": spec.seed_start if level_is_seed else 0})
             for f in factories.values():
@@ -312,7 +336,7 @@ class EvalJobs:
             factory = self.factory(model)
         except ModelError as e:
             raise JobError(str(e)) from e
-        env, level_is_seed = make_job_env(job.spec, self.library)
+        env, level_is_seed = make_job_env(job.spec, self.library, self.maps)
         try:
             row = run_episode(env, factory, seed, seed if level_is_seed else 0, record=True)
             row["scene"] = scene_payload(env.scene)

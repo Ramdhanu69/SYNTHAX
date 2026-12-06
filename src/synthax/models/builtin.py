@@ -1,8 +1,9 @@
-"""Built-in models: ``oracle`` (``JunctionOracle``), ``random`` and ``zero`` (do nothing).
+"""Built-in models: ``oracle`` (``JunctionOracle``), ``random``, ``zero`` (do nothing) and ``path``.
 
 ``BUILTINS[name](env, seed)`` makes the adapter for an environment. They fit any action
-space; the oracle reads privileged state and needs a car ego with an ``ego_route`` path
-(``oracle_problem`` says why not, or None). Make them after the environment's first reset.
+space; the oracle and the path follower (``EgoPathFollower``, the expert of custom maps) read
+privileged state and need a car ego with an ``ego_route`` path (``PROBLEMS[name](env)`` says
+why not, or None). Make them after the environment's first reset.
 """
 
 from __future__ import annotations
@@ -18,6 +19,13 @@ def oracle_problem(env: Any) -> str | None:
     base = env.unwrapped
     if getattr(base, "_ego_type", None) != "car" or not any(p.id == "ego_route" for p in base.scene.paths):
         return "oracle: needs a car ego with an 'ego_route' path (the junction)"
+    return None
+
+
+def path_problem(env: Any) -> str | None:
+    base = env.unwrapped
+    if getattr(base, "_ego_type", None) != "car" or not any(p.id == "ego_route" for p in base.scene.paths):
+        return "path: needs a car ego with a route (draw one in the map editor)"
     return None
 
 
@@ -71,4 +79,32 @@ class ZeroModel(ModelAdapter):
         return np.zeros(self.action_dim, dtype=np.float32)
 
 
-BUILTINS: dict[str, Callable[[Any, int], ModelAdapter]] = {"oracle": OracleModel, "random": RandomModel, "zero": ZeroModel}
+class PathModel(ModelAdapter):
+    """The path follower on the scene's route; made again at every reset, since jittered scenes move the route."""
+
+    metadata = {
+        "name": "path", "description": "The path follower: follows the map's route, stops for what its rays see.",
+        "source": "builtin",
+    }
+
+    def __init__(self, env: Any, seed: int) -> None:
+        problem = path_problem(env)
+        if problem:
+            raise ModelError(problem)
+        self.env = env.unwrapped
+        self.action_dim = int(env.action_space.shape[0])
+        self.reset()
+
+    def reset(self) -> None:
+        from synthax.sim.path_follower import EgoPathFollower
+
+        self.follower = EgoPathFollower(self.env)
+
+    def act(self, obs: np.ndarray) -> np.ndarray:
+        return self.follower(obs)
+
+
+BUILTINS: dict[str, Callable[[Any, int], ModelAdapter]] = {
+    "oracle": OracleModel, "random": RandomModel, "zero": ZeroModel, "path": PathModel,
+}
+PROBLEMS: dict[str, Callable[[Any], str | None]] = {"oracle": oracle_problem, "path": path_problem}

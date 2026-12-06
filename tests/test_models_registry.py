@@ -30,7 +30,7 @@ def env():
 
 def test_the_folder_is_created_with_its_own_gitignore(tmp_path):
     reg = ModelRegistry(tmp_path / "models")
-    assert [e["id"] for e in reg.entries()] == ["oracle", "random", "zero"]
+    assert [e["id"] for e in reg.entries()] == ["oracle", "random", "zero", "path"]
     assert (tmp_path / "models" / ".gitignore").read_text() == "*\n!.gitignore\n"
 
 
@@ -43,7 +43,7 @@ def test_listing_and_compatibility(tmp_path, env):
     (d / "broken.npz").write_bytes(b"not a zip")
     (d / "bad name.npz").write_bytes(b"ignored: not a valid stem")
     entries = {e["id"]: e for e in reg.entries(env)}
-    assert set(entries) == {"oracle", "random", "zero", "npz:good", "npz:old", "npz:broken"}
+    assert set(entries) == {"oracle", "random", "zero", "path", "npz:good", "npz:old", "npz:broken"}
     assert entries["npz:good"]["compatible"] and entries["npz:good"]["name"] == "fits"
     assert entries["npz:good"]["layers"] == [4, 2] and entries["npz:good"]["manifest"]["obs_dim"] == 39
     assert not entries["npz:old"]["compatible"]
