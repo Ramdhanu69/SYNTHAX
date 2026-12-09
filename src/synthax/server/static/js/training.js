@@ -71,6 +71,21 @@ export function curveContrast(c = CURVE) {
   return { text: contrastRatio(c.text, c.bg), line: contrastRatio(c.line, c.bg), marker: contrastRatio(c.marker, c.bg) };
 }
 
+const LABEL_WIDTH = 64; // px a "stage c2" label takes, with a gap
+const LABEL_LINE = 14; // px between label rows
+
+// Give each stage marker the first label row where its label clears the one before it, so
+// stages promoted close together do not print over each other.
+export function stackLabels(markers) {
+  const ends = [];
+  return markers.map((m) => {
+    let row = 0;
+    while (ends[row] !== undefined && m.x < ends[row]) row++;
+    ends[row] = m.x + LABEL_WIDTH;
+    return { ...m, row };
+  });
+}
+
 // Pixel geometry of the learning curve in a w x h canvas: success (0 to 1) over steps (0 to the
 // run's total, or further if it ran over). Points without a success rate are left out.
 export function curveGeometry(p, w, h, pad = { left: 44, right: 12, top: 12, bottom: 26 }) {
@@ -82,7 +97,7 @@ export function curveGeometry(p, w, h, pad = { left: 44, right: 12, top: 12, bot
   return {
     xMax, pad,
     points: series.filter((s) => s.success !== null && s.success !== undefined).map((s) => [x(s.step), y(s.success)]),
-    markers: ((p && p.stage_changes) || []).slice(1).map((c) => ({ x: x(c.step), label: c.stage })),
+    markers: stackLabels(((p && p.stage_changes) || []).slice(1).map((c) => ({ x: x(c.step), label: c.stage }))),
     grid: [0, 0.5, 1].map((r) => ({ y: y(r), label: `${r * 100}%` })),
     x0: pad.left, x1: w - pad.right, yTop: pad.top, yBottom: h - pad.bottom,
   };
@@ -118,7 +133,7 @@ export function drawCurve(ctx, g, w, h, c = CURVE) {
     ctx.moveTo(m.x, g.yTop);
     ctx.lineTo(m.x, g.yBottom);
     ctx.stroke();
-    ctx.fillText(`stage ${m.label}`, m.x + 4, g.yTop + 8);
+    ctx.fillText(`stage ${m.label}`, m.x + 4, g.yTop + 8 + (m.row || 0) * LABEL_LINE);
   }
   ctx.setLineDash([]);
   if (g.points.length) {

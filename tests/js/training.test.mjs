@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CURVE, DURATIONS, MEASURED_SPEED, curveContrast, curveGeometry, drawCurve, estimateMinutes, formatDuration, formatSpeed,
-  formatSteps, pctText, runState, stageLine, trainRequest,
+  formatSteps, pctText, runState, stackLabels, stageLine, trainRequest,
 } from "../../src/synthax/server/static/js/training.js";
 import { simulateCvd } from "../../src/synthax/server/static/js/theme.js";
 import { fakeContext } from "./fakectx.mjs";
@@ -66,7 +66,7 @@ test("curve geometry spans the run, skips empty points and marks stage changes",
   const g = curveGeometry(PROGRESS, 450, 240, pad);
   assert.equal(g.xMax, 800000);
   assert.deepEqual(g.points, [[40 + 0.25 * 400, 210 - 0.5 * 200], [40 + 0.512 * 400, 210 - 0.25 * 200]]);
-  assert.deepEqual(g.markers, [{ x: 140, label: "b" }]);
+  assert.deepEqual(g.markers, [{ x: 140, label: "b", row: 0 }]);
   assert.deepEqual(g.grid.map((l) => [l.y, l.label]), [[210, "0%"], [110, "50%"], [10, "100%"]]);
   const over = curveGeometry({ ...PROGRESS, total_steps: 100000 }, 450, 240, pad);
   assert.equal(over.xMax, 409600, "a run past its total stretches the axis");
@@ -94,4 +94,10 @@ test("curve colours are readable and stay apart for colour-blind viewers", () =>
     const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     assert.ok(distance > 0.3, `${type}: ${distance}`);
   }
+});
+
+test("stage labels promoted close together move to the next row instead of printing over each other", () => {
+  const rows = stackLabels([{ x: 100, label: "b" }, { x: 120, label: "c1" }, { x: 140, label: "c2" }, { x: 300, label: "c3" }]);
+  assert.deepEqual(rows.map((m) => m.row), [0, 1, 2, 0]);
+  assert.deepEqual(stackLabels([]), []);
 });
