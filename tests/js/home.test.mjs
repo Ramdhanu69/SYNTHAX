@@ -54,3 +54,10 @@ test("the page has every element the shell looks up, and the settings dialog", (
   assert.match(html, /<select id="quality">[\s\S]*value="auto"[\s\S]*value="high"[\s\S]*value="fast"/);
   assert.match(html, /<dialog id="settings"/);
 });
+
+test("a link styled as a button stays hidden while it has the hidden attribute", () => {
+  const css = readFileSync(new URL("style.css", STATIC), "utf8");
+  assert.match(html, /<a id="back-editor" class="button" href="#\/custom" hidden>/);
+  assert.match(css, /a\.button \{ display: inline-block;/);
+  assert.match(css, /a\.button\[hidden\] \{ display: none; \}/);
+});
