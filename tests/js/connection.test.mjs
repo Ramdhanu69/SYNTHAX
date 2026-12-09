@@ -37,3 +37,11 @@ test("the live client reports its stream and replaces a session the browser gave
   const drop = app.slice(app.indexOf("async function dropSession"));
   assert.ok(drop.indexOf("state.stream.close()") < drop.indexOf('"DELETE"'));
 });
+
+test("the Car console asks for the live frame again once it listens, for a page opened on the Car screen", () => {
+  const consoleCode = shell.slice(shell.indexOf("function initConsole"), shell.indexOf("function initConnection"));
+  const listens = consoleCode.indexOf('addEventListener("synthax:frame"');
+  const asks = consoleCode.indexOf('dispatchEvent(new Event("synthax:ready"))');
+  assert.ok(listens > 0 && asks > listens);
+  assert.match(app, /addEventListener\("synthax:ready"/);
+});

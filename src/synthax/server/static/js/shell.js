@@ -240,6 +240,7 @@ function initConsole(doc, win) {
   });
   win.addEventListener("synthax:scene", refreshModels);
   refreshModels();
+  win.dispatchEvent(new Event("synthax:ready")); // app.js sends a frame that came before these listeners again
 }
 
 // The live stream's health (app.js): the header says the connection is lost only after it has
