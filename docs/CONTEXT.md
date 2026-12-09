@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-06): submission-ready (tag `v1.0-submission`)
+## Status (2026-12-09): submission-ready (tag `v1.0-submission`, then `v1.0.1-submission` after the QA fixes)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -48,6 +48,11 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   Restart, speed, status line, altitude and speed readout, four cameras, seed under Advanced), drone eval jobs
   (`drone:<scene>`, model `autopilot`), `scripts/evaluate_drone.py` and `scripts/drone_check.py`. Autopilot results
   under "How to run". No drone model has been trained.
+- 07 QA fixes (2026-12-09): `docs/DEMO.md` dry run with corrected seeds and steps (drone demo seed 60019: body
+  clearance of at least 0.2 m in all three scenes; seeds 60000 to 60099 measured); the header says "Connection lost,
+  trying again" only after 4 s of a failing stream and the page reloads its session when the stream is gone for good;
+  the map editor hides the route unless the Route tool is in use and says the bot is not told the route; Train a bot
+  is the editor's primary button; smaller layout and wording fixes. A Quick try training was run from the app once.
 
 **Running or pending**
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
@@ -436,7 +441,8 @@ Drone frames (`kind: "drone"`): `drone` (`position`, `attitude`, `velocity`, `sp
 simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
 events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, `bots` (the Bots panel's drivers), `adopt` (the map
-editor hands over its session), plus `screen` and `quality` from the shell). Between modules: `train-open` (open the
+editor hands over its session), `stream` (the live stream opened or failed), plus `screen` and `quality` from the
+shell). Between modules: `train-open` (open the
 Train a bot dialog with `{ document }` or `{ junction: true }`), `compare` (load two models into the compare view with
 labels and a caption, and play) and `compare-done` (both sides finished). `style.css` holds one dark theme. Modules in
 `static/js`:
@@ -450,7 +456,9 @@ flies? options, seed parsing, speeds, session request, status line, readout), `d
 own session and stream, controls, cameras, drawing loop while the screen shows),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
-plain words), `training.js` (durations, train request, times and steps in words, learning-curve geometry and drawing,
+plain words; the route is drawn only while the Route tool is in use, a waypoint is selected or has an error),
+`connection.js` (when the header says the connection is lost),
+`training.js` (durations, train request, times and steps in words, learning-curve geometry and drawing,
 colour checks), `journey.js` (milestone captions, pair sequencing, compare request, report card request),
 `trainview.js` (DOM of the Train a bot dialog, `#/train` and `#/journey`), `presets.js` (the three
 example maps), `router.js` (hash routes and
@@ -692,4 +700,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-06, after 05 final docs (README, roadmap, demo script, `scripts/final_check.py`).
+Last updated: 2026-12-09, after 07 QA fixes (demo dry run, stream message, map editor route, screen sweep).
