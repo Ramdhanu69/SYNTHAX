@@ -73,7 +73,7 @@
   <h2 id="custom-title" class="visually-hidden" tabindex="-1">Custom map editor</h2>
   <div class="editor-stage">
     <div id="editor-tools" class="editor-tools" role="toolbar" aria-label="Map tools"></div>
-    <canvas id="editor-canvas" aria-label="The map seen from above: obstacles, the start, the goal and the route"></canvas>
+    <canvas id="editor-canvas" aria-label="The map seen from above: obstacles, the start and the goal"></canvas>
   </div>
   <aside id="editor-panel">
     <h3>Map</h3>
@@ -97,8 +97,9 @@
     <h3>Who drives?</h3>
     <label>Driver <select id="editor-driver"></select></label>
     <p id="editor-driver-hint" class="hint">Test the map once to list the loaded models that fit it.</p>
-    <button id="editor-test" class="primary" type="button" title="Load this map and watch the car drive it">Test it</button>
-    <button id="editor-train" type="button" title="Train a new bot on this map, from nothing">Train a bot</button>
+    <button id="editor-test" class="secondary" type="button" title="Load this map and watch the car drive it">Test it</button>
+    <button id="editor-train" class="primary" type="button" title="Train a new bot on this map, from nothing">Train a bot</button>
+    <p id="editor-train-note" class="hint">The bot is not told the route. It only knows the start, the goal and the obstacles.</p>
     <p id="editor-info" role="status"></p>
     <ul id="editor-errors" class="editor-errors"></ul>
     <h3>Examples</h3>

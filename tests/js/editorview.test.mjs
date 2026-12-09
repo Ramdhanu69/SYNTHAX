@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
 import { addObstacle, addWaypoint, makeEditor, newMap, select } from "../../src/synthax/server/static/js/editor.js";
 import {
-  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, plainWhere, selectionText, toScreen, toWorld, zoomAt,
+  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, plainWhere, routeShown, selectionText, toScreen, toWorld, zoomAt,
 } from "../../src/synthax/server/static/js/editorview.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -85,8 +85,27 @@ test("drawing shows obstacles in their kind's colour and marks errors and the se
   assert.ok(ctx.calls.some((c) => c[0] === "fillText" && c[1] === "1"), "waypoints are numbered");
 });
 
+test("the route shows only with the Route tool, a selected waypoint or an error on one", () => {
+  assert.equal(routeShown("select", null, []), false);
+  assert.equal(routeShown("box", { type: "obstacle", index: 0 }, [{ where: "goal", message: "x" }]), false);
+  assert.equal(routeShown("route", null, []), true);
+  assert.equal(routeShown("select", { type: "waypoint", index: 1 }, []), true);
+  assert.equal(routeShown("select", null, [{ where: "route[2]", message: "x" }]), true);
+  const ed = makeEditor(newMap(10, 6));
+  addWaypoint(ed, 5, 4);
+  const ctx = fakeContext(), v = fitView(ed.doc.size, 800, 500);
+  drawEditor(ctx, ed, v, 800, 500, { showRoute: false });
+  const styles = ctx.calls.filter((c) => c[0] === "set" && /Style$/.test(c[1])).map((c) => c[2]);
+  assert.ok(!styles.includes(COLORS.route) && !ctx.calls.some((c) => c[0] === "fillText"), "no route, no numbers");
+});
+
+test("Train a bot is the main button, with a note that the bot is not told the route", () => {
+  assert.match(html, /<button id="editor-test" class="secondary"[^>]*>Test it<\/button>/);
+  assert.match(html, /<button id="editor-train" class="primary"[^>]*>Train a bot<\/button>\s*<p id="editor-train-note" class="hint">The bot is not told the route\. It only knows the start, the goal and the obstacles\.<\/p>/);
+});
+
 test("the toolbar has the listed tools with tooltips, and the page has every element the editor looks up", () => {
-  assert.deepEqual(TOOLS.map((t) => t.label), ["Select", "Box", "Wall", "Cone", "Start", "Goal", "Route"]);
+  assert.deepEqual(TOOLS.map((t) => t.label), ["Select", "Box", "Wall", "Cone", "Start", "Goal", "Route (optional, for the expert driver)"]);
   for (const t of TOOLS) assert.ok(t.tip.length > 10, t.id);
   const ids = [...source.matchAll(/\$\("([\w-]+)"\)/g)].map((m) => m[1]);
   assert.ok(ids.length >= 15);

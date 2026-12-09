@@ -205,6 +205,7 @@ label.file input { display: none; }
 #editor-panel input[type="text"], #editor-panel select { width: 170px; }
 #editor-size-row[hidden] { display: none; }
 #editor-panel .buttons { margin-top: 6px; }
+button.secondary { width: 100%; margin-top: 12px; padding: 8px; font-size: 14px; }
 button.primary { width: 100%; margin-top: 12px; padding: 10px; font-size: 15px; font-weight: 600; background: var(--accent); border-color: var(--accent); color: #fff; }
 button:disabled { opacity: 0.45; cursor: default; }
 #editor-info { min-height: 1.4em; margin: 8px 0 4px; }

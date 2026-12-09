@@ -21,8 +21,14 @@ export const TOOLS = [
   { id: "cone", label: "Cone", tip: "Click to place a cone." },
   { id: "start", label: "Start", tip: "Click where the car starts. Turn it with the rotate buttons." },
   { id: "goal", label: "Goal", tip: "Click where the car should go." },
-  { id: "route", label: "Route", tip: "Click to add the next waypoint; the car drives start, waypoints, goal. Drag a waypoint to move it." },
+  { id: "route", label: "Route (optional, for the expert driver)", tip: "Click to add the next waypoint; the path follower drives start, waypoints, goal. Drag a waypoint to move it." },
 ];
+
+// The route is only for the path follower (a trained bot is never told it), so the map shows it
+// only while the Route tool is in use, a waypoint is selected or a server error points at one.
+export function routeShown(tool, selection, errors = []) {
+  return tool === "route" || selection?.type === "waypoint" || errorTargets(errors).some((t) => t.type === "waypoint");
+}
 export const COLORS = { ...PREVIEW.custom, wall: "#5d7d73", cone: "#ff9f43", select: "#ffe08a", error: "#ff5a5a", text: "#cdeee2", bot: "#c7a6ff" };
 const MARGIN = 0.6; // m around the map when fitted
 const MIN_SCALE = 8, MAX_SCALE = 400; // px per metre
@@ -141,8 +147,8 @@ function dot(ctx, v, x, y, r) {
 const same = (a, b) => a && b && a.type === b.type && a.index === b.index;
 
 // Draw the editor into a w x h canvas. `ghost` is an obstacle being drawn; `errors` are
-// server errors, whose targets get a red outline.
-export function drawEditor(ctx, ed, v, w, h, { ghost = null, errors = [] } = {}) {
+// server errors, whose targets get a red outline; `showRoute` false leaves the route out.
+export function drawEditor(ctx, ed, v, w, h, { ghost = null, errors = [], showRoute = true } = {}) {
   const d = ed.doc, c = COLORS, bad = errorTargets(errors);
   const marked = (sel) => (bad.some((b) => same(b, sel)) ? c.error : same(ed.selection, sel) ? c.select : null);
   ctx.fillStyle = "#0a1210";
@@ -188,25 +194,27 @@ export function drawEditor(ctx, ed, v, w, h, { ghost = null, errors = [] } = {})
     ctx.fill();
   }
 
-  ctx.strokeStyle = c.route;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([10, 6]);
-  poly(ctx, v, [d.start, ...d.route, d.goal]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.font = "12px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  d.route.forEach((p, i) => {
-    dot(ctx, v, p[0], p[1], 9);
-    ctx.fillStyle = c.route;
-    ctx.fill();
-    const mark = marked({ type: "waypoint", index: i });
-    if (mark) { ctx.strokeStyle = mark; ctx.lineWidth = 3; ctx.stroke(); }
-    const [sx, sy] = toScreen(v, p[0], p[1]);
-    ctx.fillStyle = c.bg;
-    ctx.fillText(String(i + 1), sx, sy);
-  });
+  if (showRoute) {
+    ctx.strokeStyle = c.route;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 6]);
+    poly(ctx, v, [d.start, ...d.route, d.goal]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    d.route.forEach((p, i) => {
+      dot(ctx, v, p[0], p[1], 9);
+      ctx.fillStyle = c.route;
+      ctx.fill();
+      const mark = marked({ type: "waypoint", index: i });
+      if (mark) { ctx.strokeStyle = mark; ctx.lineWidth = 3; ctx.stroke(); }
+      const [sx, sy] = toScreen(v, p[0], p[1]);
+      ctx.fillStyle = c.bg;
+      ctx.fillText(String(i + 1), sx, sy);
+    });
+  }
 
   dot(ctx, v, d.goal[0], d.goal[1], Math.max(6, 0.4 * v.scale));
   ctx.strokeStyle = marked({ type: "goal", index: 0 }) || c.goal;
@@ -280,8 +288,10 @@ export function startEditor(doc, win) {
       canvas.height = h;
       st.view = fitView(st.ed.doc.size, w, h);
     }
-    drawEditor(ctx, st.ed, st.view, w, h, { ghost: st.ghost, errors: st.errors });
+    drawEditor(ctx, st.ed, st.view, w, h, { ghost: st.ghost, errors: st.errors, showRoute: showingRoute() });
   }
+
+  const showingRoute = () => routeShown(st.tool, st.ed.selection, st.errors);
 
   // After every change: the panel shows the document, old server errors go, and the map redraws.
   function changed(edited = true) {
@@ -308,6 +318,7 @@ export function startEditor(doc, win) {
     st.tool = id;
     for (const b of $("editor-tools").children) b.setAttribute("aria-pressed", String(b.dataset.tool === id));
     canvas.style.cursor = id === "select" ? "default" : "crosshair";
+    if (st.view) draw(); // the route shows only with the Route tool
   }
 
   for (const t of TOOLS) {
@@ -334,7 +345,8 @@ export function startEditor(doc, win) {
     canvas.setPointerCapture(ev.pointerId);
     const [x, y] = world(ev), ed = st.ed;
     if (ev.button !== 0) { st.drag = { kind: "pan", at: pixels(ev) }; return; }
-    const hit = hitTest(ed, x, y);
+    // A hidden route's waypoints cannot be picked; whatever is under them can.
+    const hit = hitTest(showingRoute() ? ed : { ...ed, doc: { ...ed.doc, route: [] } }, x, y);
     if (st.tool === "select") {
       select(ed, hit);
       st.drag = hit ? moveDrag() : { kind: "pan", at: pixels(ev) };
