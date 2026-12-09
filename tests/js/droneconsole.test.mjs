@@ -63,3 +63,7 @@ test("the page has every element the Drone screen looks up, and the shell starts
   assert.match(shell, /screen\("drone", startDrone\(doc, win\)\)/);
   assert.ok(!html.includes("Coming soon"));
 });
+
+test("a closed or reloaded page deletes its drone session", () => {
+  assert.match(view, /addEventListener\("pagehide"[\s\S]{0,120}method: "DELETE", keepalive: true/);
+});

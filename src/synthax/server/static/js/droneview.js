@@ -230,6 +230,10 @@ export function startDrone(doc, win) {
   }
 
   win.addEventListener("resize", () => { if (st.active) place(); });
+  // A closed or reloaded page frees its drone session at once rather than after the idle timeout.
+  win.addEventListener("pagehide", () => {
+    if (st.id) win.fetch(`/api/sessions/${st.id}`, { method: "DELETE", keepalive: true });
+  });
   win.addEventListener("synthax:quality", (e) => { st.quality = makeQuality(e.detail); st.dirty = true; });
 
   return {
