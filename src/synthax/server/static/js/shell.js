@@ -13,7 +13,7 @@ import { startTraining } from "./trainview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { LOST_AFTER, lostText, streamEvent } from "./connection.js";
 import {
-  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
+  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels, pickerChoices,
 } from "./carconsole.js";
 
 export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom", train: "Training", journey: "Learning journey" };
@@ -86,7 +86,7 @@ function initConsole(doc, win) {
   }
 
   function showPicker() {
-    const choices = trainedModels(st.models);
+    const choices = pickerChoices(trainedModels(st.models), st.driver);
     $("model-pick-row").hidden = !choices.length;
     $("model-none").hidden = choices.length > 0;
     picker.textContent = "";
@@ -96,7 +96,8 @@ function initConsole(doc, win) {
       opt.textContent = m.label;
       picker.appendChild(opt);
     }
-    if (choices.some((m) => m.driver === driverSelect.value)) picker.value = driverSelect.value;
+    if (choices.some((m) => m.driver === st.driver)) picker.value = st.driver;
+    else if (choices.some((m) => m.driver === driverSelect.value)) picker.value = driverSelect.value;
     return choices;
   }
 

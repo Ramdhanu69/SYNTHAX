@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   DRIVERS, RANGE_SPEEDS, SITUATIONS, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex,
-  trainedModels,
+  pickerChoices, trainedModels,
 } from "../../src/synthax/server/static/js/carconsole.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -92,4 +92,11 @@ test("the path follower's status reads in plain words", () => {
   assert.equal(plainStatus(frame("following the route")), "Following the route");
   assert.equal(plainStatus(frame("stopped, the route is blocked")), "Stopped: the route is blocked");
   assert.equal(plainStatus(frame("slowing for an obstacle ahead")), "Slowing: something is in the way");
+});
+
+test("the model picker names the model that is driving, also a training run's", () => {
+  const choices = [{ driver: "model:npz:goal_gap_s0", label: "goal goal_gap_s0" }];
+  assert.equal(pickerChoices(choices, "model:npz:goal_gap_s0"), choices);
+  assert.equal(pickerChoices(choices, "oracle"), choices);
+  assert.deepEqual(pickerChoices(choices, "model:run:app-x/latest"), [{ driver: "model:run:app-x/latest", label: "run:app-x/latest" }, ...choices]);
 });

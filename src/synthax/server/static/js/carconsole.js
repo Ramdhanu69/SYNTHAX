@@ -98,6 +98,13 @@ export function trainedModels(models) {
   return drivable(models).filter((m) => m.kind !== "builtin").map((m) => ({ driver: driverName(m.id), label: modelLabel(m) }));
 }
 
+// The picker's choices with the session's own model first when the list lacks it (a training
+// run's model from Watch it now), so the picker never names a model that is not driving.
+export function pickerChoices(choices, driver) {
+  if (!modelOfDriver(driver) || choices.some((m) => m.driver === driver)) return choices;
+  return [{ driver, label: modelOfDriver(driver) }, ...choices];
+}
+
 // The slider step for a speed, or -1 when the slider has no such step.
 export function speedIndex(value) {
   return RANGE_SPEEDS.indexOf(value);
