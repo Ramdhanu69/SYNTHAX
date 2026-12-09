@@ -235,9 +235,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .compare-caption { margin: 0 0 6px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
 #train-dialog { width: min(460px, 92vw); }
 #train-dialog h2 { margin: 0 0 6px; font-size: 20px; }
+#train-dialog .buttons button { margin: 0; padding: 10px; font-size: 15px; } /* Cancel and Start level and the same size */
 #train-dialog h3 { margin: 8px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 #editor-train, #c-train { width: 100%; margin-top: 6px; }
-@media (max-width: 1100px) { .screen.train { grid-template-columns: minmax(0, 1fr) 240px; } }
+@media (max-width: 1100px) { .screen.train { grid-template-columns: minmax(0, 1fr) 280px; } .train-facts { font-size: 14px; } }
 /* Drone screen: the pseudo-3D view with its cameras and readout, and the console. */
 .screen.drone { display: flex; }
 #drone-stage { flex: 1; position: relative; min-width: 0; background: #05080d; }
