@@ -41,6 +41,7 @@ const CAPITAL = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // One line for the status box: the driver's own words, or what the episode is doing.
 export function statusLine(frame) {
   if (!frame) return "Getting ready";
+  if (!frame.running && !frame.done && frame.step === 0) return "Ready: press Play"; // before the pilot's own words
   if (frame.driver_status) return CAPITAL(frame.driver_status);
   if (frame.done) return "Finished";
   if (!frame.running) return frame.step === 0 ? "Ready: press Play" : "Paused";

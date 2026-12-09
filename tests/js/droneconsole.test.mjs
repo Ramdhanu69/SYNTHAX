@@ -49,6 +49,8 @@ test("the status line and the readout in plain words", () => {
   assert.equal(statusLine({ driver_status: "crashed into an obstacle", done: true }), "Crashed into an obstacle");
   assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 0 }), "Ready: press Play");
   assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 5 }), "Paused");
+  assert.equal(statusLine({ driver_status: "taking off", done: false, running: false, step: 0 }), "Ready: press Play");
+  assert.equal(statusLine({ driver_status: "taking off", done: false, running: true, step: 0 }), "Taking off");
   assert.equal(statusLine({ driver_status: "", done: false, running: true, driver: "random" }), "Flying at random");
   assert.equal(statusLine({ driver_status: "", done: true }), "Finished");
   assert.deepEqual(hudText({ hud: { altitude: 1.234, speed: 0.06, time: 12.04 } }), { altitude: "1.2 m", speed: "0.1 m/s", time: "12.0 s" });
