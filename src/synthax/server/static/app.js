@@ -237,12 +237,26 @@ function openStream() {
   const es = new EventSource("/api/sessions/" + state.sid + "/stream");
   es.addEventListener("frame", (ev) => showFrame(JSON.parse(ev.data)));
   es.addEventListener("end", () => { es.close(); setStatus("session ended", true); });
-  es.onerror = () => setStatus("stream interrupted; retrying", true);
-  es.onopen = () => setStatus("live");
+  // The browser retries a dropped stream by itself (shell.js says so after a while). It gives
+  // up (CLOSED) when the session is gone, for example after the app restarted: load a new one.
+  es.onerror = () => {
+    if (state.stream !== es) return;
+    streamHealth(false);
+    if (es.readyState === EventSource.CLOSED) setTimeout(() => { if (state.stream === es) load(); }, RELOAD_DELAY);
+  };
+  es.onopen = () => { streamHealth(true); setStatus("live"); };
   state.stream = es;
 }
 
+const RELOAD_DELAY = 2000; // ms before a stream the browser gave up on loads a new session
+
+function streamHealth(ok) {
+  window.dispatchEvent(new CustomEvent("synthax:stream", { detail: { ok } }));
+}
+
 async function dropSession() {
+  // Close the stream first, so its "end" for the session we delete is not shown as an error.
+  if (state.stream) { state.stream.close(); state.stream = null; }
   if (state.sid) {
     const old = state.sid;
     state.sid = null;

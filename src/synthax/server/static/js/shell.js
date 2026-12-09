@@ -11,6 +11,7 @@ import { startDrone } from "./droneview.js";
 import { startEditor } from "./editorview.js";
 import { startTraining } from "./trainview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
+import { LOST_AFTER, lostText, streamEvent } from "./connection.js";
 import {
   DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels,
 } from "./carconsole.js";
@@ -240,6 +241,24 @@ function initConsole(doc, win) {
   refreshModels();
 }
 
+// The live stream's health (app.js): the header says the connection is lost only after it has
+// been failing for a while; app.js puts "live" back when the stream opens again.
+function initConnection(doc, win) {
+  const el = doc.getElementById("status");
+  let since = null, timer = 0;
+  win.addEventListener("synthax:stream", (e) => {
+    since = streamEvent(since, e.detail.ok, Date.now());
+    if (since === null) { win.clearTimeout(timer); timer = 0; return; }
+    if (!timer) {
+      timer = win.setTimeout(() => {
+        timer = 0;
+        const text = lostText(since, Date.now());
+        if (text) { el.textContent = text; el.classList.add("error"); }
+      }, LOST_AFTER + 100); // timers may fire a few ms early
+    }
+  });
+}
+
 export function startShell(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const router = makeRouter();
@@ -281,6 +300,7 @@ export function startShell(doc, win) {
   screen("journey", training.journey);
   initSettings(doc, win);
   initConsole(doc, win);
+  initConnection(doc, win);
   startRouter(router, win);
   return router;
 }
