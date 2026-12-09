@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   REPORT_EPISODES, compareDetail, expertOf, journeyPairs, journeyReduce, makeJourney, milestoneCaption, milestoneTitle, pairCaption,
   reportNames, reportModel, reportRequest,
@@ -74,4 +75,12 @@ test("the report card grades the final model against random, do-nothing and the 
     models: [M[3].model, "random", "zero", "oracle"], scene: "junction", episodes: 50, seed_start: 50000 });
   assert.equal(expertOf(junction), "oracle");
   assert.equal(reportNames(INFO)[M[3].model], "Your trained bot");
+});
+
+test("the report card explains in plain words when other work is running", async () => {
+  const { REPORT_BUSY } = await import("../../src/synthax/server/static/js/trainview.js");
+  assert.match(REPORT_BUSY, /^The report card can run when nothing else is running/);
+  const view = readFileSync(new URL("../../src/synthax/server/static/js/trainview.js", import.meta.url), "utf8");
+  assert.match(view, /e\.message\.startsWith\("busy:"\) \? REPORT_BUSY/);
+  assert.match(view, /!s\.running && \$\("train-info"\)\.textContent === STOPPING\) info\(""\)/);
 });

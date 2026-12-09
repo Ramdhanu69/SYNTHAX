@@ -15,6 +15,8 @@ import { resultRows } from "./evalpanel.js";
 
 const POLL_MS = 1000;
 const EVAL_POLL_MS = 1000;
+const STOPPING = "It stops at its next check and saves what it has learned.";
+export const REPORT_BUSY = "The report card can run when nothing else is running: wait for the training or evaluation to finish, or stop it.";
 
 async function call(win, method, path, body) {
   const init = { method, headers: {} };
@@ -105,6 +107,7 @@ export function startTraining(doc, win) {
     setText($("train-elapsed"), has ? formatDuration(p.wall_seconds) : "-");
     setText($("train-eta"), has && s && s.running ? formatDuration(p.eta_seconds) : "-");
     $("train-stop").disabled = !(s && s.running && !s.stopping);
+    if (s && !s.running && $("train-info").textContent === STOPPING) info(""); // it has stopped
     $("train-watch").disabled = !has;
     drawCurveNow();
   }
@@ -123,7 +126,7 @@ export function startTraining(doc, win) {
   $("train-stop").addEventListener("click", async () => {
     try {
       st.status = await call(win, "POST", "/api/train/stop");
-      info("It stops at its next check and saves what it has learned.");
+      info(STOPPING);
       render();
     } catch (e) {
       info(e.message);
@@ -210,7 +213,7 @@ export function startTraining(doc, win) {
       }
       jsay(view.status === "done" ? `The same ${view.spec.episodes} tries for each driver; the brackets are 95% ranges.` : `The report stopped: ${view.error || view.status}`);
     } catch (e) {
-      jsay(e.message);
+      jsay(e.message.startsWith("busy:") ? REPORT_BUSY : e.message);
     }
     $("journey-report").disabled = false;
   });
