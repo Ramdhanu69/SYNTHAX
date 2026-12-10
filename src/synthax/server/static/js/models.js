@@ -11,8 +11,13 @@ export function badge(model) {
   return { text: "unknown", kind: "unknown", title: "" };
 }
 
+// A goal model's manifest name is "goal <run>", and runs are often called "goal_...": say it once.
+export function cleanName(name) {
+  return name.replace(/^(\w+) (\1[_-])/, "$2");
+}
+
 export function modelLabel(model) {
-  const name = model.name || model.id;
+  const name = cleanName(model.name || model.id);
   if (model.kind === "npz" && model.layers) return `${name} (${model.activation} ${model.layers.join("-")})`;
   return model.kind === "builtin" ? `${name} (built-in)` : name;
 }

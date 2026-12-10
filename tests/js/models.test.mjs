@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  badge, compareOptions, modelLabel, driverName, modelOfDriver, uploadProblem, uploadUrl, drivable, MAX_UPLOAD,
+  badge, cleanName, compareOptions, modelLabel, driverName, modelOfDriver, uploadProblem, uploadUrl, drivable, MAX_UPLOAD,
 } from "../../src/synthax/server/static/js/models.js";
 
 const FIT = { id: "npz:upload-1", kind: "npz", name: "car A", activation: "tanh", layers: [64, 64, 2], compatible: true, reason: null };
@@ -26,6 +26,17 @@ test("labels and driver names", () => {
   assert.equal(modelOfDriver("model:npz:upload-1"), "npz:upload-1");
   assert.equal(modelOfDriver("oracle"), null);
   assert.equal(modelOfDriver(undefined), null);
+});
+
+test("a goal model's name does not say goal twice", () => {
+  const goal = { id: "npz:goal_gap_s0", kind: "npz", name: "goal goal_gap_s0", activation: "tanh", layers: [64, 64, 2] };
+  assert.equal(modelLabel(goal), "goal_gap_s0 (tanh 64-64-2)");
+  assert.equal(cleanName("goal goal_junction_s0"), "goal_junction_s0");
+  assert.equal(cleanName("goal goal-gap"), "goal-gap");
+  assert.equal(cleanName("goal app-narrow-gap-20261206-120000 final"), "goal app-narrow-gap-20261206-120000 final");
+  assert.equal(cleanName("goal gap"), "goal gap"); // a different second word stays
+  assert.equal(cleanName("car A"), "car A");
+  assert.equal(cleanName("goal goal"), "goal goal");
 });
 
 test("upload checks mirror the server's", () => {
