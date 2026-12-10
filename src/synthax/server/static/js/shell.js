@@ -6,7 +6,7 @@
 // "synthax:quality".
 
 import { makeRouter, registerScreen, startRouter } from "./router.js";
-import { TILES, drawIcon } from "./home.js";
+import { TILES, drawIcon, followOnSpace } from "./home.js";
 import { startDrone } from "./droneview.js";
 import { startEditor } from "./editorview.js";
 import { startTraining } from "./trainview.js";
@@ -271,6 +271,7 @@ export function startShell(doc, win) {
       tile.style.setProperty(prop, value);
     }
     drawIcon(tile.querySelector("canvas").getContext("2d"), t.id, ICON_SIZE, t.accent, t.bg);
+    followOnSpace(tile);
   }
 
   function screen(name, extra = {}) {

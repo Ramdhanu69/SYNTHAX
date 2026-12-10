@@ -69,3 +69,20 @@ test("buttons made by script say which thing they act on", () => {
   const shell = readFileSync(new URL("js/shell.js", STATIC), "utf8");
   assert.match(shell, /remove\.setAttribute\("aria-label", `Remove \$\{b\.id\}`\)/);
 });
+
+test("tiles are links and cards are buttons, so the keyboard reaches and works them in page order", () => {
+  const tiles = elements.filter((e) => (e.attrs.class || "").split(" ").includes("tile"));
+  assert.equal(tiles.length, 3);
+  for (const t of tiles) assert.ok(t.tag === "a" && t.attrs.href.startsWith("#/"), `${t.attrs.id} is a link to a screen`);
+  assert.equal(elements.filter((e) => (e.attrs.class || "").split(" ").includes("card")).filter((e) => e.tag !== "button").length, 0);
+
+  const sources = ["js/shell.js", "js/trainview.js", "js/droneview.js", "js/editorview.js"].map((f) => [f, readFileSync(new URL(f, STATIC), "utf8")]);
+  let cards = 0;
+  for (const [file, source] of sources) {
+    for (const m of source.matchAll(/(\w+)\.className = "card"/g)) {
+      cards++;
+      assert.match(source, new RegExp(`\\b${m[1]} = doc\\.createElement\\("button"\\)`), `${file}: the card ${m[1]} is a button`);
+    }
+  }
+  assert.equal(cards, 4, "the four places that make cards");
+});

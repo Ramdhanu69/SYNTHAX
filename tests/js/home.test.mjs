@@ -61,3 +61,26 @@ test("a link styled as a button stays hidden while it has the hidden attribute",
   assert.match(css, /a\.button \{ display: inline-block;/);
   assert.match(css, /a\.button\[hidden\] \{ display: none; \}/);
 });
+
+test("a tile follows its link on Space as well as Enter, and leaves other keys and shortcuts alone", async () => {
+  const { followOnSpace } = await import("../../src/synthax/server/static/js/home.js");
+  const listeners = {}, calls = [];
+  const tile = { addEventListener: (type, fn) => (listeners[type] = fn), click: () => calls.push("click") };
+  followOnSpace(tile);
+  const press = (key, extra = {}) => {
+    let prevented = false;
+    listeners.keydown({ key, preventDefault: () => (prevented = true), ...extra });
+    return prevented;
+  };
+  assert.equal(press(" "), true);
+  assert.deepEqual(calls, ["click"]);
+  for (const [key, extra] of [["Enter", {}], ["a", {}], [" ", { ctrlKey: true }], [" ", { metaKey: true }], [" ", { altKey: true }]]) {
+    assert.equal(press(key, extra), false, `${key} ${JSON.stringify(extra)}`);
+  }
+  assert.deepEqual(calls, ["click"], "Enter is the browser's own job and no other key clicks");
+});
+
+test("the shell gives every tile the Space key", () => {
+  const shell = readFileSync(new URL("js/shell.js", STATIC), "utf8");
+  assert.match(shell, /for \(const t of TILES\) \{[\s\S]*?followOnSpace\(tile\);[\s\S]*?\n  \}/);
+});

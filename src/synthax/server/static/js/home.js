@@ -24,6 +24,15 @@ export function tilePairs(tiles = TILES) {
 }
 
 // The pairs that miss their ratio: [label, ratio], empty when all pass.
+// A tile is a link, which only Enter follows; Space follows it too, as it does the buttons beside it.
+export function followOnSpace(tile) {
+  tile.addEventListener("keydown", (ev) => {
+    if (ev.key !== " " || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    ev.preventDefault();
+    tile.click();
+  });
+}
+
 export function contrastFailures(pairs) {
   return pairs.map(([label, fg, bg, min]) => [label, contrastRatio(fg, bg), min]).filter(([, r, min]) => r < min).map(([l, r]) => [l, r]);
 }
