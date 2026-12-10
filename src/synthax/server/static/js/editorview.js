@@ -434,7 +434,7 @@ export function startEditor(doc, win) {
   $("editor-h").addEventListener("change", resizePart);
 
   doc.addEventListener("keydown", (ev) => {
-    if (!st.shown || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName || "")) return;
+    if (!st.shown || /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName || "") || ev.target.closest?.("dialog")) return; // a dialog's keys are its own
     const key = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
     let done = null;
     if (mod && key === "z") done = ev.shiftKey ? redo(st.ed) : undo(st.ed);

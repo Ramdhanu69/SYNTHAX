@@ -170,7 +170,11 @@ function fakePage() {
     };
     return el;
   };
-  const doc = { activeElement: null, createElement: make, addEventListener() {}, getElementById: (id) => elements.get(id) ?? (elements.set(id, make()), elements.get(id)) };
+  const docListeners = {};
+  const doc = {
+    activeElement: null, createElement: make, addEventListener: (type, fn) => (docListeners[type] ||= []).push(fn),
+    getElementById: (id) => elements.get(id) ?? (elements.set(id, make()), elements.get(id)),
+  };
   const win = { devicePixelRatio: 1, addEventListener() {}, fetch: async () => ({ ok: true, json: async () => ({ maps: [], models: [] }) }) };
   const $ = (id) => doc.getElementById(id);
   const editor = startEditor(doc, win);
@@ -190,6 +194,8 @@ function fakePage() {
       $("editor-canvas").fire("pointerup", { clientX: bx, clientY: by });
     },
     say: () => $("editor-info").textContent,
+    key: (key, target = { tagName: "BODY", closest: () => null }) =>
+      docListeners.keydown.forEach((fn) => fn({ key, target, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} })),
   };
 }
 
@@ -234,4 +240,19 @@ test("a map size outside the limits is kept within them, and the editor says why
   page.$("editor-width").value = "20";
   page.$("editor-width").fire("change");
   assert.equal(page.say(), "", "a size within the limits says nothing");
+});
+
+test("the editor's keys leave the map alone while a dialog is open over it", () => {
+  const page = fakePage();
+  page.tool("cone");
+  page.click(4, 3); // the new cone is selected
+  page.tool("select");
+  const selected = page.$("editor-selection").textContent;
+  assert.notEqual(selected, "Nothing selected");
+  const onDialogButton = { tagName: "BUTTON", closest: (selector) => (selector === "dialog" ? {} : null) };
+  for (const key of ["Delete", "Backspace", "q", "e"]) page.key(key, onDialogButton);
+  assert.equal(page.$("editor-selection").textContent, selected, "the dialog's keys did not touch the map");
+  assert.equal(page.$("editor-undo").disabled, false);
+  page.key("Delete");
+  assert.equal(page.$("editor-selection").textContent, "Nothing selected", "the same key on the page itself still deletes");
 });
