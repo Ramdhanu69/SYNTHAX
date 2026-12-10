@@ -220,7 +220,7 @@ export function startDrone(doc, win) {
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3 || frame.running;
       if (resized || st.dirty || moving) {
         const vp = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-        const cam = droneCamera(st.mode, d, st.follow, st.free, vp.width, vp.height);
+        const cam = droneCamera(st.mode, d, st.follow, st.free, vp.width, vp.height, frame.boxes);
         drawDroneView(ctx, vp, cam, frame, DRONE_LOOK, st.quality.effects, st.spin);
         st.dirty = false;
         st.drew = true;

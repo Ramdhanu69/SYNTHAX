@@ -6,8 +6,8 @@ import { LAYER, elevatedBox, boxFootprint } from "../../src/synthax/server/stati
 import { TIERS } from "../../src/synthax/server/static/js/renderer.js";
 import { followTarget } from "../../src/synthax/server/static/js/camera.js";
 import {
-  DRONE_ITEM_CAP, DRONE_LOOK, TUNNEL_ALPHA, boxItems, buildDroneItems, capItems, droneCamera, droneItems, floorItems,
-  goalItems, pathItems, rotate, rotation,
+  CAMERA_FLOOR, DRONE_ITEM_CAP, DRONE_LOOK, TUNNEL_ALPHA, boxItems, buildDroneItems, capItems, droneCamera, droneItems, floorItems,
+  goalItems, pathItems, pullOutOfBoxes, rotate, rotation,
 } from "../../src/synthax/server/static/js/drone3d.js";
 
 // Two autopilot flights as the server sends them: a dense obstacle field and a tunnel.
@@ -99,6 +99,47 @@ test("each camera sees the drone: chase behind it, cockpit on its nose, top-down
     const ahead = (cams.cockpit.x - x) * Math.cos(yaw) + (cams.cockpit.y - y) * Math.sin(yaw);
     assert.ok(Math.abs(ahead - 0.16) < 1e-9 && cams.cockpit.yaw === yaw);
   }
+});
+
+const inBox = (p, b) => Math.abs(p[0] - b.center[0]) < b.half[0] && Math.abs(p[1] - b.center[1]) < b.half[1] && p[2] > b.z0 && p[2] < b.z1;
+
+test("a camera is pulled toward the drone until it is outside every box and above the floor", () => {
+  const wall = { id: "w", kind: "wall", center: [5, 0], half: [0.15, 2], z0: 0, z1: 3 };
+  const free = [4, 0, 1];
+  assert.deepEqual(pullOutOfBoxes([2, 0, 1], free, [wall]), [2, 0, 1]); // nothing in the way
+  const behind = pullOutOfBoxes([8, 0, 1], free, [wall]); // a wall between the drone and the camera
+  assert.ok(behind[0] < 5 - 0.15 && behind[0] > free[0] && !inBox(behind, wall));
+  const inside = pullOutOfBoxes([5, 0.5, 1], free, [wall]); // the camera is in the wall
+  assert.ok(!inBox(inside, wall) && inside[0] < 5 - 0.15);
+  const low = pullOutOfBoxes([0, 0, -1], [2, 0, 1], []); // under the floor
+  assert.ok(low[2] >= CAMERA_FLOOR && low[0] > 0 && low[0] < 2);
+  const touching = pullOutOfBoxes([8, 0, 1], [4.8, 0, 1], [wall]); // the drone is closer to the wall than the margin
+  assert.ok(!inBox(touching, wall) && touching[0] <= 4.85 + 1e-9);
+  assert.deepEqual(pullOutOfBoxes([8, 0, 1], [5, 0, 1], [wall]), [8, 0, 1]); // the drone is inside it: left alone
+});
+
+test("in a tunnel the chase and cockpit cameras never end inside a wall or a ring, whichever way the drone points", () => {
+  const T = (id, y) => ({ id, kind: "tunnel", center: [15, y], half: [1, 0.15], z0: 0, z1: 2.4 });
+  const boxes = [
+    T("l", 2.9), T("r", 0.4), { id: "ring", kind: "ring", center: [15, 1.8], half: [0.075, 0.62], z0: 1.54, z1: 2.4 },
+    { id: "block", kind: "block", center: [17.5, 1.65], half: [0.3, 0.3], z0: 0, z1: 2.4 },
+  ];
+  let raw = 0;
+  for (const position of [[15.2, 1.65, 1.2], [15.2, 2.6, 1.2]]) { // mid-tunnel, and beside the left wall
+    for (let k = 0; k < 24; k++) {
+      const yaw = (k * 2 * Math.PI) / 24;
+      const drone = { position, attitude: [0, 0, yaw] };
+      const follow = { ...followOf(drone), yaw };
+      for (const kind of ["chase", "cockpit"]) {
+        const before = droneCamera(kind, drone, follow, null, W, H);
+        const after = droneCamera(kind, drone, follow, null, W, H, boxes);
+        raw += boxes.some((b) => inBox([before.x, before.y, before.z], b));
+        assert.ok(!boxes.some((b) => inBox([after.x, after.y, after.z], b)), `${kind} at ${position} yaw ${yaw}`);
+        assert.ok(after.z >= CAMERA_FLOOR && after.yaw === before.yaw && after.pitch === before.pitch);
+      }
+    }
+  }
+  assert.ok(raw > 0, "some of these views started inside a box");
 });
 
 test("the build is sorted, capped, and keeps the nearest items", () => {

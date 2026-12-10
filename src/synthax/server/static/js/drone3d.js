@@ -30,6 +30,8 @@ export const DRONE_CHASE = { back: 2.2, up: 0.55, pitch: 0.3, fov: 1.05 };
 export const DRONE_COCKPIT = { forward: 0.16, up: 0.02, pitch: 0.12, fov: 1.25 };
 export const DRONE_TOP = { up: 8, fov: 1.0 };
 export const DRONE_FREE_DIST = 4; // m, the free orbit's first distance
+export const CAMERA_MARGIN = 0.1; // m kept between the chase or cockpit camera and a box
+export const CAMERA_FLOOR = 0.03; // m: the lowest the chase or cockpit camera goes (the drone rests at 0.04)
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -191,18 +193,57 @@ export function buildDroneItems(cam, frame, look, tier, t = 0) {
   return capItems(sortItems(items));
 }
 
+// First t in [0, 1] at which the segment p + t d is inside the box [lo, hi] (slab test), or null.
+function entryT(p, d, lo, hi) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-12) {
+      if (p[i] < lo[i] || p[i] > hi[i]) return null;
+      continue;
+    }
+    const a = (lo[i] - p[i]) / d[i], b = (hi[i] - p[i]) / d[i];
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+
+// The camera position `eye` pulled along the line toward `target` (the drone) until it is outside
+// every box (kept `margin` away, or less when the drone is already closer than that) and above the
+// floor. Pure. A box the drone is inside is ignored: nothing can be done about that one.
+export function pullOutOfBoxes(eye, target, boxes, margin = CAMERA_MARGIN, floor = CAMERA_FLOOR) {
+  const d = [eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]];
+  let t = 1;
+  if (eye[2] < floor) t = target[2] > floor ? (floor - target[2]) / d[2] : 0;
+  for (const b of boxes) {
+    for (const m of [margin, 0]) {
+      const lo = [b.center[0] - b.half[0] - m, b.center[1] - b.half[1] - m, b.z0 - m];
+      const hi = [b.center[0] + b.half[0] + m, b.center[1] + b.half[1] + m, b.z1 + m];
+      if (target.every((v, i) => v >= lo[i] && v <= hi[i])) continue; // the drone is inside: try the plain box
+      const at = entryT(target, d, lo, hi);
+      if (at !== null) t = Math.min(t, Math.max(0, at - 1e-6));
+      break;
+    }
+  }
+  return [target[0] + t * d[0], target[1] + t * d[1], Math.max(floor, target[2] + t * d[2])];
+}
+
 // The camera of a mode (viewmode.CAMERAS) for a drone: `follow` is camera.js's smoothed follow of
-// the drone's ground position and heading; `free` is { tx, ty, tz, dist, yaw, pitch }.
-export function droneCamera(kind, drone, follow, free, width, height) {
+// the drone's ground position and heading; `free` is { tx, ty, tz, dist, yaw, pitch }. The chase and
+// cockpit cameras are kept out of `boxes` (the frame's boxes).
+export function droneCamera(kind, drone, follow, free, width, height, boxes = []) {
   const [x, y, z] = drone.position, yaw = drone.attitude[2];
   if (kind === "cockpit") {
     const c = DRONE_COCKPIT;
-    return makeCamera({ x: x + c.forward * Math.cos(yaw), y: y + c.forward * Math.sin(yaw), z: z + c.up, yaw, pitch: c.pitch, fov: c.fov, near: 0.02, width, height });
+    const [ex, ey, ez] = pullOutOfBoxes([x + c.forward * Math.cos(yaw), y + c.forward * Math.sin(yaw), z + c.up], drone.position, boxes);
+    return makeCamera({ x: ex, y: ey, z: ez, yaw, pitch: c.pitch, fov: c.fov, near: 0.02, width, height });
   }
   if (kind === "bird") return makeCamera({ x: follow.x, y: follow.y, z: z + DRONE_TOP.up, yaw: follow.yaw, pitch: Math.PI / 2, fov: DRONE_TOP.fov, width, height });
   if (kind === "free" && free) return orbitCamera([free.tx, free.ty, free.tz], free.dist, free.yaw, free.pitch, { fov: 1.0, width, height });
   const c = DRONE_CHASE;
-  return makeCamera({ x: follow.x - c.back * Math.cos(follow.yaw), y: follow.y - c.back * Math.sin(follow.yaw), z: z + c.up, yaw: follow.yaw, pitch: c.pitch, fov: c.fov, width, height });
+  const [ex, ey, ez] = pullOutOfBoxes([follow.x - c.back * Math.cos(follow.yaw), follow.y - c.back * Math.sin(follow.yaw), z + c.up], drone.position, boxes);
+  return makeCamera({ x: ex, y: ey, z: ez, yaw: follow.yaw, pitch: c.pitch, fov: c.fov, width, height });
 }
 
 // Paint one viewport ({ x, y, width, height }) of a frame through a camera.
