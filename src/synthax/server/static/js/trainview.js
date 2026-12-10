@@ -5,11 +5,11 @@
 // the view sends "synthax:compare-done".
 
 import {
-  DURATIONS, CURVE, curveGeometry, drawCurve, formatDuration, formatSpeed, formatSteps, pctText, runState, stageLine,
+  DURATIONS, CURVE, curveGeometry, drawCurve, formatDuration, formatSpeed, formatSteps, runState, stageLine,
   trainRequest,
 } from "./training.js";
 import {
-  PAUSE_MS, compareDetail, journeyReduce, makeJourney, milestoneCaption, milestoneTitle, reportNames, reportRequest,
+  PAUSE_MS, compareDetail, journeyReduce, makeJourney, milestoneCaption, milestoneHeading, reportNames, reportRequest,
 } from "./journey.js";
 import { resultRows } from "./evalpanel.js";
 
@@ -163,7 +163,7 @@ export function startTraining(doc, win) {
     list.textContent = "";
     for (const m of ms) {
       const li = doc.createElement("li"), title = doc.createElement("strong"), text = doc.createElement("span");
-      title.textContent = `${milestoneTitle(m)} · ${formatSteps(m.step)} steps · ${pctText(m.stage_success)}`;
+      title.textContent = milestoneHeading(m);
       text.textContent = milestoneCaption(m);
       li.append(title, text);
       list.appendChild(li);

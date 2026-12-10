@@ -14,6 +14,13 @@ export function milestoneTitle(m) {
   return s ? `Ready for stage ${s[1]}` : m.label;
 }
 
+// A milestone's list heading: title, steps and, only when it has one, its success rate.
+export function milestoneHeading(m) {
+  const parts = [milestoneTitle(m), `${formatSteps(m.step)} steps`];
+  if (m.stage_success !== null && m.stage_success !== undefined) parts.push(pctText(m.stage_success));
+  return parts.join(" · ");
+}
+
 // What a milestone shows, in plain words, with its success rate where it has one.
 export function milestoneCaption(m) {
   const steps = formatSteps(m.step);

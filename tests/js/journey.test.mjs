@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  REPORT_EPISODES, compareDetail, expertOf, journeyPairs, journeyReduce, makeJourney, milestoneCaption, milestoneTitle, pairCaption,
+  REPORT_EPISODES, compareDetail, expertOf, journeyPairs, journeyReduce, makeJourney, milestoneCaption, milestoneHeading, milestoneTitle, pairCaption,
   reportNames, reportModel, reportRequest,
 } from "../../src/synthax/server/static/js/journey.js";
 
@@ -21,6 +21,14 @@ test("titles and captions in plain words", () => {
   assert.equal(milestoneCaption(M[1]), "After 120,000 steps it passed stage a (72% of its last tries reached the goal) and moved on to stage b.");
   assert.equal(milestoneCaption(M[3]), "At the end, after 800,000 steps, at stage c1: 41% of its recent tries reached the goal.");
   assert.equal(milestoneCaption({ ...M[3], stage_success: null }), "At the end, after 800,000 steps, at stage c1.");
+});
+
+test("a milestone's heading drops the success rate when it has none", () => {
+  assert.deepEqual(M.map(milestoneHeading), [
+    "Untrained · 0 steps", "Ready for stage b · 120,000 steps · 72%", "Ready for stage c1 · 300,000 steps · 70%", "Final · 800,000 steps · 41%",
+  ]);
+  assert.equal(milestoneHeading({ ...M[3], stage_success: undefined }), "Final · 800,000 steps");
+  assert.equal(milestoneHeading({ ...M[3], stage_success: 0 }), "Final · 800,000 steps · 0%");
 });
 
 test("milestones play two at a time, one pair after another", () => {
