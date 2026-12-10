@@ -7,8 +7,8 @@
 // /api/custom/saved. The view maths and drawing are pure; startEditor does the DOM.
 
 import {
-  GRID, KINDS, addObstacle, addWaypoint, deleteSelection, hitTest, load, makeEditor, moveSelection, newMap, redo,
-  resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, toDocument, undo,
+  FULL, GRID, KINDS, addObstacle, addWaypoint, deleteSelection, hitTest, load, makeEditor, moveSelection, newMap, redo,
+  resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, sizeNote, toDocument, undo,
 } from "./editor.js";
 import { trainedModels } from "./carconsole.js";
 import { PREVIEW } from "./home.js";
@@ -262,11 +262,16 @@ function fillSelect(doc, select, options) {
 export function startEditor(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const canvas = $("editor-canvas"), ctx = canvas.getContext("2d");
-  const st = { ed: makeEditor(newMap()), view: null, tool: "select", drag: null, ghost: null, errors: [], drags: 0, shown: false, sceneId: null };
+  const st = { ed: makeEditor(newMap()), view: null, tool: "select", drag: null, ghost: null, errors: [], drags: 0, shown: false, sceneId: null, limited: false };
 
   const info = (text, isError = false) => {
     $("editor-info").textContent = text;
     $("editor-info").classList.toggle("error", isError);
+  };
+  // A limit note stays until the next edit, so it never outlives the full map it describes.
+  const limit = (text) => {
+    st.limited = true;
+    info(text, true);
   };
 
   function showErrors(errors) {
@@ -297,6 +302,10 @@ export function startEditor(doc, win) {
   function changed(edited = true) {
     const d = st.ed.doc, sel = st.ed.selection;
     if (edited) showErrors([]);
+    if (edited && st.limited) {
+      st.limited = false;
+      info("");
+    }
     if (doc.activeElement !== $("editor-name")) $("editor-name").value = d.name;
     $("editor-width").value = String(d.size[0]);
     $("editor-height").value = String(d.size[1]);
@@ -354,16 +363,18 @@ export function startEditor(doc, win) {
     } else if (st.tool === "box" || st.tool === "wall") {
       st.drag = { kind: "draw", from: [x, y] };
     } else if (st.tool === "cone") {
-      addObstacle(ed, "cone", x, y);
+      const added = addObstacle(ed, "cone", x, y);
       changed();
+      if (!added) limit(FULL.obstacles);
     } else if (st.tool === "route" && hit && hit.type === "waypoint") {
       select(ed, hit);
       st.drag = moveDrag();
       changed(false);
     } else {
-      ({ start: setStart, goal: setGoal, route: addWaypoint })[st.tool](ed, x, y);
-      st.drag = moveDrag();
+      const added = ({ start: setStart, goal: setGoal, route: addWaypoint })[st.tool](ed, x, y);
+      st.drag = added === false ? null : moveDrag(); // a refused waypoint must not drag whatever was selected before
       changed();
+      if (added === false) limit(FULL.route);
     }
   });
   canvas.addEventListener("pointermove", (ev) => {
@@ -387,8 +398,9 @@ export function startEditor(doc, win) {
     if (drag && drag.kind === "draw") {
       const shape = dragShape(st.tool, drag.from, world(ev));
       st.ghost = null;
-      if (!addObstacle(st.ed, st.tool, shape.x, shape.y, shape.size)) info("No room for more objects on this map.", true);
+      const added = addObstacle(st.ed, st.tool, shape.x, shape.y, shape.size);
       changed();
+      if (!added) limit(FULL.obstacles);
     }
   };
   canvas.addEventListener("pointerup", endDrag);
@@ -409,8 +421,11 @@ export function startEditor(doc, win) {
   $("editor-fit").addEventListener("click", () => { st.view = null; draw(); });
   $("editor-name").addEventListener("input", () => { if (setName(st.ed, $("editor-name").value)) changed(); });
   const resizeMap = () => {
-    if (setSize(st.ed, Number($("editor-width").value), Number($("editor-height").value))) st.view = null;
+    const width = Number($("editor-width").value), height = Number($("editor-height").value);
+    if (setSize(st.ed, width, height)) st.view = null;
     changed();
+    const note = sizeNote(width, height);
+    if (note) limit(note);
   };
   $("editor-width").addEventListener("change", resizeMap);
   $("editor-height").addEventListener("change", resizeMap);

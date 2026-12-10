@@ -1,10 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  GRID, KINDS, LIMITS, ROTATE_STEP, addObstacle, addWaypoint, deleteSelection, hitTest, inBounds, load, makeEditor,
-  moveSelection, newMap, redo, resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, snap,
+  FULL, GRID, KINDS, LIMITS, ROTATE_STEP, addObstacle, addWaypoint, deleteSelection, hitTest, inBounds, load, makeEditor,
+  moveSelection, newMap, redo, resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, sizeNote, snap,
   toDocument, undo,
 } from "../../src/synthax/server/static/js/editor.js";
+
+test("limit notes use the real limits, in plain words", () => {
+  assert.ok(FULL.obstacles.includes(`${LIMITS.maxObstacles} objects`) && FULL.obstacles.includes("Delete one"));
+  assert.ok(FULL.route.includes(`${LIMITS.maxRoute} waypoints`) && FULL.route.includes("Delete one"));
+  assert.equal(sizeNote(12, 8), "");
+  assert.equal(sizeNote(LIMITS.minSize, LIMITS.maxSize), "");
+  for (const [w, h] of [[3.9, 8], [12, 30.5], [Number.NaN, 8], [0, 0], [-5, 8]]) {
+    const note = sizeNote(w, h);
+    assert.ok(note.includes(`between ${LIMITS.minSize} and ${LIMITS.maxSize} metres`), `${w} x ${h}`);
+  }
+});
 
 test("a new map has the document's keys, a start, a goal and nothing else", () => {
   const ed = makeEditor(newMap(10, 6));

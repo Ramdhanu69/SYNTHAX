@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeContext } from "./fakectx.mjs";
-import { addObstacle, addWaypoint, makeEditor, newMap, select } from "../../src/synthax/server/static/js/editor.js";
+import { FULL, LIMITS, addObstacle, addWaypoint, makeEditor, newMap, select, sizeNote } from "../../src/synthax/server/static/js/editor.js";
 import {
-  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, plainWhere, routeShown, selectionText, toScreen, toWorld, zoomAt,
+  COLORS, TOOLS, dragShape, drawEditor, driverOptions, errorTargets, fitView, panBy, plainWhere, routeShown, selectionText, startEditor, toScreen,
+  toWorld, zoomAt,
 } from "../../src/synthax/server/static/js/editorview.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -148,4 +149,89 @@ test("map errors say where in plain words", () => {
   for (const [where, words] of Object.entries(cases)) assert.equal(plainWhere(where), words, where);
   assert.match(source, /plainWhere\(e\.where\)/);
   assert.ok(html.includes('id="editor-train"'));
+});
+
+// ------------------------------------------------------------- limits, through the real startEditor
+
+// Just enough of a page for startEditor: elements made on demand that remember their listeners.
+function fakePage() {
+  const elements = new Map();
+  const make = () => {
+    const listeners = {};
+    const el = {
+      value: "", textContent: "", hidden: false, disabled: false, children: [], dataset: {}, style: {}, clientWidth: 1000, clientHeight: 600,
+      width: 1000, height: 600, classes: new Set(),
+      classList: { toggle: (name, on) => (on ? el.classes.add(name) : el.classes.delete(name)) },
+      addEventListener: (type, fn) => (listeners[type] ||= []).push(fn),
+      fire: (type, ev = {}) => (listeners[type] || []).forEach((fn) => fn({ preventDefault() {}, button: 0, pointerId: 1, ...ev })),
+      setAttribute() {}, setPointerCapture() {}, getContext: () => fakeContext(),
+      appendChild: (child) => el.children.push(child), append: (...kids) => el.children.push(...kids),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 600 }),
+    };
+    return el;
+  };
+  const doc = { activeElement: null, createElement: make, addEventListener() {}, getElementById: (id) => elements.get(id) ?? (elements.set(id, make()), elements.get(id)) };
+  const win = { devicePixelRatio: 1, addEventListener() {}, fetch: async () => ({ ok: true, json: async () => ({ maps: [], models: [] }) }) };
+  const $ = (id) => doc.getElementById(id);
+  const editor = startEditor(doc, win);
+  editor.enter();
+  const view = fitView([12, 8], 1000, 600); // what the editor fits a new 12 x 8 map to
+  return {
+    $,
+    tool: (id) => $("editor-tools").children.find((b) => b.dataset.tool === id).fire("click"),
+    click(x, y) {
+      const [px, py] = toScreen(view, x, y);
+      $("editor-canvas").fire("pointerdown", { clientX: px, clientY: py });
+      $("editor-canvas").fire("pointerup", { clientX: px, clientY: py });
+    },
+    drag(from, to) {
+      const [ax, ay] = toScreen(view, ...from), [bx, by] = toScreen(view, ...to);
+      $("editor-canvas").fire("pointerdown", { clientX: ax, clientY: ay });
+      $("editor-canvas").fire("pointerup", { clientX: bx, clientY: by });
+    },
+    say: () => $("editor-info").textContent,
+  };
+}
+
+test("a full map says so in plain words when another object is added, and stops saying it after the next edit", () => {
+  const page = fakePage();
+  page.tool("cone");
+  for (let i = 0; i < LIMITS.maxObstacles; i++) page.click(2 + (i % 8), 1 + Math.floor(i / 8) * 0.5);
+  assert.equal(page.say(), "");
+  page.click(9, 6);
+  assert.equal(page.say(), FULL.obstacles);
+  assert.ok(page.$("editor-info").classes.has("error"));
+  page.tool("wall");
+  page.drag([3, 6], [6, 6]);
+  assert.equal(page.say(), FULL.obstacles, "drawing a wall hits the same limit");
+  page.tool("select");
+  page.$("editor-delete").fire("click"); // the last cone placed is still selected
+  assert.equal(page.say(), "", "the note goes with the next edit");
+  page.tool("cone");
+  page.click(9, 6);
+  assert.equal(page.say(), "", "there is room again");
+});
+
+test("a full route says so when another waypoint is added", () => {
+  const page = fakePage();
+  page.tool("route");
+  for (let i = 0; i < LIMITS.maxRoute; i++) page.click(0.5 + 0.5 * (i % 20), 0.5 + Math.floor(i / 20));
+  assert.equal(page.say(), "");
+  page.click(11, 7);
+  assert.equal(page.say(), FULL.route);
+});
+
+test("a map size outside the limits is kept within them, and the editor says why", () => {
+  const page = fakePage();
+  page.$("editor-width").value = "45";
+  page.$("editor-width").fire("change");
+  assert.equal(page.say(), sizeNote(45, 8));
+  assert.equal(page.$("editor-width").value, String(LIMITS.maxSize));
+  page.$("editor-height").value = "2";
+  page.$("editor-height").fire("change");
+  assert.equal(page.say(), sizeNote(LIMITS.maxSize, 2));
+  assert.equal(page.$("editor-height").value, String(LIMITS.minSize));
+  page.$("editor-width").value = "20";
+  page.$("editor-width").fire("change");
+  assert.equal(page.say(), "", "a size within the limits says nothing");
 });

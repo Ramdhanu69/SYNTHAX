@@ -10,6 +10,11 @@ export const GRID = 0.25; // m between snap points
 export const ROTATE_STEP = Math.PI / 12; // rad, 15 degrees
 export const LIMITS = { minSize: 4, maxSize: 30, minPart: 0.05, maxPart: 20, maxObstacles: 60, maxRoute: 50 };
 export const KINDS = { box: { w: 1, h: 1 }, wall: { w: 2, h: 0.2 }, cone: { w: 0.2, h: 0.2 } };
+// What to tell the user when an edit does nothing because the document is full.
+export const FULL = {
+  obstacles: `This map already has ${LIMITS.maxObstacles} objects, the most it can hold. Delete one to add another.`,
+  route: `The route already has ${LIMITS.maxRoute} waypoints, the most it can hold. Delete one to add another.`,
+};
 const MAX_UNDO = 100;
 const PICK = 0.3; // m: a point this close to a waypoint, the start or the goal picks it
 
@@ -221,6 +226,12 @@ export function setSize(ed, width, height) {
     bot.route = bot.route.map((p) => fitPoint(d, p[0], p[1]));
   }
   return true;
+}
+
+// "" when a typed map size is allowed; otherwise why setSize kept it within the limits.
+export function sizeNote(width, height) {
+  const fine = (v) => v >= LIMITS.minSize && v <= LIMITS.maxSize;
+  return fine(width) && fine(height) ? "" : `A map is between ${LIMITS.minSize} and ${LIMITS.maxSize} metres on each side, so the size was kept within that.`;
 }
 
 // Rename the map; typing one name is one undo step.
