@@ -184,6 +184,8 @@ label.file input { display: none; }
 .big-buttons button { padding: 10px 4px; font-size: 15px; font-weight: 600; }
 #c-play { background: var(--accent); border-color: var(--accent); color: #fff; }
 .plain-status { margin: 10px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 15px; font-weight: 600; min-height: 1.4em; }
+/* The Car panel scrolls on a short window; its status line stays at the bottom edge. */
+#plain-status { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 14px 0 var(--panel); }
 #advanced { border-top: 1px solid var(--line); padding-top: 8px; }
 #advanced summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0 8px; }
 #panel { width: 320px; }
