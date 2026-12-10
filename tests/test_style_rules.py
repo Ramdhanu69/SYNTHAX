@@ -19,6 +19,12 @@ def declarations(selector: str) -> dict[str, str]:
     return out
 
 
+def test_a_tapped_button_does_not_keep_its_hover_border():
+    # A touch or pen tap leaves :hover on the button until the next tap elsewhere; only a real pointer hovers.
+    assert re.search(r"@media \(hover: hover\)\s*\{\s*button:hover\s*\{", CSS)
+    assert not re.search(r"(?m)^button:hover", CSS)
+
+
 def test_the_settings_selects_fit_the_longest_option_and_the_dialog_row():
     width = int(declarations("dialog select")["width"].removesuffix("px"))
     longest = 192 + 10 + 28  # px of "Auto (adjusts to this computer)" at 14 px, the select's padding and its arrow

@@ -114,7 +114,7 @@ label[hidden] { display: none; }
 select, input[type="number"], input[type="text"] { width: 160px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; }
 input[type="range"] { flex: 1; }
 button { font: inherit; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
-button:hover { border-color: var(--accent); }
+@media (hover: hover) { button:hover { border-color: var(--accent); } } /* a tap must not leave the border behind */
 #start { width: 100%; margin-top: 6px; background: var(--accent); border-color: var(--accent); color: #fff; }
 .buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 #hud { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
