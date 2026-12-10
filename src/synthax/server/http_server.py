@@ -154,6 +154,13 @@ TRAIN_ROUTES = {
 }
 
 
+MAX_ERROR_TEXT = 300  # characters of an error message: messages echo what the caller sent, which may be megabytes
+
+
+def clip(text: str) -> str:
+    return text if len(text) <= MAX_ERROR_TEXT else text[: MAX_ERROR_TEXT - 1] + "…"
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -445,11 +452,11 @@ class Handler(BaseHTTPRequestHandler):
         except ApiError as e:
             if e.status in (411, 413):
                 self.close_connection = True  # an unread body cannot be skipped safely
-            self.send_json(e.status, {"error": str(e)})
+            self.send_json(e.status, {"error": clip(str(e))})
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
         except Exception as e:  # noqa: BLE001  (a bug must not take the server down)
-            self.send_json(500, {"error": f"internal error: {type(e).__name__}: {e}"})
+            self.send_json(500, {"error": clip(f"internal error: {type(e).__name__}: {e}")})
 
     def do_GET(self) -> None:  # noqa: N802
         self.dispatch("GET")

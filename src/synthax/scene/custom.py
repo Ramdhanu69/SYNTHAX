@@ -34,6 +34,7 @@ MAX_OBSTACLES = 60
 MAX_ROUTE = 50  # waypoints per route
 MAX_BOTS = 4
 MAX_NAME = 64  # characters
+MAX_WHERE = 80  # characters of an error's `where` (it can hold a key the sender chose)
 KINDS = {"box": 0.5, "wall": 0.6, "cone": 0.3}  # obstacle kind -> height (m)
 CAR_RADIUS = math.hypot(0.25, 0.12)  # m: the car's circumscribed radius
 CAR_CLEARANCE = 0.2  # m: obstacles grow by this for the reachability check (car half width plus margin)
@@ -60,7 +61,8 @@ class _Problems:
         self.errors: list[dict[str, str]] = []
 
     def add(self, where: str, message: str) -> None:
-        self.errors.append({"where": where, "message": message})
+        # `where` can hold a key the sender made up; a long one must not come back whole.
+        self.errors.append({"where": where if len(where) <= MAX_WHERE else where[: MAX_WHERE - 1] + "…", "message": message})
 
     def keys(self, d: Any, where: str, required: set[str], optional: frozenset[str] = frozenset()) -> bool:
         if not isinstance(d, dict):

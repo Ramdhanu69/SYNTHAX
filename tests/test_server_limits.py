@@ -57,6 +57,34 @@ def test_a_body_over_the_limit_is_refused_unread(live, path, content_type, limit
     assert status == 413 and b"too large" in body
 
 
+LONG = "x" * 100_000
+LONG_STRINGS = [  # (route, body): a string far longer than any name, id or key, in every place a route reads one
+    ("/api/scenes", {"png_base64": LONG, "width_m": 5}),
+    ("/api/sessions", {"scene": LONG}),
+    ("/api/sessions", {"scene": "junction", "driver": LONG}),
+    ("/api/sessions", {"scene": "junction", "params": {"traffic_level": LONG}}),
+    ("/api/sessions/<session>/control", {"cmd": LONG}),
+    ("/api/sessions/<session>/control", {"cmd": "driver", "value": LONG}),
+    ("/api/eval", {"models": [LONG]}),
+    ("/api/eval", {"models": ["zero"], "scene": LONG}),
+    ("/api/eval", {"models": ["zero"], "map": LONG}),
+    ("/api/custom/validate", {"name": LONG}),
+    ("/api/custom/validate", {LONG: 1}),
+    ("/api/custom/validate", {"obstacles": [{LONG: 1}]}),
+    ("/api/custom/load", {"document": {LONG: 1}}),
+    ("/api/custom/saved", {LONG: 1}),
+    ("/api/train", {LONG: 1}),
+    ("/api/train/start", {"map": LONG}),
+    ("/api/train/start", {LONG: 1}),
+]
+
+
+@pytest.mark.parametrize("path, body", LONG_STRINGS, ids=[f"{p.split('/api/')[1]}-{list(b)[0][:10]}" for p, b in LONG_STRINGS])
+def test_an_over_long_string_is_refused_without_being_echoed_back(live, path, body):
+    status, _, data = live.request("POST", path.replace("<session>", live.sid), body)
+    assert status in (200, 400, 404) and len(data) < 2000
+
+
 @pytest.mark.parametrize("path, content_type, limit", BODY_ROUTES, ids=[r[0].split("?")[0] for r in BODY_ROUTES])
 def test_a_body_at_the_limit_is_not_refused_for_its_size(live, path, content_type, limit):
     # Nothing follows the header, so the server times out reading; send an exact-size body only to the small routes.
