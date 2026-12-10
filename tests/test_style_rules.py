@@ -19,6 +19,13 @@ def declarations(selector: str) -> dict[str, str]:
     return out
 
 
+def test_the_settings_selects_fit_the_longest_option_and_the_dialog_row():
+    width = int(declarations("dialog select")["width"].removesuffix("px"))
+    longest = 192 + 10 + 28  # px of "Auto (adjusts to this computer)" at 14 px, the select's padding and its arrow
+    dialog = 420 - 2 * 20 - 2  # the dialog's content width
+    assert longest <= width <= dialog - 88 - 8  # leaves the "Picture quality" label and the gap
+
+
 def test_the_journey_buttons_share_one_size_and_no_margin():
     rule = declarations(".journey-card .buttons button")
     assert rule == {"margin": "0", "padding": "10px", "font-size": "15px"}
