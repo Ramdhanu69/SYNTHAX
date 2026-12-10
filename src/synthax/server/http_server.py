@@ -133,6 +133,15 @@ STATIC_DIR = Path(__file__).parent / "static"
 _STATIC_NAME = re.compile(r"^[A-Za-z0-9_-]+\.(html|js|css)$")
 _MODULE_NAME = re.compile(r"^js/[A-Za-z0-9_-]+\.(js)$")  # the demo view's ES modules
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
+# The tab icon: a car in the app's colours (style.css --bg, --accent, --ink); a constant so no static file needs a URL.
+FAVICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f131b"/>'
+    '<path d="M9 15l2.6-5.2c.3-.5.8-.8 1.4-.8h6c.6 0 1.1.3 1.4.8L23 15z" fill="#3f8cff"/>'
+    '<path d="M11.4 14l1.6-3.2h6l1.6 3.2z" fill="#0f131b"/>'
+    '<rect x="4" y="14.5" width="24" height="7.5" rx="3" fill="#3f8cff"/>'
+    '<circle cx="10.5" cy="22.5" r="3.2" fill="#e6e9ef" stroke="#0f131b" stroke-width="1.4"/>'
+    '<circle cx="21.5" cy="22.5" r="3.2" fill="#e6e9ef" stroke="#0f131b" stroke-width="1.4"/></svg>'
+)
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 _UPLOAD_NAME = re.compile(r"[A-Za-z0-9 ._()-]{1,200}\.npz", re.IGNORECASE)
 _EVAL = re.compile(r"^/api/eval/([0-9a-f]{16})(?:/(cancel|episode))?$")
@@ -473,6 +482,10 @@ class Handler(BaseHTTPRequestHandler):
             if method != "GET":
                 raise ApiError(405, f"{method} is not allowed on {path}")
             return self.static("index.html" if not path.startswith("/static/") else unquote(path[len("/static/") :]))
+        if path == "/favicon.ico":
+            if method != "GET":
+                raise ApiError(405, f"{method} is not allowed on {path}")
+            return self.send_bytes(200, FAVICON.encode("utf-8"), "image/svg+xml")
         if path == "/api/scenes":
             if method == "GET":
                 return self.send_json(200, {"scenes": server.library.entries()})

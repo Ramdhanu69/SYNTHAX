@@ -1,6 +1,7 @@
 """The browser client's static files: content types, headers and path traversal."""
 
 import http.client
+from xml.etree import ElementTree
 
 import pytest
 from server_helpers import Live
@@ -44,6 +45,14 @@ def test_files_are_served_with_their_types(live, path, name, ctype):
     status, content_type, body = raw_get(live, path)
     assert status == 200 and content_type.startswith(ctype)
     assert body == (STATIC_DIR / name).read_bytes()
+
+
+def test_the_favicon_is_a_small_svg_and_the_page_links_to_it(live):
+    status, content_type, body = raw_get(live, "/favicon.ico")
+    assert status == 200 and content_type == "image/svg+xml"
+    assert ElementTree.fromstring(body).tag == "{http://www.w3.org/2000/svg}svg" and len(body) < 1024
+    assert '<link rel="icon" href="/favicon.ico" type="image/svg+xml">' in (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert live.request("POST", "/favicon.ico", {})[0] == 405
 
 
 def test_html_has_a_strict_policy_and_no_external_resources(live):
