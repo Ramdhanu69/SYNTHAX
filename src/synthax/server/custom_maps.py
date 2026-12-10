@@ -37,6 +37,21 @@ def file_name(doc: dict[str, Any]) -> str:
     return f"{slug}-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:8]}.json"
 
 
+def read_document(path: Path) -> dict[str, Any]:
+    """The valid document in a saved map's file; ``MapError`` (400) when the file is damaged, however it got that way."""
+    try:
+        too_big = path.stat().st_size > MAX_DOCUMENT
+        doc = None if too_big else json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as e:  # a file nested deeper than the parser allows raises RecursionError
+        raise MapError(400, f"{path.name} is damaged: not readable JSON") from e
+    if not isinstance(doc, dict):
+        raise MapError(400, f"{path.name} is damaged: not a map document")
+    problems = check_document(doc)
+    if problems:
+        raise MapError(400, f"{path.name} is damaged: {problems[0]['where']}: {problems[0]['message']}", problems)
+    return doc
+
+
 class CustomMaps:
     def __init__(self, folder: str | Path = "custom_maps") -> None:
         self.folder = Path(folder)
@@ -47,21 +62,20 @@ class CustomMaps:
         return {p.name: p for p in self.folder.iterdir() if p.is_file() and FILE_NAME.fullmatch(p.name)}
 
     def entries(self) -> list[dict[str, Any]]:
-        """``{"file", "name"}`` for every saved map, by file name; unreadable files are skipped."""
+        """``{"file", "name"}`` for every saved map, by file name; damaged files are skipped."""
         out = []
         for name, path in sorted(self._files().items()):
             try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                out.append({"file": name, "name": read_document(path)["name"]})
+            except MapError:
                 continue
-            out.append({"file": name, "name": doc.get("name", "") if isinstance(doc, dict) else ""})
         return out
 
-    def read(self, name: str) -> Any:
+    def read(self, name: str) -> dict[str, Any]:
         files = self._files()
         if name not in files:
             raise MapError(404, "no such saved map")
-        return json.loads(files[name].read_text(encoding="utf-8"))
+        return read_document(files[name])
 
     def save(self, doc: Any) -> str:
         errors = check_document(doc)
