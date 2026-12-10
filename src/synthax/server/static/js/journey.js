@@ -104,6 +104,6 @@ export function reportRequest(info) {
 export function reportNames(info) {
   return {
     [reportModel(info)]: "Your trained bot", random: "Random driver", zero: "Does nothing",
-    path: "Expert (follows the drawn route)", oracle: "Expert (knows the junction rules)",
+    path: "Expert (follows the route, if the map has one)", oracle: "Expert (knows the junction rules)",
   };
 }
