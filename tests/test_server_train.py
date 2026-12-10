@@ -212,6 +212,21 @@ def test_a_junction_goal_run_watches_light_traffic(live):
     status_until(live, lambda v: not v["running"])
 
 
+def test_a_new_run_never_takes_the_folder_of_a_finished_one(live, tmp_path):
+    # Two starts in the same second would share a name; here the folders of this second and the next few are taken.
+    now = time.time()
+    taken = [run_name(None, now + k) for k in range(-1, 4)]
+    for name in taken:
+        (tmp_path / "runs" / name).mkdir(parents=True)
+        (tmp_path / "runs" / name / "latest.npz").write_bytes(b"finished")
+    status, view = live.call("POST", "/api/train/start", {"junction": True})
+    assert status == 202 and view["run"] not in taken and re.fullmatch(r"app-junction-\d{8}-\d{6}", view["run"])
+    status_until(live, lambda v: v["lines"])
+    live.call("POST", "/api/train/stop")
+    status_until(live, lambda v: not v["running"])
+    assert [(tmp_path / "runs" / name / "latest.npz").read_bytes() for name in taken] == [b"finished"] * len(taken)
+
+
 def test_start_log_refusals_and_stop(live):
     status, view = live.call("POST", "/api/train", {"run_name": "smoke", "total_timesteps": 2048})
     assert status == 202 and view["running"]

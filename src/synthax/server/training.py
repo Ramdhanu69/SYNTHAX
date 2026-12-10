@@ -137,10 +137,12 @@ class TrainLauncher:
                 document = maps.read(req["map"])
             except MapError as e:
                 raise JobError(f"map: {e}", e.status) from e
-        name = run_name(req["map"])
+        now = time.time()
+        name = run_name(req["map"], now)
+        while (runs_dir / name).exists():  # a finished run may hold this name: take the next free second
+            now += 1
+            name = run_name(req["map"], now)
         run_dir = runs_dir / name
-        if run_dir.exists():
-            raise JobError(f"busy: run folder {name} exists; try again in a second", 409)
         where = ["--junction"] if document is None else ["--map", str(maps.folder / req["map"])]
         args = where + [
             "--out", str(run_dir), "--total-timesteps", str(req["total_timesteps"]), "--n-envs", str(req["n_envs"]),
