@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  badge, modelLabel, driverName, modelOfDriver, uploadProblem, uploadUrl, drivable, MAX_UPLOAD,
+  badge, compareOptions, modelLabel, driverName, modelOfDriver, uploadProblem, uploadUrl, drivable, MAX_UPLOAD,
 } from "../../src/synthax/server/static/js/models.js";
 
 const FIT = { id: "npz:upload-1", kind: "npz", name: "car A", activation: "tanh", layers: [64, 64, 2], compatible: true, reason: null };
@@ -40,4 +40,25 @@ test("upload checks mirror the server's", () => {
 
 test("only fitting or unknown models drive", () => {
   assert.deepEqual(drivable([FIT, MISFIT, BROKEN, ORACLE, { id: "u" }]).map((m) => m.id), ["npz:upload-1", "oracle", "u"]);
+});
+
+test("the compare selects list the drivable models and always show the two models compared", () => {
+  const plain = compareOptions([FIT, MISFIT, ORACLE]);
+  assert.deepEqual(plain.a.options.map((o) => o.value), ["npz:upload-1", "oracle"]);
+  assert.equal(plain.a.selected, null);
+  // A journey pair: milestone models the list may not hold, worded by the journey's labels.
+  const picks = { a: "run:r1/00_untrained", b: "run:r1/final" };
+  const labels = { a: "Untrained", b: "Final" };
+  const pair = compareOptions([FIT, ORACLE], picks, labels);
+  assert.equal(pair.a.selected, "run:r1/00_untrained");
+  assert.equal(pair.b.selected, "run:r1/final");
+  assert.deepEqual(pair.a.options.find((o) => o.value === picks.a), { value: picks.a, text: "Untrained" });
+  assert.deepEqual(pair.b.options.find((o) => o.value === picks.b), { value: picks.b, text: "Final" });
+  assert.equal(pair.a.options.some((o) => o.value === picks.b), false); // each select lists only its own pick
+  // A pick the list already holds keeps its place and takes the journey's wording.
+  const known = compareOptions([FIT, ORACLE], { a: "oracle", b: "npz:upload-1" }, { a: "Expert" });
+  assert.deepEqual(known.a.options.map((o) => o.text), ["car A (tanh 64-64-2)", "Expert"]);
+  assert.deepEqual(known.b.options.map((o) => o.text), ["car A (tanh 64-64-2)", "oracle (built-in)"]);
+  assert.equal(known.b.selected, "npz:upload-1");
+  assert.equal(compareOptions([FIT], { a: "x" }).a.options.at(-1).text, "x"); // no label: the id
 });

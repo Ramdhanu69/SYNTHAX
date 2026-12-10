@@ -43,3 +43,21 @@ export function uploadUrl(name) {
 export function drivable(models) {
   return models.filter((m) => !m.error && m.compatible !== false);
 }
+
+// The compare view's A and B selects: the drivable models, and each side's pick (a journey's
+// milestone, which the list may not hold) added if missing and worded as `labels` say.
+// `selected` is the pick or null.
+export function compareOptions(models, picks = {}, labels = {}) {
+  const out = {};
+  for (const side of ["a", "b"]) {
+    const options = drivable(models).map((m) => ({ value: m.id, text: modelLabel(m) }));
+    const pick = picks[side] ?? null;
+    if (pick !== null) {
+      const known = options.find((o) => o.value === pick);
+      if (known) known.text = labels[side] || known.text;
+      else options.push({ value: pick, text: labels[side] || pick });
+    }
+    out[side] = { options, selected: pick };
+  }
+  return out;
+}

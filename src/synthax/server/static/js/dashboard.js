@@ -2,7 +2,7 @@
 // pure modules it imports. It talks to the JSON API and, for the live session, to app.js
 // through the #driver select and the page's synthax:* window events.
 
-import { badge, modelLabel, driverName, uploadProblem, uploadUrl, drivable } from "./models.js";
+import { badge, compareOptions, modelLabel, driverName, uploadProblem, uploadUrl, drivable } from "./models.js";
 import {
   SERIES, TILE, chartHeight, drawBars, drawTile, formatComparison, jobRequest, progress, resultRows,
 } from "./evalpanel.js";
@@ -311,16 +311,19 @@ export function startDashboard(doc, win) {
     cmp.raf = win.requestAnimationFrame(frameLoop);
   }
 
-  function fillCompareModels() {
+  // `picks` and `labels` (a journey pair's models and names) are shown in the selects when given.
+  function fillCompareModels(picks = {}, labels = {}) {
+    const choices = compareOptions(st.models, picks, labels);
     for (const s of SIDES) {
       const select = $("compare-" + s), current = select.value;
       select.textContent = "";
-      for (const m of drivable(st.models)) {
-        const opt = el(doc, "option", "", modelLabel(m));
-        opt.value = m.id;
+      for (const o of choices[s].options) {
+        const opt = el(doc, "option", "", o.text);
+        opt.value = o.value;
         select.appendChild(opt);
       }
-      if ([...select.options].some((o) => o.value === current)) select.value = current;
+      if (choices[s].selected !== null) select.value = choices[s].selected;
+      else if ([...select.options].some((o) => o.value === current)) select.value = current;
       else if (s === "b" && select.options.length > 1) select.selectedIndex = 1;
     }
   }
@@ -345,6 +348,7 @@ export function startDashboard(doc, win) {
     openCompare();
     caption(d.caption);
     cmp.labels = d.labels || {};
+    fillCompareModels(d.models, cmp.labels);
     await loadCompare({ models: d.models, seed: d.seed, traffic: d.traffic, scene: d.scene });
     apply({ type: "play", now: nowS() });
   });
