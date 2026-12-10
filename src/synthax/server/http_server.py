@@ -320,9 +320,10 @@ class SimServer(ThreadingHTTPServer):
         if not isinstance(driver, str) or not driver:
             raise ApiError(400, "driver: expected a non-empty string")
         self.reap()
+        full = ApiError(503, f"too many sessions (at most {self.max_sessions}); delete one first")
         with self.sessions_lock:
             if len(self.sessions) >= self.max_sessions:
-                raise ApiError(503, f"too many sessions (at most {self.max_sessions}); delete one first")
+                raise full
         try:
             if body["scene"] == DRONE_SCENE_ID:
                 factory = drone_driver(driver, self.models)
@@ -335,8 +336,12 @@ class SimServer(ThreadingHTTPServer):
             raise ApiError(status_of(e), str(e)) from e
         sid = secrets.token_hex(8)
         with self.sessions_lock:
-            self.sessions[sid] = session
-        return sid, session
+            # building took a while, and other clients may have filled the last slots meanwhile
+            if len(self.sessions) < self.max_sessions:
+                self.sessions[sid] = session
+                return sid, session
+        session.close()
+        raise full
 
     def session(self, sid: str) -> SimSession:
         with self.sessions_lock:
