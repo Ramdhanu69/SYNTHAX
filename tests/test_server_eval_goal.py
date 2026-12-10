@@ -88,6 +88,16 @@ def test_a_goal_model_on_a_saved_map_against_the_baselines(live):
     assert status == 404 and "map" in body["error"]
 
 
+def test_a_map_without_other_vehicles_has_no_clearance_to_report(live):
+    saved = live.call("POST", "/api/custom/saved", NARROW_GAP)[1]
+    status, job = live.call("POST", "/api/eval", {"models": ["zero"], "map": saved["file"], "episodes": 2, "seed_start": 50000})
+    assert status == 202, job
+    view = finished(live, job)
+    assert view["status"] == "done", view["error"]
+    assert view["results"]["zero"]["min_clearance"] is None
+    assert [e["min_clearance"] for e in view["episodes"]["zero"]] == [None, None]
+
+
 def test_a_goal_model_at_the_junction_with_the_oracle(live):
     models = ["npz:goal36", "random", "zero", "oracle"]
     status, job = live.call("POST", "/api/eval", {"models": models, "traffic_level": 0, "episodes": 2, "seed_start": 50000})

@@ -65,7 +65,7 @@ export function resultRows(view) {
       text: r.episodes
         ? `${pct(r.success_rate)} success (${interval(r.success_ci)}), ${pct(r.collision_rate)} collision, ` +
           `${pct(r.timeout_rate)} timeout${r.error_rate ? `, ${pct(r.error_rate)} error` : ""}; ` +
-          `${r.mean_steps.toFixed(0)} steps on average, min clearance ${r.min_clearance === null ? "-" : r.min_clearance.toFixed(2) + " m"}; n = ${r.episodes}`
+          `${r.mean_steps.toFixed(0)} steps on average, min clearance ${r.min_clearance === null ? "n/a (no other vehicles)" : r.min_clearance.toFixed(2) + " m"}; n = ${r.episodes}`
         : "no episodes yet",
     };
   });

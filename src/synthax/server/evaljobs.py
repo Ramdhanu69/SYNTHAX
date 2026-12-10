@@ -202,7 +202,10 @@ def run_episode(env: Any, factory: Callable[[Any, int], Any], seed: int, level_s
         obs, reward, terminated, truncated, info = env.step(action)
         total += float(reward)
         steps += 1
-        smallest = float(info["min_clearance"]) if "min_clearance" in info else min(smallest, current_clearance(env))
+        if "min_clearance" not in info:
+            smallest = min(smallest, current_clearance(env))
+        elif env.scene.actors:  # without other vehicles the car env's 6 m is a placeholder, not a distance
+            smallest = float(info["min_clearance"])
         if trace:
             trace.record(env.world.snapshot(), info)
         if terminated or truncated:

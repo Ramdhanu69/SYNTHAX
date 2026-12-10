@@ -58,6 +58,8 @@ test("progress and result rows", () => {
   const rows = resultRows(VIEW);
   assert.deepEqual(rows.map((r) => [r.model, r.i, r.n, r.rate]), [["oracle", 0, 2, 1], ["npz:upload-1", 1, 1, 0]]);
   assert.equal(rows[0].text, "100% success (34% to 100%), 0% collision, 0% timeout; 271 steps on average, min clearance 0.41 m; n = 2");
+  const alone = resultRows({ ...VIEW, results: { oracle: { ...VIEW.results.oracle, min_clearance: null } } });
+  assert.match(alone[0].text, /min clearance n\/a \(no other vehicles\); n = 2$/);
   const empty = resultRows({ ...VIEW, results: {} });
   assert.equal(empty[0].text, "no episodes yet");
   assert.equal(empty[0].rate, null);
