@@ -7,6 +7,7 @@
   --muted: #a3acbd;
   --line: #2c3341;
   --accent: #3f8cff;
+  --accent-fill: #2d68c0; /* behind white text: --accent itself reads 3.3 : 1 there, this 5.4 : 1 */
   --floor: #20242d;
   --obstacle: #8a93a5;
   --wall: #b7bfcd;
@@ -62,7 +63,7 @@ h2:focus { outline: none; }
 .tile-title { font-size: clamp(20px, 2.4vw, 28px); font-weight: 700; margin-top: 12px; }
 .tile-text { color: var(--tile-text); font-size: 15px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:hover { transform: none; } }
-a.button { display: inline-block; margin-top: 8px; padding: 8px 16px; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+a.button { display: inline-block; margin-top: 8px; padding: 8px 16px; border-radius: 6px; background: var(--accent-fill); color: #fff; text-decoration: none; font-weight: 600; }
 a.button[hidden] { display: none; }
 /* Settings */
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(420px, 92vw); }
@@ -70,7 +71,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 dialog h2 { margin: 0 0 10px; font-size: 18px; }
 dialog select { width: 250px; } /* "Auto (adjusts to this computer)" needs about 230 px */
 #settings-info { display: block; min-height: 1.2em; }
-#settings-close { margin-top: 10px; background: var(--accent); border-color: var(--accent); color: #fff; }
+#settings-close { margin-top: 10px; background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 #stage { flex: 1; position: relative; min-width: 0; }
 #view, #demo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #view[hidden], #demo[hidden] { display: none; }
@@ -115,7 +116,7 @@ select, input[type="number"], input[type="text"] { width: 160px; font: inherit; 
 input[type="range"] { flex: 1; }
 button { font: inherit; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
 @media (hover: hover) { button:hover { border-color: var(--accent); } } /* a tap must not leave the border behind */
-#start { width: 100%; margin-top: 6px; background: var(--accent); border-color: var(--accent); color: #fff; }
+#start { width: 100%; margin-top: 6px; background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 .buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 #hud { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
 #hud dt { color: var(--muted); }
@@ -182,7 +183,7 @@ label.file input { display: none; }
 #model-none { margin: -8px 0 12px; }
 .big-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
 .big-buttons button { padding: 10px 4px; font-size: 15px; font-weight: 600; }
-#c-play { background: var(--accent); border-color: var(--accent); color: #fff; }
+#c-play { background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 .plain-status { margin: 10px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 15px; font-weight: 600; min-height: 1.4em; }
 /* The Car panel scrolls on a short window; its status line stays at the bottom edge. */
 #plain-status { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 14px 0 var(--panel); }
@@ -192,14 +193,14 @@ label.file input { display: none; }
 #cam-chooser { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 20px); }
 #cam-chooser[hidden], #cam-hint[hidden] { display: none; }
 #cam-chooser button { background: rgba(8, 11, 17, 0.78); color: #eef2f8; border-color: #3a4456; padding: 4px 10px; font-size: 13px; }
-#cam-chooser button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+#cam-chooser button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent); }
 #cam-hint { font-size: 12px; color: #d5dbe6; background: rgba(8, 11, 17, 0.78); padding: 4px 8px; border-radius: 4px; }
 #demo { touch-action: none; }
 /* Custom: the map editor. */
 .screen.custom { display: flex; }
 .editor-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .editor-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.editor-tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.editor-tools button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 #editor-canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
 #editor-panel { width: 320px; overflow-y: auto; padding: 12px; border-left: 1px solid var(--line); background: var(--panel); }
 #editor-panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 12px 0 6px; }
@@ -208,7 +209,7 @@ label.file input { display: none; }
 #editor-size-row[hidden] { display: none; }
 #editor-panel .buttons { margin-top: 6px; }
 button.secondary { width: 100%; margin-top: 12px; padding: 8px; font-size: 14px; }
-button.primary { width: 100%; margin-top: 12px; padding: 10px; font-size: 15px; font-weight: 600; background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { width: 100%; margin-top: 12px; padding: 10px; font-size: 15px; font-weight: 600; background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 button:disabled { opacity: 0.45; cursor: default; }
 #editor-info { min-height: 1.4em; margin: 8px 0 4px; }
 #editor-info.error { color: var(--hit); }
@@ -248,7 +249,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 #drone-view { position: absolute; inset: 0; margin: auto; display: block; background: #0b0f17; } /* droneview.js sets its 16:9 size */
 #drone-cams { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; }
 #drone-cams button { background: rgba(8, 11, 17, 0.78); color: #eef2f8; border-color: #3a4456; padding: 4px 10px; font-size: 13px; }
-#drone-cams button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+#drone-cams button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent); }
 #drone-cam-hint { position: absolute; top: 46px; left: 10px; margin: 0; font-size: 12px; color: #d5dbe6; background: rgba(8, 11, 17, 0.78); padding: 4px 8px; border-radius: 4px; }
 #drone-cam-hint[hidden] { display: none; }
 #drone-hud { position: absolute; left: 10px; bottom: 10px; display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0;
@@ -257,7 +258,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 #drone-hud dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 #drone-panel { width: 320px; overflow-y: auto; padding: 12px; border-left: 1px solid var(--line); background: var(--panel); }
 #drone-panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0 8px; }
-#drone-play { background: var(--accent); border-color: var(--accent); color: #fff; }
+#drone-play { background: var(--accent-fill); border-color: var(--accent); color: #fff; }
 #drone-advanced { border-top: 1px solid var(--line); padding-top: 8px; }
 #drone-advanced summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0 8px; }
 #drone-seed-go { width: 100%; }
