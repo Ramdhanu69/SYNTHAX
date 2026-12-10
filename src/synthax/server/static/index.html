@@ -79,12 +79,12 @@
   <aside id="editor-panel">
     <h3>Map</h3>
     <label>Name <input id="editor-name" type="text" maxlength="64" placeholder="my map"></label>
-    <label>Size (m) <span><input id="editor-width" type="number" min="4" max="30" step="0.25"> x
-      <input id="editor-height" type="number" min="4" max="30" step="0.25"></span></label>
+    <label>Size (m) <span><input id="editor-width" type="number" min="4" max="30" step="0.25" aria-label="Map width in metres"> x
+      <input id="editor-height" type="number" min="4" max="30" step="0.25" aria-label="Map height in metres"></span></label>
     <h3>Selected</h3>
     <p id="editor-selection" class="hint">Nothing selected</p>
-    <label id="editor-size-row" hidden>Width x depth (m) <span><input id="editor-w" type="number" min="0.05" max="20" step="0.25"> x
-      <input id="editor-h" type="number" min="0.05" max="20" step="0.25"></span></label>
+    <label id="editor-size-row" hidden>Width x depth (m) <span><input id="editor-w" type="number" min="0.05" max="20" step="0.25" aria-label="Object width in metres"> x
+      <input id="editor-h" type="number" min="0.05" max="20" step="0.25" aria-label="Object depth in metres"></span></label>
     <div class="buttons">
       <button id="editor-rotate-left" type="button" title="Turn left 15 degrees (Q)">Turn left</button>
       <button id="editor-rotate-right" type="button" title="Turn right 15 degrees (E)">Turn right</button>
@@ -303,8 +303,8 @@
         <option value="box">drag a box</option><option value="start">place start</option>
         <option value="goal">place goal</option><option value="erase">erase a box</option>
       </select></label>
-      <label>Arena (m) <span><input id="build-width" type="number" min="1" max="100" step="0.5" value="10"> x
-        <input id="build-height" type="number" min="1" max="100" step="0.5" value="10"></span></label>
+      <label>Arena (m) <span><input id="build-width" type="number" min="1" max="100" step="0.5" value="10" aria-label="Arena width in metres"> x
+        <input id="build-height" type="number" min="1" max="100" step="0.5" value="10" aria-label="Arena height in metres"></span></label>
       <div class="buttons">
         <button id="build-new" type="button">New</button>
         <button id="build-export" type="button">Export</button>

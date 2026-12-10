@@ -77,6 +77,7 @@ export function startDashboard(doc, win) {
       tag.title = b.title;
       const go = el(doc, "button", "", "Drive");
       go.type = "button";
+      go.setAttribute("aria-label", `Drive with ${modelLabel(m)}`); // eight buttons that all say "Drive" tell nobody which is which
       go.disabled = !drivable([m]).length;
       go.addEventListener("click", () => drive(m));
       li.append(name, tag, go);
