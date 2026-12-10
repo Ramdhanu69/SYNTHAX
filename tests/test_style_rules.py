@@ -19,6 +19,11 @@ def declarations(selector: str) -> dict[str, str]:
     return out
 
 
+def test_the_journey_buttons_share_one_size_and_no_margin():
+    rule = declarations(".journey-card .buttons button")
+    assert rule == {"margin": "0", "padding": "10px", "font-size": "15px"}
+
+
 def test_the_car_status_line_stays_in_view_when_the_panel_is_short():
     rule = declarations("#plain-status")
     assert rule["position"] == "sticky" and rule["bottom"] == "0"

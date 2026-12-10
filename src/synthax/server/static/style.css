@@ -234,6 +234,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .journey-list strong { display: block; font-size: 15px; }
 .journey-list span { color: var(--muted); }
 .journey-results { padding-left: 18px; line-height: 1.5; }
+.journey-card .buttons button { margin: 0; padding: 10px; font-size: 15px; } /* Replay and Report card line up */
 .compare-caption { margin: 0 0 6px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
 #train-dialog { width: min(460px, 92vw); }
 #train-dialog h2 { margin: 0 0 6px; font-size: 20px; }
