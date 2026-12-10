@@ -281,6 +281,7 @@ class Job:
         self.rows: dict[str, list[dict[str, Any]]] = {m: [] for m in spec.models}
         self.cancel = threading.Event()
         self.lock = threading.Lock()
+        self.thread: threading.Thread | None = None
         self.started, self.finished = time.time(), None
 
     def view(self) -> dict[str, Any]:
@@ -340,8 +341,19 @@ class EvalJobs:
             self.jobs[job.id] = job
             for old in [j for j in self.jobs.values() if j.status != "running"][:-MAX_JOBS_KEPT]:
                 del self.jobs[old.id]
-        threading.Thread(target=self._run, args=(job, env, factories, level_is_seed), name=f"eval-{job.id}", daemon=True).start()
+        job.thread = threading.Thread(target=self._run, args=(job, env, factories, level_is_seed), name=f"eval-{job.id}", daemon=True)
+        job.thread.start()
         return job
+
+    def close(self, timeout: float = 10.0) -> None:
+        """Cancel every job and wait for its thread, so none is still stepping after the server is closed."""
+        with self.lock:
+            jobs = list(self.jobs.values())
+        for job in jobs:
+            job.cancel.set()
+        for job in jobs:
+            if job.thread is not None:
+                job.thread.join(timeout)
 
     def _run(self, job: Job, env: Any, factories: dict[str, Any], level_is_seed: bool) -> None:
         try:

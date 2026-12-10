@@ -109,6 +109,7 @@ class TrainLauncher:
         self.command = command or [sys.executable, str(SCRIPT)]
         self.goal_command = goal_command or [sys.executable, str(GOAL_SCRIPT)]
         self.proc: subprocess.Popen | None = None
+        self.reader: threading.Thread | None = None
         self.args: list[str] = []
         self.goal: dict[str, Any] | None = None
         self.kind: str | None = None  # "junction" (train_junction.py) or "goal"
@@ -168,7 +169,8 @@ class TrainLauncher:
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
             )
             proc = self.proc
-        threading.Thread(target=self._read, args=(proc,), name="train-log", daemon=True).start()
+        self.reader = threading.Thread(target=self._read, args=(proc,), name="train-log", daemon=True)
+        self.reader.start()
         return self.view()
 
     def _read(self, proc: subprocess.Popen) -> None:
@@ -196,6 +198,8 @@ class TrainLauncher:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(10)
+            if self.reader is not None:  # the process is gone, so its output ends and the reader with it
+                self.reader.join(5)
         return self.view()
 
     def view(self) -> dict[str, Any]:

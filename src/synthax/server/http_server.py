@@ -360,9 +360,7 @@ class SimServer(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         super().server_close()
-        with self.evaljobs.lock:
-            for job in self.evaljobs.jobs.values():
-                job.cancel.set()
+        self.evaljobs.close()
         self.training.stop()
         with self.sessions_lock:
             sessions = list(self.sessions.values())
