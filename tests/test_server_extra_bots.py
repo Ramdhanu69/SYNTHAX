@@ -69,12 +69,16 @@ def test_a_model_drives_a_bot_and_its_failure_stops_only_the_bot(live):
         (["walk"], "extra_bots[0]"),
         ("path", "list"),
         (["model:"], "extra_bots[0]"),
-        (["model:npz:missing"], "missing"),
     ],
 )
 def test_bad_bot_lists_are_refused(live, bots, message):
     status, body = live.call("POST", "/api/sessions", junction(bots))
     assert status == 400 and message in body["error"], body
+
+
+def test_an_unknown_model_bot_is_a_404(live):
+    status, body = live.call("POST", "/api/sessions", junction(["model:npz:missing"]))
+    assert status == 404 and "missing" in body["error"], body
 
 
 def test_no_free_start_slot_is_refused_before_anything_changes(live):

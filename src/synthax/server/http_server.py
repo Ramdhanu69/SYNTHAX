@@ -102,7 +102,7 @@ from typing import Any
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from synthax.drone.env import DroneEnv
-from synthax.models.adapter import ModelError
+from synthax.models.adapter import ModelError, UnknownModelError
 from synthax.models.numpy_mlp import MAX_FILE as MAX_MODEL_FILE
 from synthax.models.policy_file import PolicyFile
 from synthax.models.registry import ModelRegistry, env_dims
@@ -165,6 +165,15 @@ class ApiError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
         self.status = status
+
+
+def status_of(error: BaseException | None, default: int = 400) -> int:
+    """404 when an unknown model or run id is behind ``error`` (errors are re-raised ``from`` their cause), else ``default``."""
+    while error is not None:
+        if isinstance(error, UnknownModelError):
+            return 404
+        error = error.__cause__
+    return default
 
 
 class SimServer(ThreadingHTTPServer):
@@ -323,7 +332,7 @@ class SimServer(ThreadingHTTPServer):
                 factory = self.resolve_driver(driver)
                 session = SimSession(source, seed=seed, driver=factory, driver_name=driver, bot_driver=self.resolve_driver)
         except ValueError as e:  # LibraryError, DriverError, DroneParamsError, no free start slot for an extra bot
-            raise ApiError(400, str(e)) from e
+            raise ApiError(status_of(e), str(e)) from e
         sid = secrets.token_hex(8)
         with self.sessions_lock:
             self.sessions[sid] = session
@@ -541,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self.eval_route(method, path)
             except JobError as e:
-                raise ApiError(e.status, str(e)) from e
+                raise ApiError(status_of(e, e.status), str(e)) from e
         if path in TRAIN_ROUTES:
             if not server.allow_train:
                 raise ApiError(403, "training is off; the app turns it on unless --no-train, the server with --allow-train")
@@ -562,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(202, view)
                 return self.send_json(202, server.training.start(self.read_json(), busy))
             except JobError as e:
-                raise ApiError(e.status, str(e)) from e
+                raise ApiError(status_of(e, e.status), str(e)) from e
         m = _SESSION.match(path)
         if m is None:
             raise ApiError(404, f"no route {path}")
@@ -598,7 +607,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             apply_command(session, parse_command(command), resolve)
         except ValueError as e:  # ControlError, DriverError
-            raise ApiError(400, str(e)) from e
+            raise ApiError(status_of(e), str(e)) from e
         return self.send_json(200, {"frame": make_frame(session)})
 
     def custom_route(self, method: str, path: str) -> None:

@@ -130,9 +130,9 @@ def test_sessions_driven_by_an_uploaded_mlp(live):
     assert status == 400 and "does not fit" in body["error"]
     status, body = live.call("POST", f"/api/sessions/{view['id']}/control", {"cmd": "driver", "name": f"model:{old}"})
     assert status == 400 and "observes 23" in body["error"]
-    for bad in ("model:npz:../x", "model:nope", "model:"):
-        status, body = live.call("POST", "/api/sessions", {**JUNCTION, "driver": bad})
-        assert status == 400 and "model" in body["error"]
+    for unknown in ("model:npz:../x", "model:nope", "model:"):  # ids that name no file, whatever they look like
+        status, body = live.call("POST", "/api/sessions", {**JUNCTION, "driver": unknown})
+        assert status == 404 and "model" in body["error"]
 
 
 def test_a_failing_model_pauses_the_session_with_a_message(live):

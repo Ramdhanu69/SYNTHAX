@@ -34,7 +34,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .adapter import ModelAdapter, ModelError
+from .adapter import ModelAdapter, ModelError, UnknownModelError
 from .builtin import BUILTINS, PROBLEMS
 from .numpy_mlp import NumpyMLP, load_mlp, load_mlp_bytes
 from .policy_file import PolicyFile
@@ -180,7 +180,7 @@ class ModelRegistry:
             return self.policy_file
         path = self._run_file(model_id) if model_id.startswith(RUN_PREFIX) else self._files().get(model_id)
         if path is None:
-            raise ModelError(f"model: unknown id {model_id[:80]!r}")
+            raise UnknownModelError(f"model: unknown id {model_id[:80]!r}")
         model = self._load(path)
         if model.manifest["env_id"] == GOAL_ENV_ID:
             from synthax.sim.goal_seat import GoalDriver

@@ -70,3 +70,9 @@ def ids(cases):
 def test_an_unknown_session_job_or_map_is_a_404(live, method, path, body):
     status, reply = ask(live, method, path, body)
     assert status == 404 and 3 < len(reply["error"]) < 300
+
+
+@pytest.mark.parametrize("method, path, body", MODEL_IDS, ids=ids(MODEL_IDS))
+def test_an_unknown_model_or_run_is_a_404(live, method, path, body):
+    status, reply = ask(live, method, path, body)
+    assert status == 404 and "nope" in reply["error"] and len(reply["error"]) < 300

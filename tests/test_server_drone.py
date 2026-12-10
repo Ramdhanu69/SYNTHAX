@@ -97,9 +97,11 @@ def test_random_and_fitting_models_fly_misfits_are_refused(live):
     assert status == 400 and "drives cars only" in body["error"]
     status, body = live.call("POST", "/api/sessions", {**FIELD, "driver": "model:npz:carbot"})
     assert status == 400 and "drives cars only" in body["error"]
-    for bad in ("oracle", "path", "model:oracle", "model:nope"):
+    for bad in ("oracle", "path", "model:oracle"):
         status, body = control(live, sid, cmd="driver", name=bad)
         assert status == 400, bad
+    status, body = control(live, sid, cmd="driver", name="model:nope")
+    assert status == 404 and "unknown id" in body["error"]
     status, body = live.call("GET", "/api/models?scene=drone")
     fit = {m["id"]: m["compatible"] for m in body["models"]}
     assert status == 200 and body["obs_dim"] == OBS_SIZE and body["action_dim"] == 4

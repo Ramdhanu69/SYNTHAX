@@ -27,7 +27,7 @@ from synthax.drone.autopilot import Autopilot
 from synthax.drone.env import DroneEnv
 from synthax.drone.scenes import SCENES, to_dict
 from synthax.drone.world import ARENA, CONTROL_HZ, FLOOR
-from synthax.models.adapter import ModelError
+from synthax.models.adapter import ModelError, UnknownModelError
 from synthax.sim.trace import TraceRecorder
 
 from .drivers import MODEL_PREFIX, DriverError, model_driver, random_driver
@@ -95,7 +95,7 @@ def drone_driver(name: Any, registry: Any) -> DriverFactory:
         def make(env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
             entry = next((e for e in registry.entries(env) if e["id"] == model_id), None)
             if entry is None:
-                raise DriverError(f"model: unknown id {model_id[:80]!r}")
+                raise UnknownModelError(f"model: unknown id {model_id[:80]!r}")
             if "error" in entry or not entry["compatible"]:
                 raise DriverError(entry.get("error") or entry["reason"])
             try:

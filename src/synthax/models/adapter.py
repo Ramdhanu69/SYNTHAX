@@ -38,6 +38,10 @@ class ModelError(ValueError):
     """A model that is malformed, incompatible, or failed while acting."""
 
 
+class UnknownModelError(ModelError):
+    """A model or run id that is not there (the server answers 404 to it)."""
+
+
 def _number(v: Any) -> bool:
     return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
 

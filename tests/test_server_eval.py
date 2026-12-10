@@ -146,7 +146,7 @@ def test_one_job_at_a_time_and_cancel(live):
 def test_job_errors(live, tmp_path):
     assert live.call("POST", "/api/eval", {"models": ["oracle"], "episodes": MAX_EPISODES + 1})[0] == 400
     status, body = live.call("POST", "/api/eval", {"models": ["nope"]})
-    assert status == 400 and "unknown id" in body["error"]
+    assert status == 404 and "unknown id" in body["error"]
     status, body = live.call("POST", "/api/eval", {"models": ["oracle"], "scene": "file:corridor"})
     assert status == 400 and "ego_route" in body["error"]
     assert live.call("POST", "/api/eval", {"models": ["zero"], "scene": "file:nope"})[0] == 400
@@ -188,7 +188,7 @@ def test_replay_is_deterministic_and_matches_the_job(live):
 
 @pytest.mark.parametrize(
     "query, status",
-    [("model=zero&seed=40", 400), ("model=oracle&seed=39", 400), ("model=oracle", 400), ("seed=40", 400),
+    [("model=zero&seed=40", 404), ("model=oracle&seed=39", 400), ("model=oracle", 400), ("seed=40", 400),
      ("model=oracle&seed=-1", 400), ("model=oracle&seed=40&x=1", 400)],
 )
 def test_bad_replay_requests(live, query, status):

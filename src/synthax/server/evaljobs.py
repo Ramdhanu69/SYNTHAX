@@ -374,7 +374,7 @@ class EvalJobs:
         """Re-run one episode of a job with its trace, plus the scene to draw it on."""
         job = self.get(jid)
         if model not in job.spec.models:
-            raise JobError(f"model: {model[:80]!r} is not in job {jid}")
+            raise JobError(f"model: {model[:80]!r} is not in job {jid}", 404)
         if seed not in job.spec.seeds:
             raise JobError(f"seed: {seed} is not in job {jid} ({job.spec.seed_start} to {job.spec.seeds[-1]})")
         try:
