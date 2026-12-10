@@ -38,6 +38,34 @@ was tuned after seeing them. Full tables: [docs/report.md](docs/report.md).
 
 Details: [docs/app.md](docs/app.md).
 
+## Screenshots
+
+Taken from the running app at 1360 x 820.
+
+![The home screen: three tiles for the car bot, the drone bot and the custom map editor](docs/img/home.png)
+
+*Home: Car bot, Drone bot and Custom.*
+
+![The car waiting at the line of a busy junction, seen from the chase camera, with cross traffic marked](docs/img/car_junction.png)
+
+*Car bot: the expert driver yielding to cross traffic on the busy junction, chase camera.*
+
+![The map editor with the Obstacle course example: boxes, a wall, cones, the start and the goal](docs/img/custom_editor.png)
+
+*Custom: the map editor with the Obstacle course example.*
+
+![The training readout: a learning curve rising to 78% with three stage markers](docs/img/training.png)
+
+*Training: a Quick try on the junction, stopped after about 4 minutes of its 10; the curve is the share of the last 100 tries that reached the goal.*
+
+![The learning journey: four saved moments of a training run, from untrained to stage d](docs/img/journey.png)
+
+*Learning journey: the saved moments of that run, ready to replay side by side.*
+
+![The drone in the bending tunnel on seed 60019, chase camera, flown by the autopilot](docs/img/drone_tunnel.png)
+
+*Drone bot: the autopilot slowing for a gap in the tunnel, seed 60019.*
+
 ## Quick start
 
 ```bash
