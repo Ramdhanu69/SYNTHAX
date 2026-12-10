@@ -18,9 +18,13 @@ const KEYS = {
 };
 
 // The command of a keydown, or null for keys that are not shortcuts, keys held with Ctrl,
-// Alt or Meta, and keys typed into a form field (`editable`).
+// Alt or Meta, keys typed into a form field (`editable`) and keys pressed inside a dialog.
+// Space presses a focused button or link, so there it is not the play/pause shortcut.
 export function keyCommand(ev, editable = false) {
   if (editable || ev.ctrlKey || ev.altKey || ev.metaKey) return null;
+  const target = ev.target;
+  if (target && target.closest && target.closest("dialog")) return null;
+  if (ev.key === " " && target && /^(BUTTON|A|SUMMARY)$/.test(target.tagName)) return null;
   return KEYS[ev.key] || null;
 }
 

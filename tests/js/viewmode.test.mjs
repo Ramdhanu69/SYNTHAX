@@ -83,3 +83,15 @@ test("cockpit and free fill the view and carry the HUD", () => {
     assert.deepEqual(viewports(mode, 1920, 1080), [{ x: 0, y: 0, width: 1920, height: 1080, camera: mode, hud: true }]);
   }
 });
+
+test("Space presses a focused button or link instead of playing, and a dialog keeps its keys to itself", () => {
+  const at = (tagName, inDialog = false) => ({ tagName, closest: (selector) => (inDialog && selector === "dialog" ? {} : null) });
+  const press = (k, target) => keyCommand({ ...key(k), target });
+  assert.equal(press(" ", at("BUTTON")), null, "a card or a camera button");
+  assert.equal(press(" ", at("A")), null);
+  assert.equal(press(" ", at("SUMMARY")), null);
+  assert.equal(press(" ", at("CANVAS")), "toggle-play");
+  assert.equal(press(" ", at("BODY")), "toggle-play");
+  assert.equal(press("r", at("BUTTON")), "reset", "the other shortcuts still work with a button focused");
+  for (const k of [" ", "r", "ArrowRight", "2", "v"]) assert.equal(press(k, at("DIV", true)), null, `${k} inside a dialog`);
+});
