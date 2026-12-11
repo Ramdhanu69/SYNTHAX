@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-09): submission-ready (tag `v1.0-submission`, then `v1.0.1-submission` after the QA fixes)
+## Status (2026-12-11): submission-ready, tag `v1.0.2-submission` (earlier tags `v1.0-submission`, `v1.0.1-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -40,7 +40,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   Train a bot (map editor and Car console) with Quick try / Proper / Long, the `#/train` panel (learning curve, stage
   in plain words, speed, time left, Stop, Watch it now), the `#/journey` screen (milestones side by side in the compare
   view, 50-try report card) and blank junction bots given a trained bot. `scripts/train_check.py`. Only fake runs in
-  tests; no real training was started from the app yet.
+  tests at that stage (real Quick tries were run from the app later, see 07 and 08).
 - 04 minimal drone (`src/synthax/drone`): a quadrotor in PyBullet (thrust and body rates, inner rate loop), seeded
   scenes (`field_easy`, `field_dense`, `tunnel`), a scripted autopilot (A* on a 0.25 m 3D grid, smoothing, speed
   profile, cascaded control; no learning), `DroneEnv` (`Synthax-Drone-v0`, goal-only), drone sessions on the server
@@ -53,6 +53,13 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   trying again" only after 4 s of a failing stream and the page reloads its session when the stream is gone for good;
   the map editor hides the route unless the Route tool is in use and says the bot is not told the route; Train a bot
   is the editor's primary button; smaller layout and wording fixes. A Quick try training was run from the app once.
+- 08 polish and hardening (2026-12-10 to 12-11): 11 open problems from the QA report fixed (layout, wording, camera and
+  hover details). Five server bugs found by new tests and fixed: oversized error strings, unknown model and run ids
+  answered 400 instead of 404, simultaneous creates passing the session cap, an eval job left running on shutdown, a
+  damaged map file breaking the saved-maps list. Accessibility: focus rings, named controls, keyboard use of tiles
+  and buttons, Escape and focus return in dialogs, 4.5:1 contrast on blue buttons, reduced motion. Six screenshots in
+  `docs/img/` and the README; demo script corrected on the final app. Final check (`scripts/final_check.py`,
+  2026-12-11, on commit 15372d8): app, demo, custom, model, train and drone checks and `pytest -q` all PASS.
 
 **Running or pending**
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
@@ -390,7 +397,9 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
   the level seed; drivers `autopilot`, `random`, `zero`, `model:<id>` when the model fits the drone).
 - Limits: 8 sessions, 600 s idle reap (checked on requests), JSON body 2 MiB, model upload 20 MiB (64 MiB unpacked), PNG
   plan 1024x1024 pixels in total, 32 uploaded scenes, speed 0.1 to 20, one eval job or one training run at a time, 4
-  models and 200 episodes per job.
+  models and 200 episodes per job. Unknown session, job, map, model and run ids answer 404 (scene ids and bad values
+  400); error text is clipped to 300 characters; the cap holds under simultaneous creates; a saved map over 256 KiB or
+  not valid JSON is a damaged file: the list still loads and opening it answers 400.
 
 ## HTTP API (`server/http_server.py`)
 | Method and path | Does |
@@ -655,7 +664,7 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
   not).
 - Client: a situation card loads the junction with the seed in Advanced; the console's model picker lists models
   that fit the junction only.
-- Server: concurrent creates can exceed the session cap; `train/stop` and `eval/cancel` check no content type or origin;
+- Server: `train/stop` and `eval/cancel` check no content type or origin;
   a driver failure during reset leaves the session half reset; `play` advances nothing without an open stream.
 - `export-html` without `--scene` rebuilds junction traces as left-hand traffic.
 - `.npz` files whose stem has dots, spaces or over 64 characters are silently not listed.
@@ -700,4 +709,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-09, after 07 QA fixes (demo dry run, stream message, map editor route, screen sweep).
+Last updated: 2026-12-11, after 08 polish and hardening (final check passed on 15372d8), tag v1.0.2-submission.
