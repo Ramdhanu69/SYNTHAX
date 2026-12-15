@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-11): submission-ready, tag `v1.0.2-submission` (earlier tags `v1.0-submission`, `v1.0.1-submission`)
+## Status (2026-12-15): submission-ready, tag `v1.0.3-submission` (earlier tags `v1.0-submission`, `v1.0.1-submission`, `v1.0.2-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -60,6 +60,18 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   and buttons, Escape and focus return in dialogs, 4.5:1 contrast on blue buttons, reduced motion. Six screenshots in
   `docs/img/` and the README; demo script corrected on the final app. Final check (`scripts/final_check.py`,
   2026-12-11, on commit 15372d8): app, demo, custom, model, train and drone checks and `pytest -q` all PASS.
+- 11 keep trying (2026-12-15): the Car console has a Keep trying switch (Custom's Test it opens the Car screen, so it
+  serves both): on by default for a trained model or a blank bot, off for the expert. When an attempt ends the banner
+  stays 1.5 s, then the next attempt starts on the next seed (`seed`, then `play`, in the same session); the HUD shows
+  "Attempt N" and a tally of arrived, crashed and timed out; Pause or Space stops the loop, Restart starts it over
+  (`keeptrying.js`, `tryingview.js`). Watch it now on a run that is still training follows it: driver
+  `model:run:<run>` loads the run's newest `latest.npz` at every reset and the HUD says "model after N steps" (the
+  newest checkpoint file). The Car console and editor model pickers say what each model was trained on (`map_hash` or
+  `junction` from its sidecar json): this map, a different map, the junction or unknown; matching models come first
+  and a plain warning shows for a mismatch, which is still allowed. The drone pilot choice says drone training is not
+  available yet and that an autopilot flies it. After an attempt ends the status line says what happened and what
+  comes next. Final check (`scripts/final_check.py`, 2026-12-15, on commit c461c01): app, demo, custom, model, train
+  and drone checks and `pytest -q` all PASS.
 
 **Running or pending**
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
@@ -153,7 +165,9 @@ training runs, models and `worlds.json` results: do not touch it.
 - `adapter.py`: `ModelAdapter`, `ModelError`, `validate_manifest`, `checked_action`.
 - `numpy_mlp.py`: `NumpyMLP`, `read_npz`, `load_mlp`, `load_mlp_bytes`.
 - `registry.py`: `ModelRegistry` (ids `npz:<stem>`, `run:<run>/latest` and `run:<run>/NN_label` from `runs/`
-  listings; npz entries carry their `.json` `record`), `check_compatible`, `env_dims`, `read_record`, `model_problem`.
+  listings; npz entries carry their `.json` `record`, which can hold `map_hash` or `map: junction` for the pickers' map
+  check; `latest(run)` gives a run's newest `latest.npz` and its steps), `check_compatible`, `env_dims`, `read_record`,
+  `model_problem`.
 - `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`, `PathModel` (`path`, the path follower as expert).
   `PROBLEMS` says when a built-in does not fit. `policy_file.py`: `PolicyFile` (timeout guard).
 - `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
@@ -178,7 +192,7 @@ training runs, models and `worlds.json` results: do not touch it.
 - `__main__.py`: CLI, `export-html` subcommand.
 - `http_server.py`: `SimServer`, `Handler`, `ApiError`, `serve_in_thread`.
 - `session.py`: `SimSession`, `JunctionSpec`, `make_env`. `controls.py`: `parse_command`, `apply_command`.
-- `drivers.py`: `make_driver`, `driver_status`. `frames.py`: `make_frame`, `scene_payload`, `overlays`,
+- `drivers.py`: `make_driver`, `driver_status`, `follow_run_driver` (`model:run:<run>`, resolved at every reset). `frames.py`: `make_frame`, `scene_payload`, `overlays`,
   `detect_objects`, `clearance`.
 - `library.py`: `SceneLibrary`, `GENERATORS`. `uploads.py`: `scene_from_upload`.
 - `custom_maps.py`: `CustomMaps` (saved custom maps in `custom_maps/`, names `<slug>-<8 hex>.json`, at most 200),
@@ -385,7 +399,11 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 ## Drivers and sessions
 - Drivers: `zero`, `random`, `oracle` (junction or scene oracle by ego type), `path` (path follower on the
   `ego_route` path), `policy:<path.zip>` (SB3, needs `--policies`), `model:<id>` (registry model).
-- `driver_status` text exists for the junction oracle and the path follower.
+- `driver_status` text exists for the junction oracle and the path follower, and says `model after N steps` for a
+  followed run.
+- `model:run:<run>` follows a training run: at every reset the newest `runs/<run>/latest.npz` is loaded, so a run that
+  is still training improves between attempts. The run id is checked against the run folders (no path is built from
+  it), only `latest.npz` is read, and a bad id or a run with no `latest.npz` yet is refused in plain words.
 - Extra bots with a `model:` driver get their policy from the session at every reset; a model error stops that bot
   only (its status says so). Frames list them in `bots` (`id`, `driver`, `status`, `active`) and carry `driver` on
   their `vehicles` and `objects` entries.
@@ -415,7 +433,7 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 | POST `/api/sessions/<id>/control` | one command: `play`, `pause`, `step`, `reset`, `speed`, `driver`, `traffic_level`, `seed` |
 | GET `/api/sessions/<id>/stream` | SSE `frame` events, pings, `end` |
 | GET `/api/sessions/<id>/trace` | download the trace JSON |
-| GET `/api/models?scene=<id>` | models with compatibility for a scene |
+| GET `/api/models?scene=<id>` | models with compatibility for a scene (npz entries with their sidecar `record`, which can hold `map_hash`) |
 | POST `/api/models/upload?filename=<n>.npz` | upload weights |
 | POST `/api/eval` | start a batch evaluation job |
 | GET `/api/eval/<id>` | progress, results, paired comparisons, episodes |
@@ -449,8 +467,9 @@ Drone frames (`kind: "drone"`): `drone` (`position`, `attitude`, `velocity`, `sp
 `#drone-view`, camera buttons, readout and panel. The Car screen has two canvases (top-down `#view`, demo `#demo`), the camera chooser and the panel: the
 simple console, then every older panel inside `<details id="advanced">`. `app.js` is a classic script (API calls,
 top-down view, SSE, controls, scene builder, trace replay) and talks to the ES modules through `synthax:*` window
-events (`scene`, `frame`, `trace`, `ready`, `load`, `command`, `bots` (the Bots panel's drivers), `adopt` (the map
-editor hands over its session), `stream` (the live stream opened or failed), plus `screen` and `quality` from the
+events (`scene`, `frame`, `trace`, `ready`, `load`, `command` (`attempt` carries Keep trying's next seed), `bots` (the Bots panel's drivers), `adopt` (the map
+editor hands over its session), `stream` (the live stream opened or failed), `tries` (Keep trying's attempt number and tally, for the HUD),
+`attempt-failed`, plus `screen` and `quality` from the
 shell). Between modules: `train-open` (open the
 Train a bot dialog with `{ document }` or `{ junction: true }`), `compare` (load two models into the compare view with
 labels and a caption, and play) and `compare-done` (both sides finished). `style.css` holds one dark theme. Modules in
@@ -467,12 +486,15 @@ own session and stream, controls, cameras, drawing loop while the screen shows),
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
 plain words; the route is drawn only while the Route tool is in use, a waypoint is selected or has an error),
 `connection.js` (when the header says the connection is lost),
-`training.js` (durations, train request, times and steps in words, learning-curve geometry and drawing,
+`training.js` (durations, train request, times and steps in words, `watchDriver` (the driver Watch it now uses), learning-curve geometry and drawing,
 colour checks), `journey.js` (milestone captions, pair sequencing, compare request, report card request),
 `trainview.js` (DOM of the Train a bot dialog, `#/train` and `#/journey`), `presets.js` (the three
 example maps), `router.js` (hash routes and
 the screen registry; later work adds a screen with `registerScreen`), `home.js` (tile colours with contrast checks,
-canvas icons), `carconsole.js` (situations, drivers, speeds, plain-words status, bot drivers, blank slots: trained bots newest
+canvas icons), `keeptrying.js` (Keep trying logic: default per driver, how an attempt ended, the 1.5 s wait, next seed,
+tally, stop and restart rules), `tryingview.js` (DOM of the Keep trying switch and attempt line, the restart timer),
+`carconsole.js` (situations, drivers, speeds, plain-words status with the end-of-attempt text, the map check of the
+model pickers, bot drivers, blank slots: trained bots newest
 first or Train a new one),
 `dashboard.js` (DOM code for models, upload, evaluation, compare, failed episodes), `compose.js` (draws one demo
 picture: fog pass and horizon band), `drawlist.js` (depth-sorted draw lists, lit and tapered prisms, raised boxes, kerbs,
@@ -482,7 +504,7 @@ tile), `projection.js` (camera at any position, yaw, pitch and field of view; `l
 `screenToGround`), `camera.js` (follow rig; chase, cockpit, bird's-eye and free cameras; vehicle picking; damped mode
 blends), `vehicles.js` (car models: wheels, body, tapered cabin, lamps, contact shadow), `figures.js` (pedestrians and
 poles), `annotations.js` (risk brackets and labels, sized by the backing pixel ratio), `overlays.js` (route ribbon,
-stop line, conflict zone), `hud.js` (speed arc, intent arrow, gap, driver status, banner, extra bot rows), `theme.js` (palette, fog,
+stop line, conflict zone), `hud.js` (speed arc, intent arrow, gap, driver status, banner (with TIME OUT), Keep trying plate, extra bot rows), `theme.js` (palette, fog,
 risk shapes, bot colours, contrast checks, reduced motion), `viewmode.js` (camera modes, keys 1 to 4, V cycle, split), `demo.js`
 (demo playlist state machine), `replay.js` (trace to frames, event markers, player), `scrubber.js` (replay scrubber),
 `objects.js` (JS copy of `detect_objects` for replays), `recorder.js` (PNG screenshot and WebM recording), `compare.js`
@@ -610,7 +632,8 @@ $PY scripts/evaluate_goal.py --junction --model models/goal_junction_s0.npz --ep
 **Training from the app (03b)**: draw or open a map on `#/custom` and press Train a bot (or Train a bot for this
 junction in the Car console), pick Quick try (800,000 steps, about 10 min), Proper (3,500,000, about 40 min) or Long
 (15,000,000, a few hours); the estimates assume about 1,440 steps/s. The app saves the map, starts
-`train_goal.py --out runs/app-...` and opens `#/train`. Watch it now drives `latest.npz` in the live view; Learning
+`train_goal.py --out runs/app-...` and opens `#/train`. Watch it now follows the run in the live view (driver
+`model:run:<run>`: each new attempt loads the run's newest `latest.npz`, and Keep trying starts the next one); Learning
 journey replays the milestones on seed 50000 and grades the final one on 50 tries against random, do-nothing and the
 expert. A finished run exports `models/<run>.npz`, which the Bots panel offers to blank junction bots.
 `& $PY scripts/train_check.py` checks the whole flow with a fake trainer in about 5 s.
@@ -658,7 +681,8 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 - Randomly drawn training level seeds can fall into reserved ranges (rare).
 - Report scripts overwrite committed files by default: `solvability_report.py` (pass `--out`; `evaluate_policy.py` reads
   `docs/solvability.md`), `run_junction_oracle.py`, `find_demo_seeds.py` (the playlist).
-- Client: after a `seed` or `traffic_level` command the scene and overlays stay stale until "Load scene".
+- Client: after a `seed` or `traffic_level` command the scene and overlays stay stale until "Load scene". Keep trying
+  starts each attempt with that `seed` command, so it inherits this.
 - App: settings live in `localStorage`, which is per address; with the default free port they reset on each start.
 - App: `app_check.py` ends the app with `terminate()`, so that run skips the clean shutdown (closing the window does
   not).
@@ -706,7 +730,9 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
   every recorded hash and the junction digest stay the same.
 - Drone: a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
   with an inner rate loop rather than four motor forces.
+- Keep trying is a client loop over the existing `seed` and `play` commands, not a server feature; following a run
+  reloads its `latest.npz` at each reset rather than watching the file. The map check marks and warns, it never blocks.
 
 ---
 
-Last updated: 2026-12-11, after 08 polish and hardening (final check passed on 15372d8), tag v1.0.2-submission.
+Last updated: 2026-12-15, after 11 keep trying (final check passed on c461c01), tag v1.0.3-submission.
