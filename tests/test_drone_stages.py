@@ -5,25 +5,14 @@ import pytest
 from synthax.drone.env import DroneEnv
 from synthax.drone.scenes import CORRIDOR, DroneSceneError, make_scene, reachable, scene_hash, validate
 from synthax.drone.stages import DroneGoalSource, check_stage
+from synthax.train.curriculum import STAGES as ALL_STAGES
+
+STAGES = list(ALL_STAGES["drone"])
+SEEDS = range(12)
 
 
 def stage(name, **kw):
-    base = {"name": name, "kind": "field", "density": 0.35, "goal_distance": None, "obstacle_fraction": 1.0,
-            "jitter": False}
-    return {**base, **kw}
-
-
-STAGES = [
-    stage("a", goal_distance=2.0, obstacle_fraction=0.0),
-    stage("b", obstacle_fraction=0.0),
-    stage("c", obstacle_fraction=0.0, jitter=True),
-    stage("d1", obstacle_fraction=1 / 3),
-    stage("d2", obstacle_fraction=2 / 3),
-    stage("d3"),
-    stage("e", density=0.8),
-    stage("f", kind="tunnel", density=None),
-]
-SEEDS = range(12)
+    return {**STAGES[0], "name": name, **kw}
 
 
 @pytest.mark.parametrize("st", STAGES, ids=lambda s: s["name"])
@@ -66,13 +55,13 @@ def test_full_stages_are_the_shipped_scenes():
 def test_bad_stages_are_refused():
     bad = [
         {"name": "a"},
-        stage("x", kind="cave"),
-        stage("x", density=1.5),
-        stage("x", kind="tunnel"),  # a tunnel has no density
-        stage("x", goal_distance=-1.0),
-        stage("x", obstacle_fraction=2.0),
-        stage("x", jitter="yes"),
-        stage(""),
+        stage("zz"),  # not a drone stage name
+        stage("a", kind="cave"),
+        stage("a", density=1.5),
+        stage("a", kind="tunnel"),  # a tunnel has no density
+        stage("a", goal_distance=-1.0),
+        stage("a", obstacle_fraction=2.0),
+        stage("a", jitter="yes"),
         "a",
     ]
     for s in bad:

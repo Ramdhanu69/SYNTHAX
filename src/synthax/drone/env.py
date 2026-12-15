@@ -14,6 +14,10 @@ The observation never holds a route or planned path. 33 values in [-1, 1]:
 Action: the world's normalised (thrust, roll rate, pitch rate, yaw rate). Reward: progress toward the goal (m)
 - 0.01 per step - 10 on a crash + 10 on reaching the goal. A crash or the goal terminates; the episode is
 truncated after ``TIMEOUT_BASE + TIMEOUT_PER_METRE * start-to-goal distance`` seconds.
+
+Reset options: ``level_seed`` and ``stage`` (a drone curriculum stage or None, for a source with
+``set_stage`` such as ``synthax.drone.stages.DroneGoalSource``; kept until changed). ``info["stage"]`` is
+the stage's name or None.
 """
 
 from __future__ import annotations
@@ -90,8 +94,16 @@ class DroneEnv(gym.Env):
         self._steps = 0
         self.max_steps = 0
 
+    def set_stage(self, stage: dict[str, Any] | None) -> None:
+        """Use the curriculum ``stage`` from the next reset on (a source with stages only)."""
+        if not hasattr(self.source, "set_stage"):
+            raise ValueError("this scene source has no curriculum stages")
+        self.source.set_stage(stage)
+
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None) -> tuple[np.ndarray, dict[str, Any]]:
         super().reset(seed=seed)
+        if options and "stage" in options:
+            self.set_stage(options["stage"])
         if options and "level_seed" in options:
             self.level_seed = int(options["level_seed"])
         else:
@@ -165,6 +177,7 @@ class DroneEnv(gym.Env):
             "distance_to_goal": self._distance,
             "episode_steps": self._steps,
             "max_steps": self.max_steps,
+            "stage": None if getattr(self.source, "stage", None) is None else self.source.stage["name"],
         }
 
     def close(self) -> None:

@@ -5,7 +5,7 @@ A stage is a dict with exactly these keys:
 ================== ===========================================================================
 Key                Meaning
 ================== ===========================================================================
-name               the stage's name
+name               a drone curriculum stage name (``synthax.train.curriculum.STAGES["drone"]``)
 kind               ``field`` (``obstacle_field``) or ``tunnel`` (``tunnel``)
 density            the field generator's density in [0, 1] (0.35 is ``field_easy``, 0.8
                    ``field_dense``); None for the tunnel
@@ -29,6 +29,7 @@ from typing import Any
 
 import numpy as np
 
+from ..train.curriculum import STAGES
 from .scenes import CORRIDOR, DroneScene, DroneSceneError, obstacle_field, reachable, tunnel, validate
 
 STAGE_KEYS = frozenset({"name", "kind", "density", "goal_distance", "obstacle_fraction", "jitter"})
@@ -45,8 +46,9 @@ def check_stage(stage: Any) -> dict[str, Any] | None:
         return None
     if not isinstance(stage, dict) or set(stage) != STAGE_KEYS:
         raise DroneSceneError(f"a drone stage needs exactly the keys {', '.join(sorted(STAGE_KEYS))}")
-    if not isinstance(stage["name"], str) or not stage["name"]:
-        raise DroneSceneError("stage name must be a non-empty string")
+    names = [s["name"] for s in STAGES["drone"]]
+    if stage["name"] not in names:
+        raise DroneSceneError(f"unknown drone stage {str(stage['name'])[:40]!r}; choose from {', '.join(names)}")
     if stage["kind"] not in ("field", "tunnel"):
         raise DroneSceneError(f"stage kind must be field or tunnel, got {stage['kind']!r}")
     if stage["kind"] == "field":

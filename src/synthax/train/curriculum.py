@@ -1,6 +1,6 @@
-"""Staged curriculum for the goal-only learner (``synthax.sim.goal_env``). Pure Python.
+"""Staged curriculum for the goal-only learners (``synthax.sim.goal_env``, ``synthax.drone.env``). Pure Python.
 
-A ``Curriculum`` holds the current stage of a custom map or the junction. Record each
+A ``Curriculum`` holds the current stage of a custom map, the junction or the drone. Record each
 finished episode's success; when the success rate over the last ``window`` episodes of the
 stage reaches ``threshold``, the next stage starts (with an empty window). It never goes
 back. ``reset_options()`` gives the stage to the environment: ``env.reset(options=...)``.
@@ -21,6 +21,22 @@ d    the full map with jitter             None           1         on
 
 Junction stages (read by ``JunctionGoalSource``): ``traffic_level`` 0 (empty road), 1, 2, 3
 for stages a to d.
+
+Drone stages (read by ``synthax.drone.stages.DroneGoalSource``, which documents the keys):
+
+==== ======================================== ====== ======= ============= ========= ======
+Name Meaning                                  kind   density goal_distance obstacles jitter
+==== ======================================== ====== ======= ============= ========= ======
+a    empty arena, goal about 2 m away         field  0.35    2 m           0         off
+b    empty arena, goal at full distance       field  0.35    None          0         off
+c    empty arena, goal at random heights and  field  0.35    None          0         on
+     sideways positions
+d1   a third of the ``field_easy`` boxes      field  0.35    None          1/3       off
+d2   two thirds of the ``field_easy`` boxes   field  0.35    None          2/3       off
+d3   the full ``field_easy`` layout           field  0.35    None          1         off
+e    ``field_dense``                          field  0.8     None          1         off
+f    the tunnel                               tunnel None    None          1         off
+==== ======================================== ====== ======= ============= ========= ======
 """
 
 from __future__ import annotations
@@ -43,11 +59,25 @@ STAGES: dict[str, tuple[dict[str, Any], ...]] = {
         {"name": "d", "goal_distance": None, "obstacles": 1.0, "jitter": True},
     ),
     "junction": tuple({"name": name, "traffic_level": level} for level, name in enumerate("abcd")),
+    "drone": tuple(
+        {"name": name, "kind": kind, "density": density, "goal_distance": distance, "obstacle_fraction": fraction,
+         "jitter": jitter}
+        for name, kind, density, distance, fraction, jitter in (
+            ("a", "field", 0.35, CLOSE_GOAL, 0.0, False),
+            ("b", "field", 0.35, None, 0.0, False),
+            ("c", "field", 0.35, None, 0.0, True),
+            ("d1", "field", 0.35, None, 1 / 3, False),
+            ("d2", "field", 0.35, None, 2 / 3, False),
+            ("d3", "field", 0.35, None, 1.0, False),
+            ("e", "field", 0.8, None, 1.0, False),
+            ("f", "tunnel", None, None, 1.0, False),
+        )
+    ),
 }
 
 
 class Curriculum:
-    """The stage of a ``kind`` (``custom`` or ``junction``) curriculum; see the module docstring."""
+    """The stage of a ``kind`` (``custom``, ``junction`` or ``drone``) curriculum; see the module docstring."""
 
     def __init__(self, kind: str, window: int = WINDOW, threshold: float = THRESHOLD) -> None:
         if kind not in STAGES:
