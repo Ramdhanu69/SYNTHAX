@@ -14,7 +14,7 @@ import { startKeepTrying } from "./tryingview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { LOST_AFTER, lostText, streamEvent } from "./connection.js";
 import {
-  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels, pickerChoices,
+  DRIVERS, MAX_BOTS, RANGE_SPEEDS, SITUATIONS, botDriverOptions, botRows, chooseSlot, isSlot, slotChoices, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex, trainedModels, pickerChoices, mapContext, mapWarning,
 } from "./carconsole.js";
 
 export const SCREEN_TITLES = { home: "Home", car: "Car bot", drone: "Drone bot", custom: "Custom", train: "Training", journey: "Learning journey" };
@@ -86,8 +86,16 @@ function initConsole(doc, win) {
     driverSelect.dispatchEvent(new Event("change"));
   }
 
+  // The map check: a plain warning while the chosen model was trained on another map (it is still allowed).
+  function showWarn() {
+    const text = $("model-pick-row").hidden ? "" : mapWarning(st.choices || [], picker.value);
+    if ($("model-warn").textContent !== text) $("model-warn").textContent = text;
+    $("model-warn").hidden = !text;
+  }
+
   function showPicker() {
-    const choices = pickerChoices(trainedModels(st.models), st.driver);
+    const choices = pickerChoices(trainedModels(st.models, mapContext($("scene-select").value)), st.driver);
+    st.choices = choices;
     $("model-pick-row").hidden = !choices.length;
     $("model-none").hidden = choices.length > 0;
     picker.textContent = "";
@@ -99,6 +107,7 @@ function initConsole(doc, win) {
     }
     if (choices.some((m) => m.driver === st.driver)) picker.value = st.driver;
     else if (choices.some((m) => m.driver === driverSelect.value)) picker.value = driverSelect.value;
+    showWarn();
     return choices;
   }
 
@@ -201,7 +210,7 @@ function initConsole(doc, win) {
     win.dispatchEvent(new CustomEvent("synthax:load", { detail: situationRequest(s, seed, driverSelect.value) }));
   }));
   DRIVERS.forEach((d) => card($("drivers"), d, chooseDriver));
-  picker.addEventListener("change", () => useDriver(picker.value));
+  picker.addEventListener("change", () => { useDriver(picker.value); showWarn(); });
   $("c-train").addEventListener("click", () => win.dispatchEvent(new CustomEvent("synthax:train-open", { detail: { junction: true } })));
   $("c-play").addEventListener("click", () => cmd("play"));
   $("c-pause").addEventListener("click", () => cmd("pause"));
@@ -238,6 +247,7 @@ function initConsole(doc, win) {
       if (st.choice === "model") showPicker();
       else $("model-pick-row").hidden = $("model-none").hidden = true;
     }
+    showWarn();
   });
   win.addEventListener("synthax:scene", refreshModels);
   refreshModels();

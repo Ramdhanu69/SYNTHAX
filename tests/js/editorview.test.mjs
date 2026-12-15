@@ -256,3 +256,16 @@ test("the editor's keys leave the map alone while a dialog is open over it", () 
   page.key("Delete");
   assert.equal(page.$("editor-selection").textContent, "Nothing selected", "the same key on the page itself still deletes");
 });
+
+test("the driver choices carry the map check: the model trained on this map first", () => {
+  const home = "ab".repeat(32);
+  const models = [
+    { id: "npz:far", kind: "npz", name: "far", compatible: true, record: { map: "m.json", map_hash: "cd".repeat(32) } },
+    { id: "npz:home", kind: "npz", name: "home", compatible: true, record: { map: "m.json", map_hash: home } },
+  ];
+  const options = driverOptions(models, { hash: home.slice(0, 16) });
+  assert.deepEqual(options.map((o) => o.value), ["path", "model:npz:home", "model:npz:far", "random"]);
+  assert.deepEqual(options.map((o) => o.match), [undefined, true, false, undefined]);
+  assert.equal(options[1].label, "Model: home · trained on this map");
+  assert.equal(options[2].label, "Model: far · trained on a different map");
+});

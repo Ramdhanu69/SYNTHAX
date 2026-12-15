@@ -10,7 +10,7 @@ import {
   FULL, GRID, KINDS, addObstacle, addWaypoint, deleteSelection, hitTest, load, makeEditor, moveSelection, newMap, redo,
   resizeSelection, rotateSelection, select, setGoal, setName, setSize, setStart, sizeNote, toDocument, undo,
 } from "./editor.js";
-import { trainedModels } from "./carconsole.js";
+import { mapContext, mapWarning, trainedModels } from "./carconsole.js";
 import { PREVIEW } from "./home.js";
 import { PRESETS } from "./presets.js";
 
@@ -74,8 +74,8 @@ export function dragShape(kind, a, b) {
 
 // The driver choices for the custom car: the path follower, loaded models that fit custom
 // maps (entries from GET /api/models for a custom scene), then the random driver.
-export function driverOptions(models) {
-  const loaded = trainedModels(models || []).map((m) => ({ value: m.driver, label: "Model: " + m.label }));
+export function driverOptions(models, here = null) {
+  const loaded = trainedModels(models || [], here).map((m) => ({ value: m.driver, label: "Model: " + m.label, ...("match" in m ? { match: m.match } : {}) }));
   return [{ value: "path", label: "Path follower" }, ...loaded, { value: "random", label: "Random driver" }];
 }
 
@@ -458,7 +458,7 @@ export function startEditor(doc, win) {
         return;
       }
       info("");
-      if (st.sceneId === null) refreshModels(body.scene_id);
+      if (st.sceneId !== body.scene_id) refreshModels(body.scene_id); // an edited map has a new hash, so new marks
       win.dispatchEvent(new CustomEvent("synthax:adopt", { detail: body }));
       win.location.hash = "#/car";
     } catch (err) {
@@ -483,13 +483,24 @@ export function startEditor(doc, win) {
     }
   });
 
+  // The map check: a plain warning while the chosen model was trained on another map (it is still allowed).
+  function showDriverWarning() {
+    const text = mapWarning(st.options || [], $("editor-driver").value);
+    $("editor-driver-warn").textContent = text;
+    $("editor-driver-warn").hidden = !text;
+  }
+  $("editor-driver").addEventListener("change", showDriverWarning);
+
   // Every custom map gives the same observation, so one custom scene tells which models fit them all.
+  // The marks say which of them were trained on the map just tested.
   async function refreshModels(sceneId) {
     st.sceneId = sceneId;
     try {
       const { models } = await getJson(win, "/api/models?scene=" + encodeURIComponent(sceneId));
-      fillSelect(doc, $("editor-driver"), driverOptions(models));
-      $("editor-driver-hint").textContent = driverOptions(models).length > 2 ? "" : "No loaded model fits custom maps yet.";
+      st.options = driverOptions(models, mapContext(sceneId));
+      fillSelect(doc, $("editor-driver"), st.options);
+      $("editor-driver-hint").textContent = st.options.length > 2 ? "" : "No loaded model fits custom maps yet.";
+      showDriverWarning();
     } catch (err) {
       $("editor-driver-hint").textContent = "Could not list the models: " + err.message;
     }

@@ -99,6 +99,7 @@
     <h3>Who drives?</h3>
     <label>Driver <select id="editor-driver"></select></label>
     <p id="editor-driver-hint" class="hint">Test the map once to list the loaded models that fit it.</p>
+    <p id="editor-driver-warn" class="hint warn" role="status" hidden></p>
     <button id="editor-test" class="secondary" type="button" title="Load this map and watch the car drive it">Test it</button>
     <button id="editor-train" class="primary" type="button" title="Train a new bot on this map, from nothing">Train a bot</button>
     <p id="editor-train-note" class="hint">The bot is not told the route. It only knows the start, the goal and the obstacles.</p>
@@ -197,6 +198,7 @@
       <h3>Who drives?</h3>
       <div id="drivers" class="cards"></div>
       <label id="model-pick-row" hidden>Model <select id="model-pick"></select></label>
+      <p id="model-warn" class="hint warn" role="status" hidden></p>
       <p id="model-none" class="hint" hidden>No trained model yet. Open Advanced, then Models, to add one.</p>
       <div class="big-buttons">
         <button id="c-play" type="button">Play</button>

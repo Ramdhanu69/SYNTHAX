@@ -51,7 +51,7 @@ _STEM = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _RUN_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 _RUN_ID = re.compile(rf"run:({_RUN_NAME.pattern})/(latest|[0-9]{{2}}_[a-z0-9_]{{1,30}})")
 _CHECKPOINT = re.compile(r"model_(\d+)_steps\.zip")
-RECORD_KEYS = ("map_name", "map", "steps", "stage", "stage_success", "seed", "created")
+RECORD_KEYS = ("map_name", "map", "map_hash", "steps", "stage", "stage_success", "seed", "created")
 MAX_RECORD = 64 * 1024  # bytes of a <stem>.json record read at most
 
 

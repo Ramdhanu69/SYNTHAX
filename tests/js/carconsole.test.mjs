@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   DRIVERS, RANGE_SPEEDS, SITUATIONS, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex,
-  pickerChoices, trainedModels,
+  pickerChoices, trainedModels, FIT_TEXT, MAP_WARNING, mapContext, mapFit, mapWarning, trainedOn,
 } from "../../src/synthax/server/static/js/carconsole.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -100,4 +100,42 @@ test("the model picker names the model that is driving, also a training run's", 
   assert.equal(pickerChoices(choices, "model:npz:goal_gap_s0"), choices);
   assert.equal(pickerChoices(choices, "oracle"), choices);
   assert.deepEqual(pickerChoices(choices, "model:run:app-x/latest"), [{ driver: "model:run:app-x/latest", label: "run:app-x/latest" }, ...choices]);
+});
+
+const HASH = "0123456789abcdef".repeat(4);
+const goalModels = [
+  { id: "npz:other", kind: "npz", name: "other", compatible: true, record: { map: "custom_maps/x.json", map_hash: "f".repeat(64), steps: 5 } },
+  { id: "npz:none", kind: "npz", name: "none", compatible: true },
+  { id: "npz:jct", kind: "npz", name: "jct", compatible: true, record: { map: "junction", map_name: "junction", map_hash: null } },
+  { id: "npz:mine", kind: "npz", name: "mine", compatible: true, record: { map: "custom_maps/m.json", map_hash: HASH } },
+];
+
+test("the map check says what each model was trained on, against the map in use", () => {
+  assert.deepEqual(mapContext("junction"), { junction: true });
+  assert.deepEqual(mapContext("upload:" + HASH.slice(0, 16)), { hash: HASH.slice(0, 16) });
+  for (const id of ["file:corridor", "level", "upload:xyz", "drone", undefined]) assert.equal(mapContext(id), null, String(id));
+  assert.deepEqual(goalModels.map(trainedOn), ["f".repeat(64), null, "junction", HASH]);
+  const custom = mapContext("upload:" + HASH.slice(0, 16));
+  assert.deepEqual(goalModels.map((m) => mapFit(m, custom).kind), ["other", "unknown", "junction", "same"]);
+  assert.deepEqual(goalModels.map((m) => mapFit(m, custom).match), [false, null, false, true]);
+  assert.deepEqual(goalModels.map((m) => mapFit(m, { junction: true }).match), [false, null, true, false]);
+  assert.deepEqual(Object.values(FIT_TEXT), ["trained on this map", "trained on the junction", "trained on a different map", "map unknown"]);
+});
+
+test("matching models come first, and each label ends with what it was trained on", () => {
+  const onMap = trainedModels(goalModels, mapContext("upload:" + HASH.slice(0, 16)));
+  assert.deepEqual(onMap.map((m) => m.driver), ["model:npz:mine", "model:npz:other", "model:npz:none", "model:npz:jct"]);
+  assert.deepEqual(onMap.map((m) => m.label.split(" · ").pop()), ["trained on this map", "trained on a different map", "map unknown", "trained on the junction"]);
+  assert.deepEqual(trainedModels(goalModels, { junction: true }).map((m) => m.driver), ["model:npz:jct", "model:npz:other", "model:npz:none", "model:npz:mine"]);
+  assert.deepEqual(trainedModels(goalModels).map((m) => m.driver), goalModels.map((m) => "model:" + m.id), "no map in use: unmarked, same order");
+});
+
+test("a model trained on another map gets a plain warning, and can still be chosen", () => {
+  const choices = trainedModels(goalModels, { junction: true });
+  assert.equal(MAP_WARNING, "This bot was trained on another map and will probably fail here");
+  assert.equal(mapWarning(choices, "model:npz:other"), MAP_WARNING);
+  assert.equal(mapWarning(choices, "model:npz:mine"), MAP_WARNING);
+  for (const ok of ["model:npz:jct", "model:npz:none", "oracle"]) assert.equal(mapWarning(choices, ok), "", ok);
+  assert.equal(mapWarning([{ value: "model:x", match: false }], "model:x"), MAP_WARNING, "the editor's options say `value`");
+  assert.ok(html.includes('id="model-warn"') && html.includes('id="editor-driver-warn"'));
 });

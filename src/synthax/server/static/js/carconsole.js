@@ -93,9 +93,51 @@ export function driverChoice(name) {
   return d ? d.id : null;
 }
 
-// Trained models that can drive the scene: { driver, label } for the picker.
-export function trainedModels(models) {
-  return drivable(models).filter((m) => m.kind !== "builtin").map((m) => ({ driver: driverName(m.id), label: modelLabel(m) }));
+// The map check. A goal model's .json record says what it was trained on: a map hash (custom maps) or
+// "junction". `here` is the map in use, from mapContext(scene id), or null when it is neither.
+export const FIT_TEXT = {
+  same: "trained on this map", junction: "trained on the junction", other: "trained on a different map", unknown: "map unknown",
+};
+export const MAP_WARNING = "This bot was trained on another map and will probably fail here";
+
+// "junction", a map hash, or null for a model without a record.
+export function trainedOn(model) {
+  const r = model.record;
+  if (!r) return null;
+  if (typeof r.map_hash === "string" && r.map_hash) return r.map_hash;
+  return r.map === "junction" || r.map_name === "junction" ? "junction" : null;
+}
+
+// The map of a scene id: the junction, a custom map (`upload:<hash>`, the first 16 digits of its hash), or null.
+export function mapContext(sceneId) {
+  if (sceneId === "junction") return { junction: true };
+  const m = /^upload:([0-9a-f]{8,64})$/.exec(String(sceneId));
+  return m ? { hash: m[1] } : null;
+}
+
+// { kind, match, text }: match is true, false, or null when the model's map is unknown.
+export function mapFit(model, here) {
+  const on = trainedOn(model);
+  if (on === null) return { kind: "unknown", match: null, text: FIT_TEXT.unknown };
+  if (on === "junction") return { kind: "junction", match: Boolean(here && here.junction), text: FIT_TEXT.junction };
+  const same = Boolean(here && here.hash && (on.startsWith(here.hash) || here.hash.startsWith(on)));
+  return { kind: same ? "same" : "other", match: same, text: same ? FIT_TEXT.same : FIT_TEXT.other };
+}
+
+// The warning for the driver chosen among `choices` ({ driver or value, match }), or "".
+export function mapWarning(choices, driver) {
+  const c = choices.find((x) => (x.driver ?? x.value) === driver);
+  return c && c.match === false ? MAP_WARNING : "";
+}
+
+// Trained models that can drive the scene: { driver, label } for the picker. With `here` each label
+// ends with what the model was trained on, models that match come first, and `match` is added.
+export function trainedModels(models, here = null) {
+  const out = drivable(models).filter((m) => m.kind !== "builtin").map((m) => {
+    const fit = here ? mapFit(m, here) : null;
+    return fit ? { driver: driverName(m.id), label: `${modelLabel(m)} · ${fit.text}`, match: fit.match } : { driver: driverName(m.id), label: modelLabel(m) };
+  });
+  return here ? [...out.filter((m) => m.match === true), ...out.filter((m) => m.match !== true)] : out;
 }
 
 // The picker's choices with the session's own model first when the list lacks it (a training

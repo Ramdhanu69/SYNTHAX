@@ -175,3 +175,18 @@ def test_a_goal_model_drives_a_custom_map_on_the_server(folders):
         assert status == 201, view
     finally:
         live.close()
+
+
+def test_a_models_record_carries_what_it_was_trained_on(folders):
+    models, _ = folders
+    (models / "goal24.json").write_text(json.dumps(
+        {"map": "custom_maps/m.json", "map_hash": "ab" * 32, "map_name": "m", "steps": 5, "run_dir": "x"}))
+    (models / "goal36.json").write_text(json.dumps({"map": "junction", "map_hash": None, "map_name": "junction", "steps": 7}))
+    junction = JunctionEnv(0)
+    try:
+        junction.reset(seed=0, options={"level_seed": 40000})
+        entries = {e["id"]: e for e in ModelRegistry(models).entries(junction)}
+    finally:
+        junction.close()
+    assert entries["npz:goal24"]["record"] == {"map": "custom_maps/m.json", "map_hash": "ab" * 32, "map_name": "m", "steps": 5}
+    assert entries["npz:goal36"]["record"] == {"map": "junction", "map_hash": None, "map_name": "junction", "steps": 7}
