@@ -108,6 +108,23 @@ def test_random_and_fitting_models_fly_misfits_are_refused(live):
     assert fit["npz:fits"] and not fit["npz:carbot"] and fit["random"] and not fit["oracle"]
 
 
+def test_a_trained_drone_model_is_listed_with_its_sidecar_and_flies(live, tmp_path):
+    # What the Drone screen's picker reads (droneconsole.js isDroneModel): env id, obs size and stage.
+    (tmp_path / "models" / "drone_run.npz").write_bytes(mlp_bytes(OBS_SIZE, 4, name="drone drone_run"))
+    record = {"model": "drone_run.npz", "env_id": "Synthax-Drone-v0", "obs_dim": OBS_SIZE, "seed": 0, "steps": 4096,
+              "stage": "d2", "stage_success": 0.7}
+    (tmp_path / "models" / "drone_run.json").write_text(json.dumps(record))
+    status, body = live.call("GET", "/api/models?scene=drone")
+    entry = next(m for m in body["models"] if m["id"] == "npz:drone_run")
+    assert status == 200 and entry["compatible"] and entry["manifest"]["obs_dim"] == OBS_SIZE
+    assert entry["record"]["env_id"] == "Synthax-Drone-v0" and entry["record"]["stage"] == "d2"
+    assert "record" not in next(m for m in body["models"] if m["id"] == "npz:fits")
+    status, body = live.call("POST", "/api/sessions", {**FIELD, "driver": "model:npz:drone_run"})
+    assert status == 201
+    status, body = control(live, body["id"], cmd="step", n=10)
+    assert status == 200 and body["frame"]["step"] == 10 and body["frame"]["driver"] == "model:npz:drone_run"
+
+
 def test_bad_drone_requests_are_refused(live):
     for request in (
         {**FIELD, "params": {"scene": "moon"}},
