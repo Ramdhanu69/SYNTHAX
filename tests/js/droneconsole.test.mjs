@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DRONE_SCENES, MAX_SEED, SPEEDS, driverOptions, hudText, parseSeed, sessionRequest, speedLabel, statusLine,
+  DRONE_SCENES, MAX_SEED, SPEEDS, driverOptions, hudText, isDroneModel, parseSeed, sessionRequest, speedLabel, statusLine,
 } from "../../src/synthax/server/static/js/droneconsole.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -15,21 +15,29 @@ test("the three scene cards name the server's drone scenes", () => {
   assert.ok(DRONE_SCENES.every((s) => s.text.length > 10));
 });
 
-test("who flies: the autopilot, models that fit the drone, then random", () => {
+test("who flies: the autopilot, trained drone models with their stage, then random", () => {
   assert.deepEqual(driverOptions([]), [
     { value: "autopilot", label: "Autopilot" },
-    { value: "", label: "A trained model (drone training is not available yet)", disabled: true },
+    { value: "", label: "A trained model (no drone model trained yet)", disabled: true },
     { value: "random", label: "Random" },
   ]);
-  assert.ok(html.includes("The drone is flown by an autopilot. Teaching a drone to learn from scratch is a future step."));
+  assert.ok(html.includes("listed here once a drone training run has finished (docs/DRONE_TRAINING.md)"));
+  const drone = { env_id: "Synthax-Drone-v0", obs_dim: 33, stage: "d2" };
   const models = [
     { id: "random", kind: "builtin", compatible: true },
     { id: "oracle", kind: "builtin", compatible: false },
-    { id: "npz:hover", kind: "npz", name: "hover", compatible: true },
-    { id: "npz:carbot", kind: "npz", name: "carbot", compatible: false },
+    { id: "npz:flyer", kind: "npz", name: "flyer", compatible: true, manifest: { obs_dim: 33 }, record: drone },
+    { id: "npz:nostage", kind: "npz", name: "nostage", compatible: true, manifest: { obs_dim: 33 }, record: { ...drone, stage: undefined } },
+    { id: "npz:upload", kind: "npz", name: "upload", compatible: true, manifest: { obs_dim: 33 } }, // no sidecar
+    { id: "npz:carlike", kind: "npz", name: "carlike", compatible: true, manifest: { obs_dim: 33 }, record: { ...drone, env_id: "Synthax-Goal-v0" } },
+    { id: "npz:wrongsize", kind: "npz", name: "wrongsize", compatible: true, manifest: { obs_dim: 33 }, record: { ...drone, obs_dim: 24 } },
+    { id: "npz:carbot", kind: "npz", name: "carbot", compatible: false, manifest: { obs_dim: 24 }, record: drone },
   ];
-  assert.deepEqual(driverOptions(models).map((o) => o.value), ["autopilot", "model:npz:hover", "random"]);
-  assert.equal(driverOptions(models)[1].label, "A trained model: hover");
+  const options = driverOptions(models);
+  assert.deepEqual(options.map((o) => o.value), ["autopilot", "model:npz:flyer", "model:npz:nostage", "random"]);
+  assert.equal(options[1].label, "A trained model: flyer (reached stage d2)");
+  assert.equal(options[2].label, "A trained model: nostage");
+  assert.ok(isDroneModel(models[2]) && !isDroneModel(models[4]) && !isDroneModel({}));
 });
 
 test("the seed box takes whole numbers from 0 to the largest seed", () => {
