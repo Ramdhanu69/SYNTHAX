@@ -18,9 +18,10 @@ test("the three scene cards name the server's drone scenes", () => {
 test("who flies: the autopilot, models that fit the drone, then random", () => {
   assert.deepEqual(driverOptions([]), [
     { value: "autopilot", label: "Autopilot" },
-    { value: "", label: "A trained model (none fits the drone yet)", disabled: true },
+    { value: "", label: "A trained model (drone training is not available yet)", disabled: true },
     { value: "random", label: "Random" },
   ]);
+  assert.ok(html.includes("The drone is flown by an autopilot. Teaching a drone to learn from scratch is a future step."));
   const models = [
     { id: "random", kind: "builtin", compatible: true },
     { id: "oracle", kind: "builtin", compatible: false },

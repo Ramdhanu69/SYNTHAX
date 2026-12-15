@@ -20,7 +20,7 @@ export function driverOptions(models = []) {
   const fit = models.filter((m) => m.compatible && m.kind !== "builtin");
   const trained = fit.length
     ? fit.map((m) => ({ value: `model:${m.id}`, label: `A trained model: ${m.name || m.id}` }))
-    : [{ value: "", label: "A trained model (none fits the drone yet)", disabled: true }];
+    : [{ value: "", label: "A trained model (drone training is not available yet)", disabled: true }];
   return [{ value: "autopilot", label: "Autopilot" }, ...trained, { value: "random", label: "Random" }];
 }
 
