@@ -29,7 +29,8 @@ was tuned after seeing them. Full tables: [docs/report.md](docs/report.md).
 - **Car bot**: a junction with traffic (levels 0 to 3), a scripted driver or a model, four cameras, a plain-words
   status line, and Advanced panels for models, batch evaluation and A/B comparison.
 - **Drone bot**: a quadrotor in three scenes (easy field, dense field, tunnel) flown by a scripted autopilot,
-  random commands or a model, in pseudo-3D with a flight readout.
+  random commands or a trained drone model (once one has been trained), in pseudo-3D with a flight readout;
+  Keep trying starts the next flight on the next seed after each one ends.
 - **Custom**: a map editor (obstacles, start, goal, up to 4 extra bots), saved maps, and "Test it" with a path
   follower, a model or random.
 - **Train a bot**: trains a goal-only driver on a map or the junction (Quick try, Proper or Long) with a live
@@ -90,6 +91,15 @@ A desktop shortcut can be made by pointing a shortcut at the Python of that envi
 | Scripted junction oracle, same seeds | 100% | uses privileged state |
 | Drone autopilot, three scenes | 100 of 100 on each | scripted, seeds 60000 to 60099 |
 | Drone, random commands | crashes 100 of 100 | |
+| Learned drone: trained in phases | not trained yet; plan and result in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md) | see Limitations |
+
+The learned drone starts knowing nothing and sees only its range rays, the goal's direction and distance and its
+own motion, never the autopilot's path. It is trained with PPO in phases (empty arena with a close goal, the full
+distance, random goal heights, then a third, two thirds and all of the easy field, the dense field, the tunnel)
+and moves on only after passing the phase before. Only a 3-minute smoke run has been done so far: it passed the
+three empty-arena phases and reached the first obstacle phase. The full training is a few hours on this laptop
+and has not been run; it may well stop short of the dense field or the tunnel, and that would be reported as it
+is.
 
 The goal-only learner sees no route: only its lidar, the goal direction and its own motion, and it outputs steer
 and throttle. It was trained on one map with small jitter, so the Narrow gap figure is a one-map result, not a
@@ -117,7 +127,8 @@ goal-only and drone numbers: `scripts/evaluate_goal.py` and `scripts/evaluate_dr
 - `src/synthax/scene`: scenes as data ([docs/scene_format.md](docs/scene_format.md)); `sim`: the scene simulator,
   car, junction and goal-only environments ([docs/scene_platform.md](docs/scene_platform.md),
   [docs/junction.md](docs/junction.md)).
-- `src/synthax/drone`: quadrotor world, scenes, autopilot, `Synthax-Drone-v0`.
+- `src/synthax/drone`: quadrotor world, scenes, autopilot, `Synthax-Drone-v0`, and the staged scenes of the drone
+  learner (`scripts/train_drone.py`).
 - `src/synthax/models`, `train`: numpy-only model runtime and the training curriculum.
 - `src/synthax/server`: local-only HTTP server, sessions, evaluation jobs and the Canvas 2D browser client.
 - A file-by-file map is in [docs/CONTEXT.md](docs/CONTEXT.md).
@@ -127,14 +138,16 @@ goal-only and drone numbers: `scripts/evaluate_goal.py` and `scripts/evaluate_dr
 - The goal-only learner was trained on one map (and one junction), with a single training seed each; it does not
   generalise across maps.
 - HRP was a mild test world: both groups scored about as well in HRP as in D, so it tests robustness weakly.
-- The drone is scripted. No drone model was trained.
+- The drone autopilot is scripted. The drone learner has had only a 3-minute smoke run; its full training is
+  described in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md) and has not been run.
 - The car is a 2D physics model (bicycle-style steering and tyre forces on a plane), not a full vehicle simulator.
 - Model A seed 0 was the tuned configuration, which favours Model A slightly.
 
 ## Project status
 
 Phases 1 to 8 are done (engine, domain randomization, Model A, the Model A against Model B comparison, scene
-platform and junction, live app, goal-only learner, drone). Not done: a learned drone, a learner that generalises
+platform and junction, live app, goal-only learner, drone). The drone learner is built and smoke-tested. Not
+done: its full training, a learner that generalises
 across maps, multi-learner training, and the junction Stage 7C model. See [ROADMAP.md](ROADMAP.md).
 
 ## Setup

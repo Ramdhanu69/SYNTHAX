@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-15): submission-ready, tag `v1.0.3-submission` (earlier tags `v1.0-submission`, `v1.0.1-submission`, `v1.0.2-submission`)
+## Status (2026-12-15): submission-ready, tag `v1.0.4-submission` (earlier tags `v1.0-submission` to `v1.0.3-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -47,7 +47,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   (autopilot, random, `model:<id>`), the `#/drone` screen in pseudo-3D (scene cards, Who flies?, Play / Pause /
   Restart, speed, status line, altitude and speed readout, four cameras, seed under Advanced), drone eval jobs
   (`drone:<scene>`, model `autopilot`), `scripts/evaluate_drone.py` and `scripts/drone_check.py`. Autopilot results
-  under "How to run". No drone model has been trained.
+  under "How to run". (The drone learner came later, in 12.)
 - 07 QA fixes (2026-12-09): `docs/DEMO.md` dry run with corrected seeds and steps (drone demo seed 60019: body
   clearance of at least 0.2 m in all three scenes; seeds 60000 to 60099 measured); the header says "Connection lost,
   trying again" only after 4 s of a failing stream and the page reloads its session when the stream is gone for good;
@@ -68,12 +68,27 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   `model:run:<run>` loads the run's newest `latest.npz` at every reset and the HUD says "model after N steps" (the
   newest checkpoint file). The Car console and editor model pickers say what each model was trained on (`map_hash` or
   `junction` from its sidecar json): this map, a different map, the junction or unknown; matching models come first
-  and a plain warning shows for a mismatch, which is still allowed. The drone pilot choice says drone training is not
-  available yet and that an autopilot flies it. After an attempt ends the status line says what happened and what
+  and a plain warning shows for a mismatch, which is still allowed. The drone pilot choice said drone training was not
+  available yet and that an autopilot flies it (reworded in 12). After an attempt ends the status line says what happened and what
   comes next. Final check (`scripts/final_check.py`, 2026-12-15, on commit c461c01): app, demo, custom, model, train
   and drone checks and `pytest -q` all PASS.
+- 12 drone learner (2026-12-15): a goal-only drone trained in phases, built and smoke-tested, **not trained**.
+  Final check on commit 9a2389f: the first run failed one test (`test_server_custom.py::
+  test_oversize_content_type_method_and_route`, connection aborted; it passes 5 of 5 alone, see Known issues), the
+  second run passed every step (app, demo, custom, model, train, drone checks and `pytest -q`).
+  `scripts/benchmark_drone.py` (numbers under "How to run"); `DroneGoalSource` (`drone/stages.py`); the `drone`
+  curriculum (stages a, b, c, d1, d2, d3, e, f; see `DroneEnv`); `DroneEnv` takes reset option `stage` and reports
+  `info["stage"]`; `scripts/train_drone.py` (train_goal.py's structure plus `--max-hours`, `--start-stage`,
+  `--init-from`; 4 workers); `scripts/evaluate_drone.py --model` (the model beside the autopilot and random, and on
+  stages b, d1, d2); `docs/DRONE_TRAINING.md` (the plan the owner runs). In the app: Who flies? offers a model only
+  when its sidecar says `env_id` `Synthax-Drone-v0` with the matching `obs_dim`, labelled with the stage it reached
+  (none: "A trained model (no drone model trained yet)"); the Drone screen has Keep trying (next seed, attempt
+  tally, as on the Car screen). The training screen stays car only (adding the drone there was more than a small
+  change). 3-minute smoke run (seed 0, 4 workers): a -> b -> c -> d1 in 278,528 steps, with a hover phase (up to
+  92% timeouts) between about 50,000 and 150,000 steps that it left by itself; the reward was not changed.
 
 **Running or pending**
+- 12 drone learner: the full training (`docs/DRONE_TRAINING.md`), then its evaluation on seeds 60000 to 60099.
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
   the app's Train a bot.
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
@@ -89,7 +104,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 5. 05 Phase 5 verdict, README, demo script (`docs/DEMO.md`), `scripts/final_check.py` (all checks and `pytest -q`
    passed on 2026-12-06): done. Freeze on 13 December.
 
-**Next ideas (not done)**: a learned drone; a learner that generalises across maps; training several learners
+**Next ideas (not done)**: the drone on the training screen; a learner that generalises across maps; training several learners
 together; Stage 7C.
 
 ## Frozen zone (lifted 2026-12-05)
@@ -165,14 +180,15 @@ training runs, models and `worlds.json` results: do not touch it.
 - `adapter.py`: `ModelAdapter`, `ModelError`, `validate_manifest`, `checked_action`.
 - `numpy_mlp.py`: `NumpyMLP`, `read_npz`, `load_mlp`, `load_mlp_bytes`.
 - `registry.py`: `ModelRegistry` (ids `npz:<stem>`, `run:<run>/latest` and `run:<run>/NN_label` from `runs/`
-  listings; npz entries carry their `.json` `record`, which can hold `map_hash` or `map: junction` for the pickers' map
+  listings; npz entries carry their `.json` `record` (`RECORD_KEYS`, `env_id` and `obs_dim` included for the drone
+  picker), which can hold `map_hash` or `map: junction` for the pickers' map
   check; `latest(run)` gives a run's newest `latest.npz` and its steps), `check_compatible`, `env_dims`, `read_record`,
   `model_problem`.
 - `builtin.py`: `OracleModel`, `RandomModel`, `ZeroModel`, `PathModel` (`path`, the path follower as expert).
   `PROBLEMS` says when a built-in does not fit. `policy_file.py`: `PolicyFile` (timeout guard).
 - `sb3_export.py`: `export_ppo` (SB3 PPO zip to `NumpyMLP`).
 
-**`drone/` (beside the car code; no learning)**
+**`drone/` (beside the car code; the learner trains through `scripts/train_drone.py`)**
 - `world.py`: `DroneWorld` (own DIRECT client, 240 Hz with 8 substeps per 30 Hz step; floor, arena walls and ceiling,
   boxes; action `(thrust, roll rate, pitch rate, yaw rate)` in [-1, 1], thrust 0 = hover; `state`, `snapshot`,
   `contacts`, `collision` (the floor only after take-off), `raycast`), `Box3`, `DroneState`.
@@ -180,11 +196,13 @@ training runs, models and `worlds.json` results: do not touch it.
   `to_dict`, `scene_hash`, `occupancy`, `reachable` (every scene is checked to have a free way through).
 - `autopilot.py`: `Autopilot(scene)` (`act(state)`, `status`, `path`, `waypoints`, `speeds`, `gaps`), `astar`,
   `box_distance`.
-- `env.py`: `DroneEnv(scene)`: name, `DroneScene` or a source with `scene(level_seed)`; `clearance()`.
+- `env.py`: `DroneEnv(scene)`: name, `DroneScene` or a source with `scene(level_seed)`; `clearance()`, `set_stage`.
+- `stages.py`: `DroneGoalSource(stage)` (a stage scene per level seed from `obstacle_field` or `tunnel`), `check_stage`
+  (exact keys, a drone stage name), `FULL_STAGE` (None: `field_easy` as shipped).
 
 **`train/` (pure Python, no torch)**
-- `curriculum.py`: `Curriculum` (stages, rolling-success promotion, never back, `reset_options`, `save`/`load`),
-  `STAGES`, `CLOSE_GOAL`, `WINDOW` 100, `THRESHOLD` 0.7.
+- `curriculum.py`: `Curriculum` (kinds `custom`, `junction`, `drone`; stages, rolling-success promotion, never
+  back, `reset_options`, `save`/`load`), `STAGES`, `CLOSE_GOAL`, `WINDOW` 100, `THRESHOLD` 0.7.
 - `progress.py`: `summarize` (a run's `progress.jsonl`: curve of at most 500 points, stage changes, stage in plain
   words, steps per second, time left), `stage_text`, `read_lines`.
 
@@ -225,7 +243,13 @@ training runs, models and `worlds.json` results: do not touch it.
   `train_check.py`: a fake goal training run through the API (start, progress, milestones, stop), then 100 steps of
   its final milestone in a session. `drone_check.py`: an autopilot flight of up to 600 steps through the API. `final_check.py`: runs all of these and
   `pytest -q`, prints a pass or fail table.
-- `scripts/evaluate_drone.py`: the autopilot and random on drone scenes, rates with Wilson intervals.
+- `scripts/evaluate_drone.py`: the autopilot and random on drone scenes, rates with Wilson intervals; `--model
+  X.npz` adds a trained model (through the registry and `run_episode`) on the scenes and on `--stages` (default b,
+  d1, d2).
+- `scripts/benchmark_drone.py`: drone env steps per second, one env and SubprocVecEnv workers.
+- `scripts/train_drone.py`: drone learner training (`train_goal.py`'s files and STOP, plus `--max-hours`,
+  `--start-stage`, `--init-from`), export to `models/<run>.npz` and `<run>.json` (`env_id`, `obs_dim`, `seed`,
+  `steps`, `stage`, `stage_success`, `start_stage`, `init_from`). Plan: `docs/DRONE_TRAINING.md`.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
 - `custom_maps/`: saved custom maps (contents git-ignored by its own `.gitignore`).
@@ -337,9 +361,25 @@ Promotion when 70% of the stage's last 100 episodes succeed.
 Goal-only: the observation (33 values in [-1, 1]) has 20 rays (16 level in the heading frame, up, down, 45 deg up and
 down ahead; / 5 m), the goal direction in the body frame (3), tanh(distance / 5 m), body velocity / 3 m/s (3), roll
 and pitch / (pi/2) and the previous action (4); never the autopilot's path. Reward progress - 0.01 - 10 on a crash + 10
-inside the 0.4 m goal ball. The level seed (reset option `level_seed`) picks the scene. `info`: `level_seed`,
-`scene_hash`, `success`, `collided`, `collided_with` (`floor`, `arena` or a box id), `distance_to_goal`,
-`episode_steps`, `max_steps`.
+inside the 0.4 m goal ball. The level seed (reset option `level_seed`) picks the scene. Reset option `stage` (a drone
+curriculum stage or None) goes to a source with `set_stage` (`DroneGoalSource`) and stays until changed; a bad
+stage name or key raises `DroneSceneError`, a named scene raises `ValueError`. `info`: `level_seed`, `scene_hash`,
+`success`, `collided`, `collided_with` (`floor`, `arena` or a box id), `distance_to_goal`, `episode_steps`,
+`max_steps`, `stage` (name or None).
+
+Drone curriculum (`STAGES["drone"]`, read by `DroneGoalSource`; same promotion rule as the car):
+
+| Stage | Scene | Boxes kept | Goal |
+| --- | --- | --- | --- |
+| a | `field_easy` generator, empty | 0 | 2 m away horizontally, height kept |
+| b | the same, empty | 0 | the generator's goal (14 m) |
+| c | the same, empty | 0 | seeded height 0.5 to 2.5 m and sideways position (1 m from the walls) |
+| d1, d2, d3 | `field_easy` | a seeded third, two thirds, all | the generator's goal |
+| e | `field_dense` | all | the generator's goal |
+| f | `tunnel` | all (the walls always) | the generator's goal |
+
+d3, e and f give exactly the shipped scenes (same `scene_hash`). Dropped boxes never close the free corridor; a
+jittered goal is redrawn (up to 20 times) until the scene validates and stays reachable for a 0.5 m body.
 
 ## Randomization, RNG streams and seeds
 | Parameter | Nominal | Training (k = 1) | Hard limits |
@@ -480,8 +520,11 @@ shell), `shell.js` (DOM glue: screens, home tiles, settings, the Car console, th
 `drone3d.js` (the drone in pseudo-3D: floating boxes with undersides, the drone with arms and spinning rotor discs and
 a floor shadow, the path as a glowing ribbon, the goal ring, see-through tunnel walls, height ticks on pillars, floor
 grid; the drone's chase, cockpit, top-down and free cameras; at most 1200 items), `droneconsole.js` (scene cards, Who
-flies? options, seed parsing, speeds, session request, status line, readout), `droneview.js` (DOM of `#/drone`: its
-own session and stream, controls, cameras, drawing loop while the screen shows),
+flies? options (`isDroneModel`: a model whose sidecar record says `Synthax-Drone-v0` and its `obs_dim`, labelled
+with the stage it reached), seed parsing, speeds, session request, status line with what comes next, readout),
+`droneview.js` (DOM of `#/drone`: its own session and stream, controls, cameras, Keep trying through `keeptrying.js`
+with its own switch `#drone-keep` and line `#drone-tries` (next seed, then play), drawing loop while the screen
+shows),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
 plain words; the route is drawn only while the Route tool is in use, a waypoint is selected or has an error),
@@ -595,6 +638,20 @@ succeeds 100/100 on `field_easy`, `field_dense` and `tunnel` (success [96%, 100%
 465, 488 and 599 steps; closest approach of the drone's centre to a box 0.30, 0.29 and 0.22 m, the drone's half
 diagonal being 0.17 m). Random crashes 100/100 in each (mean about 50 steps). The whole run takes about 4 minutes.
 
+**Drone learner (12)**: the owner runs the training; the commands, times and what counts as good enough are in
+`docs/DRONE_TRAINING.md`.
+
+```bash
+$PY scripts/benchmark_drone.py                # env steps/s: 1 env, then 4, 5 and 6 SubprocVecEnv workers
+$PY scripts/train_drone.py --out runs/drone_s0 --total-timesteps 15000000 --max-hours 1 --seed 0
+$PY scripts/train_drone.py --out runs/drone_s0 --resume --total-timesteps 15000000 --max-hours 3
+$PY scripts/evaluate_drone.py --model models/drone_s0.npz --out runs/drone_s0_eval.json
+```
+
+Benchmark (2026-12-15, random actions on `field_easy`, resets included): 1 env 1,265 env steps/s; SubprocVecEnv
+1 worker 939, 4 workers 1,918, 5 workers 1,943, 6 workers 1,958, so training uses 4. The 3-minute smoke run trained
+at about 1,550 steps/s with PPO updates (4 workers).
+
 **Phase 5**
 ```bash
 # Stage T (skips finished runs, resumes interrupted ones; about 50 min per run)
@@ -694,6 +751,11 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 - `.npz` files whose stem has dots, spaces or over 64 characters are silently not listed.
 - `pyproject.toml` declares no package data: use the editable install.
 
+- Flaky under load (seen once, 2026-12-15, during a full `pytest -q`): `test_server_custom.py::
+  test_oversize_content_type_method_and_route` got `ConnectionAbortedError` (WinError 10053) reading the answer to an
+  oversized body; it passes alone. Probably the server answering and closing before the client has sent the whole
+  body (not investigated).
+
 **Evaluation caveats**
 - HRP is mild for the trained policies: in Stage E both groups score slightly higher in HRP than in D (the
   `model_a_v4` dry run gave D 79.5%, HRP 78.7%). Strengths are pre-registered; any change must be recorded and stated
@@ -728,11 +790,14 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
   looks the same at every window size.
 - Goal-only learner: no route, path errors or speed input in the observation; new files beside the existing envs, so
   every recorded hash and the junction digest stay the same.
-- Drone: a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
+- Drone learner (12): the same PPO and curriculum pattern as the car, the reward unchanged (the smoke run left its
+  hover phase by itself, so no flag was added); stages come from the shipped generators so d3, e and f are the
+  shipped scenes; a model is offered on the Drone screen only by its sidecar; the training screen stays car only.
+- Drone (04): a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
   with an inner rate loop rather than four motor forces.
 - Keep trying is a client loop over the existing `seed` and `play` commands, not a server feature; following a run
   reloads its `latest.npz` at each reset rather than watching the file. The map check marks and warns, it never blocks.
 
 ---
 
-Last updated: 2026-12-15, after 11 keep trying (final check passed on c461c01), tag v1.0.3-submission.
+Last updated: 2026-12-15, after 12 drone learner (final check passed on 9a2389f), tag v1.0.4-submission.
