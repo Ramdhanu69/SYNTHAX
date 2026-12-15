@@ -65,6 +65,7 @@ test("the status line says what happens in plain words", () => {
   assert.equal(plainStatus(f({ driver_status: "clearing the junction" })), "Crossing the junction");
   assert.equal(plainStatus(f({ driver_status: "going" })), "Driving on");
   assert.equal(plainStatus(f({ driver_status: "" })), "Driving");
+  assert.equal(plainStatus(f({ driver_status: "model after 120,000 steps" })), "Driving: model after 120,000 steps");
   assert.equal(plainStatus(f({ hud: { success: true }, done: true })), "Arrived safely");
   assert.equal(plainStatus(f({ hud: { collided_with: "bot3" }, done: true })), "Crashed into another car");
   assert.equal(plainStatus(f({ hud: { collided_with: "wall" }, done: true })), "Crashed into a wall");

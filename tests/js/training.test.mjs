@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CURVE, DURATIONS, MEASURED_SPEED, curveContrast, curveGeometry, drawCurve, estimateMinutes, formatDuration, formatSpeed,
-  formatSteps, pctText, runState, stackLabels, stageLine, trainRequest,
+  formatSteps, pctText, runState, stackLabels, stageLine, trainRequest, watchDriver,
 } from "../../src/synthax/server/static/js/training.js";
 import { simulateCvd } from "../../src/synthax/server/static/js/theme.js";
 import { fakeContext } from "./fakectx.mjs";
@@ -100,4 +100,11 @@ test("stage labels promoted close together move to the next row instead of print
   const rows = stackLabels([{ x: 100, label: "b" }, { x: 120, label: "c1" }, { x: 140, label: "c2" }, { x: 300, label: "c3" }]);
   assert.deepEqual(rows.map((m) => m.row), [0, 1, 2, 0]);
   assert.deepEqual(stackLabels([]), []);
+});
+
+test("Watch it now follows the run while it trains, else plays its last milestone", () => {
+  const milestones = [{ model: "run:r/00_untrained" }, { model: "run:r/01_final" }];
+  assert.equal(watchDriver({ run: "app-x", latest: "run:app-x/latest", milestones }), "model:run:app-x");
+  assert.equal(watchDriver({ run: "app-x", latest: null, milestones }), "model:run:r/01_final");
+  assert.equal(watchDriver({ run: "app-x", latest: null, milestones: [] }), null);
 });

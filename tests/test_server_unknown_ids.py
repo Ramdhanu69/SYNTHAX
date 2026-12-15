@@ -31,6 +31,8 @@ PATH_IDS = [
 MODEL_IDS = [
     ("POST", "/api/sessions", {**JUNCTION, "driver": "model:npz:nope"}),
     ("POST", "/api/sessions", {**JUNCTION, "driver": "model:run:nope/latest"}),
+    ("POST", "/api/sessions", {**JUNCTION, "driver": "model:run:nope"}),
+    ("POST", f"/api/sessions/{SESSION}/control", {"cmd": "driver", "name": "model:run:nope"}),
     ("POST", "/api/sessions", {"scene": "drone", "driver": "model:npz:nope"}),
     ("POST", f"/api/sessions/{SESSION}/control", {"cmd": "driver", "name": "model:npz:nope"}),
     ("POST", f"/api/sessions/{SESSION}/control", {"cmd": "driver", "name": "model:run:nope/00_final"}),

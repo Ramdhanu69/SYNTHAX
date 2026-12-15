@@ -6,7 +6,7 @@
 
 import {
   DURATIONS, CURVE, curveGeometry, drawCurve, formatDuration, formatSpeed, formatSteps, runState, stageLine,
-  trainRequest,
+  trainRequest, watchDriver,
 } from "./training.js";
 import {
   PAUSE_MS, compareDetail, journeyReduce, makeJourney, milestoneCaption, milestoneHeading, reportNames, reportRequest,
@@ -133,13 +133,13 @@ export function startTraining(doc, win) {
     }
   });
 
-  // Drive the newest model of the run in the live view.
+  // Drive the run's newest model in the live view; the session follows the run (a new model at every attempt).
   $("train-watch").addEventListener("click", async () => {
     try {
       const m = await call(win, "GET", "/api/train/milestones");
-      const model = m.latest || (m.milestones.length ? m.milestones[m.milestones.length - 1].model : null);
-      if (!model) { info("Nothing to watch yet: the first model is saved a moment after training starts."); return; }
-      const req = { scene: m.scene, seed: m.seed, driver: "model:" + model };
+      const driver = watchDriver(m);
+      if (!driver) { info("Nothing to watch yet: the first model is saved a moment after training starts."); return; }
+      const req = { scene: m.scene, seed: m.seed, driver };
       if (m.params) req.params = m.params;
       const view = await call(win, "POST", "/api/sessions", req);
       win.dispatchEvent(new CustomEvent("synthax:adopt", { detail: { scene_id: m.scene, ...view } }));

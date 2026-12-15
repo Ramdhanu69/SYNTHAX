@@ -56,6 +56,14 @@ export function stageLine(p) {
   return where + p.stage_text + rate;
 }
 
+// The driver "Watch it now" gives the session, from GET /api/train/milestones: the run's newest model,
+// followed as it trains (the server loads it again at every attempt), else its last milestone; null
+// when the run has saved nothing yet.
+export function watchDriver(m) {
+  if (m.latest) return "model:run:" + m.run;
+  return m.milestones.length ? "model:" + m.milestones[m.milestones.length - 1].model : null;
+}
+
 // The run's state in a few words (GET /api/train/status).
 export function runState(status) {
   if (!status || !status.run) return "";

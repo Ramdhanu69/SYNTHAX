@@ -22,6 +22,9 @@ Models whose manifest names ``Synthax-Goal-v0`` (goal-only cars) drive through
 ``synthax.sim.goal_seat.GoalDriver``, which builds their own observation in any car
 environment. An npz entry carries ``record``: a few fields of the ``<stem>.json`` that
 ``scripts/train_goal.py`` writes beside its export (map name, steps, ...), when there is one.
+
+``latest(run)`` is the newest model of a training run and the steps of its checkpoint, read afresh on
+every call: what a ``model:run:<run>`` driver loads at each reset, so a live view follows the training.
 """
 
 from __future__ import annotations
@@ -45,7 +48,9 @@ POLICY_FILE = "policy-file"
 RUN_PREFIX = "run:"
 GOAL_ENV_ID = "Synthax-Goal-v0"
 _STEM = re.compile(r"[A-Za-z0-9_-]{1,64}")
-_RUN_ID = re.compile(r"run:([A-Za-z0-9_-]{1,40})/(latest|[0-9]{2}_[a-z0-9_]{1,30})")
+_RUN_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
+_RUN_ID = re.compile(rf"run:({_RUN_NAME.pattern})/(latest|[0-9]{{2}}_[a-z0-9_]{{1,30}})")
+_CHECKPOINT = re.compile(r"model_(\d+)_steps\.zip")
 RECORD_KEYS = ("map_name", "map", "steps", "stage", "stage_success", "seed", "created")
 MAX_RECORD = 64 * 1024  # bytes of a <stem>.json record read at most
 
@@ -59,6 +64,19 @@ def read_record(path: Path) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     return {k: data[k] for k in RECORD_KEYS if k in data} if isinstance(data, dict) else None
+
+
+def _checkpoint_steps(run_dir: Path, latest: Path) -> int | None:
+    """The steps of the checkpoint ``latest.npz`` was exported from: the newest ``model_<n>_steps.zip`` of
+    ``checkpoints/`` not written after it (``train_goal.py`` saves the zip, then the npz). Names and times
+    only; nothing in that folder is loaded."""
+    try:
+        written = latest.stat().st_mtime_ns
+        steps = [int(m.group(1)) for p in (run_dir / "checkpoints").iterdir()
+                 if (m := _CHECKPOINT.fullmatch(p.name)) and p.is_file() and p.stat().st_mtime_ns <= written]
+    except OSError:
+        return None
+    return max(steps, default=None)
 
 
 def model_problem(model: NumpyMLP, env: Any) -> str | None:
@@ -110,11 +128,17 @@ class ModelRegistry:
         d = self.ensure_dir()
         return {NPZ_PREFIX + p.stem: p for p in sorted(d.glob("*.npz")) if p.is_file() and _STEM.fullmatch(p.stem)}
 
+    def _run_dir(self, name: str) -> Path | None:
+        """A run's folder, found in the listing of the runs folder (never joined from the name)."""
+        if self.runs_dir is None or not self.runs_dir.is_dir():
+            return None
+        return {p.name: p for p in self.runs_dir.iterdir() if p.is_dir()}.get(name)
+
     def _run_file(self, model_id: str) -> Path | None:
         m = _RUN_ID.fullmatch(model_id)
-        if m is None or self.runs_dir is None or not self.runs_dir.is_dir():
+        if m is None:
             return None
-        run = {p.name: p for p in self.runs_dir.iterdir() if p.is_dir()}.get(m.group(1))
+        run = self._run_dir(m.group(1))
         folder = None if run is None else run if m.group(2) == "latest" else run / "milestones"
         if folder is None or not folder.is_dir():
             return None
@@ -192,6 +216,19 @@ class ModelRegistry:
             return model
 
         return make
+
+    def latest(self, run: Any) -> tuple[ModelFactory, int | None]:
+        """A training run's newest model: the factory of its ``latest.npz``, read again on every call
+        (a run still training rewrites it at each checkpoint), and the steps of the checkpoint it was
+        exported from, or None. Only that one file of the run is loaded. ``UnknownModelError`` says in
+        plain words what is missing."""
+        folder = self._run_dir(run) if isinstance(run, str) and _RUN_NAME.fullmatch(run) else None
+        if folder is None:
+            raise UnknownModelError(f"There is no training run called {str(run)[:40]!r}.")
+        path = {p.name: p for p in folder.iterdir() if p.is_file()}.get("latest.npz")
+        if path is None:
+            raise UnknownModelError(f"The run {run!r} has not saved a model yet. Try again in a minute.")
+        return self.factory(f"{RUN_PREFIX}{run}/latest"), _checkpoint_steps(folder, path)
 
     def add(self, data: bytes) -> str:
         """Validate an uploaded ``.npz`` and save it; returns its id."""

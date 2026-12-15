@@ -131,5 +131,6 @@ export function plainStatus(frame) {
   if (hud.collided_with) return hud.collided_with === "wall" ? "Crashed into a wall" : "Crashed into another car";
   if (frame.done) return "Ran out of time";
   if (!frame.running) return frame.step === 0 ? "Ready: press Play" : "Paused";
-  return STATUS_WORDS[frame.driver_status] || "Driving";
+  // A model followed from a training run names its checkpoint ("model after 120,000 steps").
+  return STATUS_WORDS[frame.driver_status] || (frame.driver_status ? `Driving: ${frame.driver_status}` : "Driving");
 }

@@ -113,7 +113,7 @@ from synthax.train.progress import summarize
 from .controls import MAX_SEED, apply_command, parse_command
 from .custom_maps import MAX_DOCUMENT, CustomMaps, MapError
 from .demo import PlaylistError, load_playlist
-from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, make_driver, model_driver
+from .drivers import MODEL_PREFIX, POLICY_PREFIX, DriverError, follow_run_driver, make_driver, model_driver
 from .drone_session import DRONE_SCENE_ID, DroneSession, drone_driver, drone_spec
 from .evaljobs import EvalJobs, JobError
 from .frames import make_frame, scene_payload
@@ -233,8 +233,11 @@ class SimServer(ThreadingHTTPServer):
                 raise DriverError("policy: the path leaves the policy folder")
             return make_driver(POLICY_PREFIX + str(path))
         if name.startswith(MODEL_PREFIX):
+            ident = name[len(MODEL_PREFIX) :]
             try:
-                return model_driver(self.models.factory(name[len(MODEL_PREFIX) :]))
+                if ident.startswith("run:") and "/" not in ident:  # model:run:<run> follows a training run
+                    return follow_run_driver(self.models, ident[len("run:") :])
+                return model_driver(self.models.factory(ident))
             except ModelError as e:
                 raise DriverError(str(e)) from e
         return make_driver(name)

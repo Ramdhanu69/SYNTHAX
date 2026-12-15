@@ -16,6 +16,8 @@
   deterministic. Model files are pickles: load only your own.
 - ``model:<id>``: a model of the server's ``synthax.models`` registry (built-ins,
   ``.npz`` files, the ``--policy-file``); the server resolves the id (``model_driver``).
+- ``model:run:<run>``: the newest ``latest.npz`` of a training run, loaded again at every reset
+  (``follow_run_driver``), so a viewer sees the bot get better; its status names the checkpoint.
 """
 
 from __future__ import annotations
@@ -76,6 +78,8 @@ def driver_status(policy: Any, info: dict[str, Any]) -> str:
     from synthax.sim.path_follower import EgoPathFollower
     from synthax.sim.vehicles.car import HALF_EXTENTS
 
+    if isinstance(policy, Followed):
+        return policy.status
     if isinstance(policy, EgoPathFollower):
         return "arrived" if info.get("success") else policy.status
     policy = getattr(policy, "oracle", policy)  # the built-in oracle model wraps one
@@ -156,6 +160,40 @@ def model_driver(factory: Callable[[Any, int], Any]) -> DriverFactory:
         except ModelError as e:
             raise DriverError(str(e)) from e
         return adapter
+
+    return make
+
+
+class Followed:
+    """The model a followed run gave at one reset: calls and attributes go to its adapter (a goal
+    model keeps ``for_bot``); ``status`` says which checkpoint it is."""
+
+    def __init__(self, adapter: Any, steps: int | None) -> None:
+        self.adapter = adapter
+        self.status = "newest model of the run" if steps is None else f"model after {steps:,} steps"
+
+    def __call__(self, observation: np.ndarray) -> np.ndarray:
+        return self.adapter(observation)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.adapter, name)
+
+
+def follow_run_driver(models: Any, run: str) -> DriverFactory:
+    """``model:run:<run>``: at every reset the run's newest ``latest.npz`` (``ModelRegistry.latest``) is
+    loaded. The run is checked now, so a bad run id or a run without a model fails before any session."""
+    models.latest(run)
+
+    def make(env: Any, seed: int) -> Followed:
+        from synthax.models.adapter import ModelError
+
+        try:
+            factory, steps = models.latest(run)
+            adapter = factory(env, seed)
+            adapter.reset()
+        except ModelError as e:
+            raise DriverError(str(e)) from e
+        return Followed(adapter, steps)
 
     return make
 
