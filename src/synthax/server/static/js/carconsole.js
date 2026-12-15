@@ -4,6 +4,7 @@
 import { drivable, driverName, modelLabel, modelOfDriver } from "./models.js";
 import { botColor } from "./theme.js";
 import { formatSteps } from "./training.js";
+import { outcomeOf } from "./keeptrying.js";
 
 export const SITUATIONS = [
   { id: "quiet", title: "Quiet road", text: "A few other cars and plenty of room.", traffic: 1 },
@@ -164,14 +165,21 @@ const STATUS_WORDS = {
   "stopped, the route is blocked": "Stopped: the route is blocked",
 };
 
+// After an attempt ends: what happened, then what comes next. `retrying` is true while Keep trying
+// will start the next attempt by itself.
+export function endText(frame, retrying) {
+  const outcome = outcomeOf({ ...frame, done: true });
+  const what = outcome === "success" ? "Arrived safely" : outcome === "timeout" ? "Ran out of time"
+    : frame.hud.collided_with === "wall" ? "Crashed into a wall" : "Crashed into another car";
+  return `${what}. ${retrying ? "Trying again in a moment." : "Press Restart."}`;
+}
+
 // What is happening, for the status line: outcome first, then the driver's own words.
-export function plainStatus(frame) {
+export function plainStatus(frame, retrying = false) {
   if (!frame) return "Getting ready";
   const hud = frame.hud || {};
   if (frame.driver_error) return "The model stopped working: " + frame.driver_error;
-  if (hud.success) return "Arrived safely";
-  if (hud.collided_with) return hud.collided_with === "wall" ? "Crashed into a wall" : "Crashed into another car";
-  if (frame.done) return "Ran out of time";
+  if (hud.success || hud.collided_with || frame.done) return endText(frame, retrying);
   if (!frame.running) return frame.step === 0 ? "Ready: press Play" : "Paused";
   // A model followed from a training run names its checkpoint ("model after 120,000 steps").
   return STATUS_WORDS[frame.driver_status] || (frame.driver_status ? `Driving: ${frame.driver_status}` : "Driving");

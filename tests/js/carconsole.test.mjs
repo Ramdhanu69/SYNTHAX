@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   DRIVERS, RANGE_SPEEDS, SITUATIONS, SPEED_CHOICES, driverChoice, plainStatus, situationOf, situationRequest, speedIndex,
-  pickerChoices, trainedModels, FIT_TEXT, MAP_WARNING, mapContext, mapFit, mapWarning, trainedOn,
+  pickerChoices, trainedModels, endText, FIT_TEXT, MAP_WARNING, mapContext, mapFit, mapWarning, trainedOn,
 } from "../../src/synthax/server/static/js/carconsole.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -66,10 +66,10 @@ test("the status line says what happens in plain words", () => {
   assert.equal(plainStatus(f({ driver_status: "going" })), "Driving on");
   assert.equal(plainStatus(f({ driver_status: "" })), "Driving");
   assert.equal(plainStatus(f({ driver_status: "model after 120,000 steps" })), "Driving: model after 120,000 steps");
-  assert.equal(plainStatus(f({ hud: { success: true }, done: true })), "Arrived safely");
-  assert.equal(plainStatus(f({ hud: { collided_with: "bot3" }, done: true })), "Crashed into another car");
-  assert.equal(plainStatus(f({ hud: { collided_with: "wall" }, done: true })), "Crashed into a wall");
-  assert.equal(plainStatus(f({ done: true })), "Ran out of time");
+  assert.equal(plainStatus(f({ hud: { success: true }, done: true })), "Arrived safely. Press Restart.");
+  assert.equal(plainStatus(f({ hud: { collided_with: "bot3" }, done: true })), "Crashed into another car. Press Restart.");
+  assert.equal(plainStatus(f({ hud: { collided_with: "wall" }, done: true })), "Crashed into a wall. Press Restart.");
+  assert.equal(plainStatus(f({ done: true })), "Ran out of time. Press Restart.");
   assert.equal(plainStatus(f({ driver_error: "bad output" })), "The model stopped working: bad output");
 });
 
@@ -138,4 +138,21 @@ test("a model trained on another map gets a plain warning, and can still be chos
   for (const ok of ["model:npz:jct", "model:npz:none", "oracle"]) assert.equal(mapWarning(choices, ok), "", ok);
   assert.equal(mapWarning([{ value: "model:x", match: false }], "model:x"), MAP_WARNING, "the editor's options say `value`");
   assert.ok(html.includes('id="model-warn"') && html.includes('id="editor-driver-warn"'));
+});
+
+test("after an attempt ends the status line says what happened and what comes next", () => {
+  const ended = (hud) => ({ done: true, running: false, step: 90, hud });
+  const wall = ended({ collided_with: "wall" }), car = ended({ collided_with: "bot2" });
+  assert.equal(endText(wall, true), "Crashed into a wall. Trying again in a moment.");
+  assert.equal(endText(wall, false), "Crashed into a wall. Press Restart.");
+  assert.equal(endText(car, true), "Crashed into another car. Trying again in a moment.");
+  assert.equal(endText(ended({ success: true }), true), "Arrived safely. Trying again in a moment.");
+  assert.equal(endText(ended({ success: true }), false), "Arrived safely. Press Restart.");
+  assert.equal(endText(ended({}), true), "Ran out of time. Trying again in a moment.");
+  assert.equal(endText(ended({}), false), "Ran out of time. Press Restart.");
+  assert.equal(endText(ended({ success: true, collided_with: "wall" }), false), "Crashed into a wall. Press Restart.", "a crash outranks arriving, as in the tally");
+  assert.equal(plainStatus(wall, true), "Crashed into a wall. Trying again in a moment.");
+  assert.equal(plainStatus(wall), "Crashed into a wall. Press Restart.", "off by default");
+  assert.equal(plainStatus({ running: true, step: 5, hud: {}, driver_status: "going" }, true), "Driving on", "nothing changes while it drives");
+  assert.equal(plainStatus({ running: false, step: 5, hud: {} }, true), "Paused");
 });

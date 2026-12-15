@@ -50,11 +50,11 @@ function initSettings(doc, win) {
 
 // Car mode's simple console. It drives the session through the Advanced controls that
 // app.js already owns (#driver, #seed, #speed) and its synthax:load / synthax:command events.
-function initConsole(doc, win) {
+function initConsole(doc, win, keep) {
   const $ = (id) => doc.getElementById(id);
   const driverSelect = $("driver"), picker = $("model-pick"), status = $("plain-status");
   const cmd = (command) => win.dispatchEvent(new CustomEvent("synthax:command", { detail: { command } }));
-  const st = { models: [], choice: null, driver: null };
+  const st = { models: [], choice: null, driver: null, last: null };
 
   function card(parent, item, onClick) {
     const b = doc.createElement("button");
@@ -232,9 +232,16 @@ function initConsole(doc, win) {
   });
   slider.addEventListener("input", syncSpeed);
   syncSpeed();
-  win.addEventListener("synthax:frame", (e) => {
-    const f = e.detail, text = plainStatus(f);
+  // The status line; after an attempt ends it also says whether Keep trying starts the next one.
+  function showStatus() {
+    const text = plainStatus(st.last, keep.retrying());
     if (status.textContent !== text) status.textContent = text;
+  }
+  win.addEventListener("synthax:tries", showStatus); // the switch or a stop changes what comes next
+  win.addEventListener("synthax:frame", (e) => {
+    const f = e.detail;
+    st.last = f;
+    showStatus();
     $("back-editor").hidden = !String(f.scene).startsWith("custom");
     $("c-train").hidden = !$("back-editor").hidden;
     const s = situationOf(f);
@@ -313,8 +320,7 @@ export function startShell(doc, win) {
   screen("train", training.train);
   screen("journey", training.journey);
   initSettings(doc, win);
-  initConsole(doc, win);
-  startKeepTrying(doc, win);
+  initConsole(doc, win, startKeepTrying(doc, win)); // Keep trying listens to each frame first
   initConnection(doc, win);
   startRouter(router, win);
   return router;

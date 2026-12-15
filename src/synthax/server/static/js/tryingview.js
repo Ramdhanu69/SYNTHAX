@@ -51,4 +51,5 @@ export function startKeepTrying(doc, win) {
     apply(st.frame ? observe(st.loop, st.frame, Date.now()) : { loop: st.loop, action: null, wait: null });
   });
   show();
+  return { retrying: () => trying(st.loop) }; // for the status line's words after an attempt ends
 }
