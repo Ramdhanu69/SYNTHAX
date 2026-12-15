@@ -46,11 +46,12 @@ export function intentArrow(intent) {
   return null;
 }
 
-// The banner over the view, or null: a collision outranks arriving.
+// The banner over the view, or null: a collision outranks arriving; an attempt that ends with neither ran out of time.
 export function bannerText(frame) {
   const h = frame.hud || {};
   if (h.collided_with) return { text: `COLLISION with ${h.collided_with}`, danger: true };
   if (h.success) return { text: "ARRIVED", danger: false };
+  if (frame.done) return { text: "TIME OUT", danger: true };
   return null;
 }
 
@@ -65,6 +66,7 @@ export function hudModel(frame) {
     status: frame.driver_status || "",
     intent: h.intent || null,
     banner: bannerText(frame),
+    tries: frame.tries || null, // Keep trying: { attempt, tally } texts, set by demoview.js
     bots: (frame.bots || []).map((b) => ({ text: botText(b), color: botColor(b.id) })),
   };
 }
@@ -134,6 +136,17 @@ export function drawHud(ctx, frame, width, height, theme) {
   ctx.fillRect(width - 8 - tw, 8, tw, 24);
   ctx.fillStyle = theme.text;
   ctx.fillText(m.time, width - 16, 20);
+
+  // Keep trying, top right under the time: the attempt, then the tally.
+  if (m.tries) {
+    const lines = [m.tries.attempt, m.tries.tally], w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 16;
+    ctx.fillStyle = theme.panel;
+    ctx.fillRect(width - 8 - w, 38, w, 44);
+    ctx.fillStyle = theme.text;
+    ctx.fillText(lines[0], width - 16, 50);
+    ctx.fillStyle = theme.muted;
+    ctx.fillText(lines[1], width - 16, 70);
+  }
 
   // Extra bots, top left: a swatch of the bot's colour, then its row.
   ctx.textAlign = "left";

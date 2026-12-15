@@ -184,6 +184,7 @@ window.addEventListener("synthax:command", (ev) => {
   else if (c === "toggle-play") control({ cmd: state.frame && state.frame.running ? "pause" : "play" });
   else if (c === "step-forward") control({ cmd: "step", n: 1 });
   else if (c === "reset") control({ cmd: "reset" });
+  else if (c === "attempt") attempt(ev.detail.seed);
   else if (c === "faster" || c === "slower") {
     const s = $("speed"), v = Math.max(0, Math.min(SPEEDS.length - 1, Number(s.value) + (c === "faster" ? 1 : -1)));
     if (v !== Number(s.value)) { s.value = String(v); s.dispatchEvent(new Event("input")); }
@@ -338,14 +339,23 @@ function sessionRequest() {
 }
 
 async function control(command) {
-  if (!state.sid) return;
+  if (!state.sid) return false;
   try {
     const { frame } = await api("POST", "/api/sessions/" + state.sid + "/control", command);
     showFrame(frame);
     if (!frame.driver_error) setStatus("live");
+    return true;
   } catch (err) {
     setStatus(err.message, true);
+    return false;
   }
+}
+
+// Keep trying (static/js/tryingview.js): the next attempt is the next seed, then play. If it cannot
+// start, the loop is told, so it stops and the error stays on screen.
+async function attempt(seed) {
+  const started = (await control({ cmd: "seed", seed })) && (await control({ cmd: "play" }));
+  if (!started) window.dispatchEvent(new CustomEvent("synthax:attempt-failed"));
 }
 
 async function load() {

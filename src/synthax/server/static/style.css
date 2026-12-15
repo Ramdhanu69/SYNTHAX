@@ -181,6 +181,7 @@ label.file input { display: none; }
 .card[aria-pressed="true"] { border-color: var(--accent); background: #16243d; box-shadow: inset 3px 0 0 var(--accent); }
 #model-pick-row[hidden], #model-none[hidden] { display: none; }
 #model-none { margin: -8px 0 12px; }
+label.keep { justify-content: flex-start; }
 .big-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
 .big-buttons button { padding: 10px 4px; font-size: 15px; font-weight: 600; }
 #c-play { background: var(--accent-fill); border-color: var(--accent); color: #fff; }

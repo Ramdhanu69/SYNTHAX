@@ -245,7 +245,8 @@ export function startDemoView(doc, win) {
       vp.cam = st.lastCam = cam;
       const moving = Math.hypot(st.follow.vx, st.follow.vy) + Math.abs(st.follow.vyaw) > 1e-3 || st.blend !== null;
       if (resized || st.dirty || moving) {
-        drawDemo(ctx, st.scene, frame, st.follow, vps, THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth), patterns);
+        const shown = st.tries && !st.replay ? { ...frame, tries: st.tries } : frame; // Keep trying's lines for the HUD
+        drawDemo(ctx, st.scene, shown, st.follow, vps, THEME, q.effects, canvas.width / Math.max(1, canvas.clientWidth), patterns);
         if (st.replay) scrubber.show(st.replay.player, frame, st.replay.note);
         st.dirty = false;
         st.drew = true;
@@ -261,6 +262,7 @@ export function startDemoView(doc, win) {
     st.dirty = true;
   });
   win.addEventListener("synthax:frame", (e) => { st.frame = e.detail; st.dirty = true; });
+  win.addEventListener("synthax:tries", (e) => { st.tries = e.detail; st.dirty = true; });
   win.addEventListener("synthax:trace", (e) => startReplay(e.detail));
   win.addEventListener("synthax:quality", (e) => { st.quality = makeQuality(e.detail); st.dirty = true; });
   win.addEventListener("resize", () => { if (st.visible) place(); });

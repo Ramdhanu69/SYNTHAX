@@ -10,6 +10,7 @@ import { TILES, drawIcon, followOnSpace } from "./home.js";
 import { startDrone } from "./droneview.js";
 import { startEditor } from "./editorview.js";
 import { startTraining } from "./trainview.js";
+import { startKeepTrying } from "./tryingview.js";
 import { loadQuality, saveQuality } from "./renderer.js";
 import { LOST_AFTER, lostText, streamEvent } from "./connection.js";
 import {
@@ -303,6 +304,7 @@ export function startShell(doc, win) {
   screen("journey", training.journey);
   initSettings(doc, win);
   initConsole(doc, win);
+  startKeepTrying(doc, win);
   initConnection(doc, win);
   startRouter(router, win);
   return router;

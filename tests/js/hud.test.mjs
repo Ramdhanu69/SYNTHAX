@@ -72,3 +72,21 @@ test("the model reads a live frame, and drawing paints every part", () => {
   assert.equal(quiet.calls.filter((c) => c[0] === "fillRect").length, 2, "the text and time plates only, no banner");
   assert.equal(ctx.calls.filter((c) => c[0] === "fillRect").length, 3);
 });
+
+test("an attempt that ends without arriving or crashing says time out", () => {
+  assert.deepEqual(bannerText({ done: true, hud: {} }), { text: "TIME OUT", danger: true });
+  assert.deepEqual(bannerText({ done: true, hud: { success: true } }), { text: "ARRIVED", danger: false });
+  assert.equal(bannerText({ done: false, hud: {} }), null);
+});
+
+test("Keep trying's attempt and tally are drawn in their own plate, top right", () => {
+  const tries = { attempt: "Attempt 3", tally: "1 arrived · 2 crashed · 0 timed out" };
+  const frame = { hud: { speed: 0 }, objects: [], tries };
+  assert.deepEqual(hudModel(frame).tries, tries);
+  assert.equal(hudModel({ hud: {} }).tries, null);
+  const ctx = fakeContext();
+  drawHud(ctx, frame, 800, 450, THEME);
+  const texts = ctx.calls.filter((c) => c[0] === "fillText").map((c) => c[1]);
+  assert.ok(texts.includes("Attempt 3") && texts.includes(tries.tally));
+  assert.equal(ctx.calls.filter((c) => c[0] === "fillRect").length, 3, "the text and time plates and the tries plate");
+});

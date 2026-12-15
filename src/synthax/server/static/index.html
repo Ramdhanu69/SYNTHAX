@@ -204,7 +204,9 @@
         <button id="c-restart" type="button">Restart</button>
       </div>
       <label>Speed <select id="c-speed"></select></label>
+      <label class="keep" title="When an attempt ends, start the next one by itself"><input id="c-keep" type="checkbox"> Keep trying</label>
       <p id="plain-status" class="plain-status" role="status">Getting ready</p>
+      <p id="tries" class="hint" hidden></p>
       <a id="back-editor" class="button" href="#/custom" hidden>Back to the map editor</a>
       <button id="c-train" type="button" title="Train a new bot for the junction, from nothing">Train a bot for this junction</button>
     </section>
