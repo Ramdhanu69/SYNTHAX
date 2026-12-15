@@ -69,6 +69,27 @@ def test_bad_stages_are_refused():
             check_stage(s)
 
 
+def test_the_learner_sees_no_route():
+    import pathlib
+
+    import numpy as np
+
+    import synthax.drone.stages as stages_module
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for path in (pathlib.Path(stages_module.__file__), root / "scripts" / "train_drone.py"):
+        text = path.read_text(encoding="utf-8").lower()
+        assert "autopilot" not in text and "waypoint" not in text and "astar" not in text, path.name
+    # The training env's observation is DroneEnv's own: the same values as the shipped scene's.
+    for seed in (0, 7):
+        a, b = DroneEnv(DroneGoalSource(STAGES[5])), DroneEnv(make_scene("field_easy", seed))
+        obs_a = a.reset(seed=1, options={"level_seed": seed})[0]
+        obs_b = b.reset(seed=1, options={"level_seed": seed})[0]
+        assert obs_a.shape == (33,) and np.array_equal(obs_a, obs_b)
+        a.close()
+        b.close()
+
+
 def test_the_env_flies_a_stage_source():
     env = DroneEnv(DroneGoalSource(STAGES[0]))
     obs, info = env.reset(seed=0, options={"level_seed": 5})
