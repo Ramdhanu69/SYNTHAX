@@ -51,12 +51,16 @@ export function sessionRequest(scene, seed, driver) {
 
 const CAPITAL = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// One line for the status box: the driver's own words, or what the episode is doing.
-export function statusLine(frame) {
+// One line for the status box: the driver's own words, or what the episode is doing. After an
+// attempt ends it says what comes next; `retrying` is true while Keep trying starts the next one.
+export function statusLine(frame, retrying = false) {
   if (!frame) return "Getting ready";
   if (!frame.running && !frame.done && frame.step === 0) return "Ready: press Play"; // before the pilot's own words
+  if (frame.done) {
+    const what = frame.driver_status ? CAPITAL(frame.driver_status) : "Finished";
+    return `${what}. ${retrying ? "Trying again in a moment." : "Press Restart."}`;
+  }
   if (frame.driver_status) return CAPITAL(frame.driver_status);
-  if (frame.done) return "Finished";
   if (!frame.running) return frame.step === 0 ? "Ready: press Play" : "Paused";
   return frame.driver === "random" ? "Flying at random" : "Flying";
 }

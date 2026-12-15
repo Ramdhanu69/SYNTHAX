@@ -5,6 +5,7 @@
 import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView } from "./drone3d.js";
 import { DRONE_SCENES, SPEEDS, driverOptions, hudText, parseSeed, sessionRequest, speedLabel, statusLine } from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
+import { defaultOn, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
 import { CAMERAS, CAMERA_NAMES, keyCommand } from "./viewmode.js";
 import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
@@ -24,7 +25,9 @@ export function startDrone(doc, win) {
     scene: DRONE_SCENES[0].id, seed: 0, driver: "autopilot", speed: 1, id: null, frame: null, source: null,
     active: false, raf: 0, last: 0, dirty: true, drew: false, follow: makeFollow(), mode: "chase", free: null, drag: null,
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
+    loop: newLoop(false), loopDriver: null, timer: 0, // Keep trying (keeptrying.js), as on the Car screen
   };
+  const TIMER_SLACK = 30; // ms: timers may fire a few ms early
 
   const say = (text) => { if (status.textContent !== text) status.textContent = text; };
   const showError = (e) => say(`Something went wrong: ${e.message}`);
@@ -46,12 +49,43 @@ export function startDrone(doc, win) {
   function show(frame) {
     st.frame = frame;
     st.dirty = true;
-    say(statusLine(frame));
+    if (frame.driver !== st.loopDriver) { // a new session or another pilot brings its own default
+      st.loopDriver = frame.driver;
+      st.loop = newLoop(defaultOn(frame.driver));
+    }
+    keepTrying(observe(st.loop, frame, Date.now()));
     const hud = hudText(frame);
     $("drone-alt").textContent = hud.altitude;
     $("drone-speed").textContent = hud.speed;
     $("drone-time").textContent = hud.time;
   }
+
+  // ------------------------------------------------------------ keep trying
+  function showTries() {
+    const t = triesText(st.loop);
+    $("drone-keep").checked = st.loop.on;
+    $("drone-tries").hidden = !t;
+    $("drone-tries").textContent = t ? `${t.attempt} · ${t.tally}` : "";
+    if (st.frame) say(statusLine(st.frame, trying(st.loop)));
+  }
+
+  function keepTrying(out) {
+    st.loop = out.loop;
+    win.clearTimeout(st.timer);
+    st.timer = out.wait === null ? 0 : win.setTimeout(() => keepTrying(observe(st.loop, st.frame, Date.now())), out.wait + TIMER_SLACK);
+    if (out.action) attempt(out.action.seed);
+    showTries();
+  }
+
+  // The next attempt: the next seed (a new layout), then play. If it cannot start, the loop stops.
+  async function attempt(seed) {
+    st.seed = seed;
+    $("drone-seed").value = String(seed);
+    const started = (await control({ cmd: "seed", seed })) && (await control({ cmd: "play" }));
+    if (!started) { st.loop = failed(st.loop); showTries(); }
+  }
+
+  const stopTrying = () => { st.loop = halt(st.loop); showTries(); };
 
   async function newSession() {
     if (st.busy) return;
@@ -76,12 +110,15 @@ export function startDrone(doc, win) {
     }
   }
 
+  // Sends one command; true when the server took it.
   async function control(command) {
-    if (!st.id) return;
+    if (!st.id) return false;
     try {
       show((await api(win, "POST", `/api/sessions/${st.id}/control`, command)).frame);
+      return true;
     } catch (e) {
       if (e.status === 404) { st.id = null; await newSession(); } else showError(e);
+      return false;
     }
   }
 
@@ -127,7 +164,11 @@ export function startDrone(doc, win) {
   $("drone-speed-pick").addEventListener("change", (e) => setSpeed(Number(e.target.value)));
   driverSelect.addEventListener("change", () => { st.driver = driverSelect.value; control({ cmd: "driver", name: st.driver }); });
   $("drone-play").addEventListener("click", () => control({ cmd: "play" }));
-  $("drone-pause").addEventListener("click", () => control({ cmd: "pause" }));
+  $("drone-pause").addEventListener("click", () => { stopTrying(); control({ cmd: "pause" }); });
+  $("drone-keep").addEventListener("change", () => {
+    st.loop = setOn(st.loop, $("drone-keep").checked);
+    keepTrying(st.frame ? observe(st.loop, st.frame, Date.now()) : { loop: st.loop, action: null, wait: null });
+  });
   $("drone-restart").addEventListener("click", () => control({ cmd: "reset" }));
   $("drone-seed").value = String(st.seed);
   $("drone-seed-go").addEventListener("click", () => {
@@ -182,7 +223,12 @@ export function startDrone(doc, win) {
     if (!cmd) return;
     ev.preventDefault();
     if (cmd.startsWith("mode:")) setMode(cmd.slice(5));
-    else if (cmd === "toggle-play") control({ cmd: st.frame && st.frame.running ? "pause" : "play" });
+    else if (cmd === "toggle-play") {
+      // Space pauses; while the end banner waits for the next attempt, it stops that too.
+      const f = st.frame;
+      if (f && (f.running || trying(st.loop) && st.loop.endedAt !== null)) stopTrying();
+      control({ cmd: f && f.running ? "pause" : "play" });
+    }
     else if (cmd === "reset") control({ cmd: "reset" });
     else if (cmd === "step-forward") control({ cmd: "step", n: 1 });
     else if (cmd === "faster" || cmd === "slower") {

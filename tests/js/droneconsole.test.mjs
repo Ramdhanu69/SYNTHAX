@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   DRONE_SCENES, MAX_SEED, SPEEDS, driverOptions, hudText, isDroneModel, parseSeed, sessionRequest, speedLabel, statusLine,
 } from "../../src/synthax/server/static/js/droneconsole.js";
+import { RESTART_DELAY, defaultOn, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
 const html = readFileSync(new URL("index.html", STATIC), "utf8");
@@ -55,13 +56,14 @@ test("a session request for the server, speeds and their labels", () => {
 test("the status line and the readout in plain words", () => {
   assert.equal(statusLine(null), "Getting ready");
   assert.equal(statusLine({ driver_status: "slowing for a gap" }), "Slowing for a gap");
-  assert.equal(statusLine({ driver_status: "crashed into an obstacle", done: true }), "Crashed into an obstacle");
+  assert.equal(statusLine({ driver_status: "crashed into an obstacle", done: true }), "Crashed into an obstacle. Press Restart.");
+  assert.equal(statusLine({ driver_status: "arrived", done: true }, true), "Arrived. Trying again in a moment.");
   assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 0 }), "Ready: press Play");
   assert.equal(statusLine({ driver_status: "", done: false, running: false, step: 5 }), "Paused");
   assert.equal(statusLine({ driver_status: "taking off", done: false, running: false, step: 0 }), "Ready: press Play");
   assert.equal(statusLine({ driver_status: "taking off", done: false, running: true, step: 0 }), "Taking off");
   assert.equal(statusLine({ driver_status: "", done: false, running: true, driver: "random" }), "Flying at random");
-  assert.equal(statusLine({ driver_status: "", done: true }), "Finished");
+  assert.equal(statusLine({ driver_status: "", done: true }), "Finished. Press Restart.");
   assert.deepEqual(hudText({ hud: { altitude: 1.234, speed: 0.06, time: 12.04 } }), { altitude: "1.2 m", speed: "0.1 m/s", time: "12.0 s" });
 });
 
@@ -73,6 +75,23 @@ test("the page has every element the Drone screen looks up, and the shell starts
   assert.match(shell, /import \{ startDrone \} from "\.\/droneview\.js"/);
   assert.match(shell, /screen\("drone", startDrone\(doc, win\)\)/);
   assert.ok(!html.includes("Coming soon"));
+});
+
+test("keep trying on the drone: on for a trained model, off for the autopilot, next seed then play", () => {
+  assert.equal(defaultOn("autopilot"), false);
+  assert.equal(defaultOn("random"), false);
+  assert.equal(defaultOn("model:npz:flyer"), true);
+  const crashed = { done: true, running: false, step: 40, seed: 5, driver: "model:npz:flyer", hud: { collided_with: "floor", success: false } };
+  let out = observe(newLoop(true), { ...crashed, done: false, running: true, step: 39 }, 0);
+  out = observe(out.loop, crashed, 1000);
+  assert.equal(out.action, null);
+  assert.deepEqual(out.loop.tally, { success: 0, collision: 1, timeout: 0 });
+  out = observe(out.loop, crashed, 1000 + RESTART_DELAY);
+  assert.deepEqual(out.action, { type: "restart", seed: 6 });
+  assert.equal(triesText(out.loop).attempt, "Attempt 2");
+  assert.match(view, /import \{[^}]*observe[^}]*\} from "\.\/keeptrying\.js"/);
+  assert.match(view, /cmd: "seed", seed \}\)\) && \(await control\(\{ cmd: "play" \}\)\)/);
+  assert.ok(html.includes('id="drone-keep"') && html.includes('id="drone-tries"'));
 });
 
 test("a closed or reloaded page deletes its drone session", () => {
