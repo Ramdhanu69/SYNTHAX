@@ -6,6 +6,7 @@
 
 import { LAYER, boxFootprint, circleFootprint, elevatedBox, groundPoly, sortItems } from "./drawlist.js";
 import { horizonY, makeCamera, orbitCamera, project, projectPolygon, projectSegment, scaleAt, toCamera } from "./projection.js";
+import { followStep } from "./camera.js";
 import { outcomeOf } from "./keeptrying.js";
 import { applyFog, lightFactor, shade } from "./look.js";
 import { renderView } from "./renderer.js";
@@ -36,6 +37,7 @@ export const DRONE_CHASE = { back: 2.2, up: 0.55, pitch: 0.3, fov: 1.05 };
 export const DRONE_COCKPIT = { forward: 0.16, up: 0.02, pitch: 0.12, fov: 1.25 };
 export const DRONE_TOP = { up: 8, fov: 1.0 };
 export const DRONE_FREE_DIST = 4; // m, the free orbit's first distance
+const FOLLOW_OMEGA = 12; // 1/s, the chase and bird cameras' stiffness
 export const CAMERA_MARGIN = 0.1; // m kept between the chase or cockpit camera and a box
 export const CAMERA_FLOOR = 0.03; // m: the lowest the chase or cockpit camera goes (the drone rests at 0.04)
 
@@ -286,7 +288,14 @@ export function pullOutOfBoxes(eye, target, boxes, margin = CAMERA_MARGIN, floor
   return [target[0] + t * d[0], target[1] + t * d[1], Math.max(floor, target[2] + t * d[2])];
 }
 
-// The camera of a mode (viewmode.CAMERAS) for a drone: `follow` is camera.js's smoothed follow of
+// The smoothed follow of a drone, `dt` s of flight later. No look-ahead: unlike a car, a drone need not
+// fly where its nose points. Stiffer than the car's, so a fast flight stays in view.
+export function droneFollow(follow, drone, dt) {
+  const [x, y] = drone.position;
+  return followStep(follow, { pose: [x, y, drone.attitude[2]], speed: 0, yaw_rate: 0 }, dt, FOLLOW_OMEGA);
+}
+
+// The camera of a mode (viewmode.CAMERAS) for a drone: `follow` is droneFollow's state of
 // the drone's ground position and heading; `free` is { tx, ty, tz, dist, yaw, pitch }. The chase and
 // cockpit cameras are kept out of `boxes` (the frame's boxes).
 export function droneCamera(kind, drone, follow, free, width, height, boxes = []) {

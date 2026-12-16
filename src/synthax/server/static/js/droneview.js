@@ -3,12 +3,12 @@
 // drone (its dialog, then the training block while it runs). DOM glue; the logic lives in
 // droneconsole.js and drone3d.js. startDrone returns the screen's enter and leave.
 
-import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView, newTrails, trailStep } from "./drone3d.js";
+import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, droneFollow, drawDroneView, newTrails, trailStep } from "./drone3d.js";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed,
   newRate, rateStep, rateText, sessionRequest, speedLabel, statusLine, unlocked, watchChoices, watchDriver, watchView,
 } from "./droneconsole.js";
-import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
+import { freeRotate, freeZoom, makeFollow } from "./camera.js";
 import { RESTART_DELAY, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
 import { CAMERAS, CAMERA_NAMES, keyCommand } from "./viewmode.js";
 import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
@@ -433,8 +433,7 @@ export function startDrone(doc, win) {
     const frame = st.frame;
     if (frame) {
       const d = frame.drone, reduced = prefersReducedMotion(win);
-      const ego = { pose: [d.position[0], d.position[1], d.attitude[2]], speed: Math.hypot(d.velocity[0], d.velocity[1]), yaw_rate: 0 };
-      st.follow = followStep(reduced ? makeFollow() : st.follow, ego, dt);
+      st.follow = droneFollow(reduced ? makeFollow() : st.follow, d, dt * st.speed); // in playback time
       if (st.mode === "free") {
         st.free ??= { dist: DRONE_FREE_DIST, yaw: d.attitude[2], pitch: 0.5 };
         st.free = { ...st.free, tx: d.position[0], ty: d.position[1], tz: d.position[2] };

@@ -7,8 +7,10 @@ import { TIERS } from "../../src/synthax/server/static/js/renderer.js";
 import { followTarget } from "../../src/synthax/server/static/js/camera.js";
 import {
   CAMERA_FLOOR, DRONE_ITEM_CAP, DRONE_LOOK, TRAIL_COUNT, TRAIL_POINTS, TUNNEL_ALPHA, boxItems, buildDroneItems, capItems,
-  droneCamera, droneItems, floorItems, goalItems, newTrails, pathItems, pullOutOfBoxes, rotate, rotation, trailItems, trailStep,
+  droneCamera, droneFollow, droneItems, floorItems, goalItems, newTrails, pathItems, pullOutOfBoxes, rotate, rotation, trailItems,
+  trailStep,
 } from "../../src/synthax/server/static/js/drone3d.js";
+import { makeFollow } from "../../src/synthax/server/static/js/camera.js";
 
 // Two autopilot flights as the server sends them: a dense obstacle field and a tunnel.
 const FRAMES = JSON.parse(readFileSync(new URL("drone_frame.json", import.meta.url), "utf8"));
@@ -140,6 +142,22 @@ test("in a tunnel the chase and cockpit cameras never end inside a wall or a rin
     }
   }
   assert.ok(raw > 0, "some of these views started inside a box");
+});
+
+test("the chase camera keeps a fast drone in view whichever way it flies, at every playback speed", () => {
+  // 7 m/s toward the camera, away, and sideways; a frame of 1/60 s of screen time is 1, 4 or 20 as long in flight.
+  for (const [vx, vy] of [[-7, 0], [7, 0], [0, 7]]) {
+    for (const speed of [1, 4, 20]) {
+      const dt = speed / 60, drone = { position: [8, 4, 1], attitude: [0, 0, 0] };
+      let follow = droneFollow(makeFollow(), drone, dt);
+      for (let t = dt; t <= 1; t += dt) {
+        drone.position = [8 + vx * t, 4 + vy * t, 1];
+        follow = droneFollow(follow, drone, dt);
+        const p = project(droneCamera("chase", drone, follow, null, W, H), drone.position);
+        assert.ok(p && p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < H, `${vx},${vy} at ${speed}x, ${t.toFixed(2)} s: ${p}`);
+      }
+    }
+  }
 });
 
 test("the build is sorted, capped, and keeps the nearest items", () => {
