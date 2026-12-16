@@ -49,6 +49,19 @@
       <dt>Speed</dt><dd id="drone-speed">0.0 m/s</dd>
       <dt>Time</dt><dd id="drone-time">0.0 s</dd>
     </dl>
+    <div id="drone-watch" hidden>
+      <div id="drone-phase-bar">
+        <p class="watch-title">Watching the learner</p>
+        <ol id="drone-ladder" aria-label="Phases, the current one lit"></ol>
+        <p id="drone-phase-text"></p>
+      </div>
+      <p id="drone-banner" role="status" hidden></p>
+      <div id="drone-counter">
+        <p><strong id="drone-learner-attempts">Attempt 0</strong> <span id="drone-watching">Watching attempt 1</span></p>
+        <p id="drone-phase-success">Success in this phase -</p>
+        <p class="watch-note">The drone you see flies a saved copy of the learner. "Attempt" counts the learner's own training attempts, made in the background at full speed.</p>
+      </div>
+    </div>
   </section>
   <aside id="drone-panel">
     <h3>Pick a scene</h3>

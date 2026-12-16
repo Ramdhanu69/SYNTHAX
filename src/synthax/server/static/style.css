@@ -258,6 +258,24 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 8px 12px; border-radius: 6px; background: rgba(8, 11, 17, 0.8); color: #eef2f8; font-size: 14px; }
 #drone-hud dt { color: #a9b4c6; }
 #drone-hud dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+/* Watching a training run: the phase ladder, the unlock banner and the attempt counter over the view. */
+#drone-watch[hidden], #drone-banner[hidden] { display: none; }
+#drone-watch p { margin: 0; }
+#drone-phase-bar, #drone-counter, #drone-banner { position: absolute; z-index: 1; pointer-events: none; color: #eef2f8;
+  background: rgba(8, 11, 17, 0.8); border-radius: 6px; }
+#drone-phase-bar { top: 10px; right: 10px; padding: 6px 10px; text-align: right; font-size: 13px; }
+.watch-title { font-weight: 700; }
+#drone-ladder { display: flex; justify-content: flex-end; gap: 4px; list-style: none; margin: 4px 0; padding: 0; }
+#drone-ladder li { padding: 2px 8px; border: 1px solid #3a4456; border-radius: 4px; color: #a9b4c6; }
+#drone-ladder li.done { color: #eef2f8; }
+#drone-ladder li.current { color: #fff; background: var(--accent-fill); border-color: var(--accent); font-weight: 700; }
+#drone-banner { top: 36%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 14px 24px;
+  font-size: clamp(18px, 2.4vw, 32px); font-weight: 700; text-align: center; border: 2px solid var(--accent); }
+#drone-counter { right: 10px; bottom: 10px; max-width: min(320px, 60%); padding: 8px 12px; text-align: right;
+  font-variant-numeric: tabular-nums; }
+#drone-counter strong { font-size: 18px; }
+#drone-counter span { margin-left: 8px; color: #a9b4c6; }
+#drone-watch .watch-note { margin-top: 4px; font-size: 11.5px; color: #a9b4c6; }
 #drone-panel { width: 320px; overflow-y: auto; padding: 12px; border-left: 1px solid var(--line); background: var(--panel); }
 #drone-panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0 8px; }
 #drone-play { background: var(--accent-fill); border-color: var(--accent); color: #fff; }

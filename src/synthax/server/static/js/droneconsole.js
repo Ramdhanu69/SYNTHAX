@@ -26,10 +26,14 @@ export function isDroneModel(m) {
   return Boolean(m.compatible && m.kind !== "builtin" && r && r.env_id === DRONE_ENV_ID && m.manifest && r.obs_dim === m.manifest.obs_dim);
 }
 
+// Watching a training run: the pilot is the run's newest model, or one of its milestones ("run:<run>/NN_label").
+export const watchDriver = (run, model = null) => `model:${model || `run:${run}`}`;
+
 // "Who flies?" options from GET /api/models?scene=drone: the autopilot, every trained drone model
 // (in the registry's order) with the curriculum stage it reached, else one disabled line saying
-// none is trained yet, then random. "Reached phase X" means it passed the phase before X.
-export function driverOptions(models = []) {
+// none is trained yet, then random. "Reached phase X" means it passed the phase before X. While a
+// run is watched (`watch`: { run, model, title }), the learner comes first.
+export function driverOptions(models = [], watch = null) {
   const fit = models.filter(isDroneModel);
   const trained = fit.length
     ? fit.map((m) => ({
@@ -37,7 +41,8 @@ export function driverOptions(models = []) {
       label: `A trained model: ${m.name || m.id}${m.record.stage ? ` (reached phase ${m.record.stage})` : ""}`,
     }))
     : [{ value: "", label: "A trained model (no drone model trained yet)", disabled: true }];
-  return [{ value: "autopilot", label: "Autopilot" }, ...trained, { value: "random", label: "Random" }];
+  const learner = watch ? [{ value: watchDriver(watch.run, watch.model), label: `The learner: ${watch.title}` }] : [];
+  return [...learner, { value: "autopilot", label: "Autopilot" }, ...trained, { value: "random", label: "Random" }];
 }
 
 // The seed box's number, or null when it is not a whole number from 0 to MAX_SEED.
@@ -58,6 +63,7 @@ const CAPITAL = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // attempt ends it says what comes next; `retrying` is true while Keep trying starts the next one.
 export function statusLine(frame, retrying = false) {
   if (!frame) return "Getting ready";
+  if (frame.waiting) return frame.driver_status; // a watched run with no checkpoint yet: nothing flies
   if (!frame.running && !frame.done && frame.step === 0) return "Ready: press Play"; // before the pilot's own words
   if (frame.done) {
     const what = frame.driver_status ? CAPITAL(frame.driver_status) : "Finished";
@@ -93,6 +99,37 @@ export function droneTrainRequest(durationId) {
 export function phaseLadder(p) {
   const at = p && p.phases ? p.phases.indexOf(p.stage) : -1;
   return ((p && p.phases) || []).map((name, i) => ({ name, state: i < at ? "done" : i === at ? "current" : "todo" }));
+}
+
+export const PHASE_TEXT = {
+  a: "close goal, empty arena",
+  b: "open space, far goal",
+  c: "open space, the goal at any side and height",
+  d1: "a third of the obstacles",
+  d2: "two thirds of the obstacles",
+  d3: "all the obstacles",
+  e: "a dense obstacle field",
+  f: "the tunnel",
+};
+export const BANNER_MS = 2000;
+
+// The words over the 3D view while a run is watched: the ladder lights the phase of the world being
+// flown (a milestone's own phase, else the run's), the run's true attempt count and this screen's.
+export function watchView(p, frame, watch, attempt) {
+  const stage = (watch.model ? frame && frame.stage : p.stage) || "a";
+  return {
+    stage,
+    ladder: phaseLadder({ phases: p.phases, stage }),
+    phase: `Phase ${stage}: ${PHASE_TEXT[stage] || "a training phase"}`,
+    attempts: `Attempt ${Math.round(p.episodes || 0).toLocaleString("en-GB")}`,
+    watching: `Watching attempt ${attempt}`,
+    success: `Success in this phase ${pctText(p.stage_success)}`,
+  };
+}
+
+// The banner's words when the run was promoted since the last look (`seen`: { run, number }), else "".
+export function unlocked(seen, p) {
+  return seen && seen.run === p.run && seen.number && p.stage_number > seen.number ? `Phase ${p.stage} unlocked` : "";
 }
 
 // The training block's words (GET /api/train/drone/progress); `show` is false before any run.

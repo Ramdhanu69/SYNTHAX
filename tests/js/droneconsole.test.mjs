@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText,
-  isDroneModel, parseSeed, phaseLadder, sessionRequest, speedLabel, statusLine,
+  BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, PHASE_TEXT, SPEEDS, driverOptions, droneTrainRequest,
+  droneTrainView, hudText, isDroneModel, parseSeed, phaseLadder, sessionRequest, speedLabel, statusLine, unlocked, watchDriver,
+  watchView,
 } from "../../src/synthax/server/static/js/droneconsole.js";
 import { RESTART_DELAY, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
 import { estimateMinutes } from "../../src/synthax/server/static/js/training.js";
@@ -140,6 +141,48 @@ test("train a drone: the block's words while it trains, stops and ends", () => {
   v = droneTrainView({ ...base, running: false, stopping: false, returncode: 0, model: "npz:app-drone-1", reached: "d1" });
   assert.deepEqual([v.line, v.eta, v.canStop, v.running], ["Finished. Reached phase d1.", "-", false, false]);
   assert.match(droneTrainView({ ...base, running: false, returncode: 1 }).line, /ended with an error \(code 1\).*runs\/app-drone-1/);
+});
+
+test("watching a run: the learner leads Who flies?, and waiting says so", () => {
+  assert.equal(watchDriver("app-drone-1"), "model:run:app-drone-1");
+  assert.equal(watchDriver("app-drone-1", "run:app-drone-1/00_untrained"), "model:run:app-drone-1/00_untrained");
+  const options = driverOptions([], { run: "app-drone-1", model: null, title: "newest model" });
+  assert.deepEqual(options[0], { value: "model:run:app-drone-1", label: "The learner: newest model" });
+  assert.equal(options[1].value, "autopilot");
+  const waiting = { waiting: true, driver_status: "Learning from nothing: waiting for its first checkpoint", step: 0, running: false };
+  assert.equal(statusLine(waiting), "Learning from nothing: waiting for its first checkpoint");
+});
+
+test("watching a run: the ladder lights the flown phase, the counts are the run's and the screen's", () => {
+  const p = { run: "r", phases: PHASES, stage: "b", stage_number: 2, stage_success: 0.74, episodes: 1257 };
+  const v = watchView(p, { stage: "a" }, { run: "r", model: null }, 3);
+  assert.equal(v.phase, "Phase b: open space, far goal");
+  assert.deepEqual([v.attempts, v.watching, v.success], ["Attempt 1,257", "Watching attempt 3", "Success in this phase 74%"]);
+  assert.deepEqual(v.ladder.map((x) => x.state).slice(0, 3), ["done", "current", "todo"]);
+  // A milestone flies its own phase's world.
+  assert.equal(watchView(p, { stage: "d1" }, { run: "r", model: "run:r/02_stage_d1" }, 1).stage, "d1");
+  const start = watchView({ run: "r", phases: PHASES, stage: null, stage_success: null, episodes: 0 }, null, { run: "r" }, 1);
+  assert.deepEqual([start.stage, start.attempts, start.success], ["a", "Attempt 0", "Success in this phase -"]);
+  assert.deepEqual(Object.keys(PHASE_TEXT), PHASES);
+});
+
+test("watching a run: a promotion unlocks a phase, once, and only for the same run", () => {
+  const p = { run: "r", stage: "c", stage_number: 3 };
+  assert.equal(unlocked({ run: "r", number: 2 }, p), "Phase c unlocked");
+  assert.equal(unlocked({ run: "r", number: 3 }, p), "");
+  assert.equal(unlocked({ run: "other", number: 1 }, p), "");
+  assert.equal(unlocked({ run: "r", number: null }, p), "");
+  assert.equal(unlocked(null, p), "");
+  assert.equal(BANNER_MS, 2000);
+});
+
+test("watching a run: Start training switches to it, and the page holds the ladder, banner and counts", () => {
+  assert.match(view, /if \(st\.progress && st\.progress\.running\) await watch\(st\.progress\.run\)/);
+  assert.match(view, /await newSession\(\);\s*control\(\{ cmd: "play" \}\);/);
+  for (const id of ["drone-watch", "drone-ladder", "drone-phase-text", "drone-banner", "drone-learner-attempts", "drone-watching",
+    "drone-phase-success"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /Watching the learner/);
+  assert.match(html, /flies a saved copy of the learner\. "Attempt" counts the learner's own training attempts, made in the background/);
 });
 
 test("train a drone: the screen starts a run, polls it, stops it through the STOP route and then lists the new model", () => {

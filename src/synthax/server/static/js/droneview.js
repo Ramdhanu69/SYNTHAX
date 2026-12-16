@@ -5,8 +5,8 @@
 
 import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView } from "./drone3d.js";
 import {
-  DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed, sessionRequest,
-  speedLabel, statusLine,
+  BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed,
+  sessionRequest, speedLabel, statusLine, unlocked, watchDriver, watchView,
 } from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
 import { failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
@@ -32,6 +32,7 @@ export function startDrone(doc, win) {
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
     loop: newLoop(true), loopDriver: null, timer: 0, // Keep trying (keeptrying.js): on for every pilot here
     duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
+    watch: null, progress: null, seen: null, ladderKey: "", bannerTimer: 0, bannerWaits: false, // watching a run
   };
   const TRAIN_POLL_MS = 1000;
   const TIMER_SLACK = 30; // ms: timers may fire a few ms early
@@ -65,6 +66,59 @@ export function startDrone(doc, win) {
     $("drone-alt").textContent = hud.altitude;
     $("drone-speed").textContent = hud.speed;
     $("drone-time").textContent = hud.time;
+    if (frame.waiting) banner(frame.driver_status);
+    else if (st.bannerWaits) banner("");
+    showWatch();
+  }
+
+  // ------------------------------------------------------- watch the learner
+  // A banner over the view; one that waits for the first checkpoint stays until it comes.
+  function banner(text, ms = 0) {
+    win.clearTimeout(st.bannerTimer);
+    st.bannerWaits = Boolean(text) && !ms;
+    $("drone-banner").textContent = text;
+    $("drone-banner").hidden = !text;
+    if (ms) st.bannerTimer = win.setTimeout(() => banner(""), ms);
+  }
+
+  function showWatch() {
+    const p = st.progress;
+    const on = Boolean(st.watch && p && p.run === st.watch.run);
+    $("drone-watch").hidden = !on;
+    if (!on) return;
+    const v = watchView(p, st.frame, st.watch, st.loop.attempt);
+    if (st.ladderKey !== v.stage) {
+      st.ladderKey = v.stage;
+      $("drone-ladder").replaceChildren(...ladderItems(v.ladder));
+    }
+    $("drone-phase-text").textContent = v.phase;
+    $("drone-learner-attempts").textContent = v.attempts;
+    $("drone-watching").textContent = v.watching;
+    $("drone-phase-success").textContent = v.success;
+  }
+
+  const ladderItems = (ladder) => ladder.map((ph) => {
+    const li = doc.createElement("li");
+    li.textContent = ph.name;
+    li.className = ph.state;
+    if (ph.state === "current") li.setAttribute("aria-current", "step");
+    return li;
+  });
+
+  // The pilot becomes the run's newest model (or a milestone, `model`), in that phase's world, flying at once.
+  async function watch(run, model = null, title = "newest model") {
+    st.watch = { run, model, title };
+    st.driver = watchDriver(run, model);
+    await loadModels();
+    await newSession();
+    control({ cmd: "play" });
+  }
+
+  function unwatch() {
+    st.watch = null;
+    banner("");
+    showWatch();
+    loadModels();
   }
 
   // ------------------------------------------------------------ keep trying
@@ -132,7 +186,7 @@ export function startDrone(doc, win) {
   async function loadModels() {
     let models = [];
     try { models = (await api(win, "GET", "/api/models?scene=drone")).models; } catch (e) { showError(e); }
-    driverSelect.replaceChildren(...driverOptions(models).map((o) => {
+    driverSelect.replaceChildren(...driverOptions(models, st.watch).map((o) => {
       const opt = doc.createElement("option");
       opt.value = o.value;
       opt.textContent = o.label;
@@ -174,6 +228,7 @@ export function startDrone(doc, win) {
       dialog.close();
       await pollTraining();
       $("drone-train").scrollIntoView({ block: "nearest" }); // the panel scrolls; the block sits below the controls
+      if (st.progress && st.progress.running) await watch(st.progress.run); // the screen watches the new learner at once
     } catch (e) {
       dialogSay(e.message);
       $("drone-train-start").disabled = false;
@@ -196,13 +251,7 @@ export function startDrone(doc, win) {
     const v = droneTrainView(p);
     $("drone-train").hidden = !v.show;
     if (!v.show) return;
-    $("drone-phases").replaceChildren(...v.ladder.map((ph) => {
-      const li = doc.createElement("li");
-      li.textContent = ph.name;
-      li.className = ph.state;
-      if (ph.state === "current") li.setAttribute("aria-current", "step");
-      return li;
-    }));
+    $("drone-phases").replaceChildren(...ladderItems(v.ladder));
     $("drone-train-line").textContent = v.line;
     $("drone-train-success").textContent = v.success;
     $("drone-train-attempts").textContent = v.attempts;
@@ -217,7 +266,12 @@ export function startDrone(doc, win) {
     st.trainTimer = 0;
     let p;
     try { p = await api(win, "GET", "/api/train/drone/progress"); } catch { return; } // training off: no block
+    st.progress = p;
     showTraining(p);
+    const promoted = unlocked(st.seen, p);
+    st.seen = { run: p.run, number: p.stage_number };
+    if (promoted && st.watch && st.watch.run === p.run) banner(promoted, BANNER_MS);
+    showWatch();
     if (p.running) st.trainRun = p.run;
     else if (p.run === st.trainRun && p.model && st.adopted !== p.run) adopt(p);
     if (p.running && st.active) st.trainTimer = win.setTimeout(pollTraining, TRAIN_POLL_MS);
@@ -233,7 +287,12 @@ export function startDrone(doc, win) {
     title.textContent = s.title;
     text.textContent = s.text;
     b.append(title, text);
-    b.addEventListener("click", () => { st.scene = s.id; pressScene(); newSession(); });
+    b.addEventListener("click", () => {
+      st.scene = s.id;
+      pressScene();
+      if (st.watch) { st.driver = "autopilot"; unwatch(); } // a watched run flies its phase's world, not a picked scene
+      newSession();
+    });
     $("drone-scenes").appendChild(b);
   }
   function pressScene() {
@@ -250,7 +309,10 @@ export function startDrone(doc, win) {
   $("drone-speed-pick").value = "1";
   const setSpeed = (v) => { st.speed = v; $("drone-speed-pick").value = String(v); control({ cmd: "speed", value: v }); };
   $("drone-speed-pick").addEventListener("change", (e) => setSpeed(Number(e.target.value)));
-  driverSelect.addEventListener("change", () => { st.driver = driverSelect.value; control({ cmd: "driver", name: st.driver }); });
+  driverSelect.addEventListener("change", () => {
+    st.driver = driverSelect.value;
+    if (st.watch) { unwatch(); newSession(); } else control({ cmd: "driver", name: st.driver });
+  });
   $("drone-play").addEventListener("click", () => control({ cmd: "play" }));
   $("drone-pause").addEventListener("click", () => { stopTrying(); control({ cmd: "pause" }); });
   $("drone-keep").addEventListener("change", () => {
@@ -377,6 +439,7 @@ export function startDrone(doc, win) {
       loadModels();
       pollTraining();
       if (st.id) openStream(); else newSession();
+      if (st.id && st.watch) control({ cmd: "play" }); // watching resumes by itself
       if (!st.raf) st.raf = win.requestAnimationFrame(tick);
     },
     leave() {
