@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, PHASE_TEXT, SPEEDS, driverOptions, droneTrainRequest,
   droneTrainView, hudText, isDroneModel, newRate, parseSeed, phaseLadder, rateStep, rateText, sessionRequest, speedLabel,
-  statusLine, unlocked, watchDriver, watchView,
+  statusLine, unlocked, watchChoices, watchDriver, watchView,
 } from "../../src/synthax/server/static/js/droneconsole.js";
 import { RESTART_DELAY, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
 import { estimateMinutes } from "../../src/synthax/server/static/js/training.js";
@@ -195,13 +195,25 @@ test("watching a run: a promotion unlocks a phase, once, and only for the same r
   assert.equal(BANNER_MS, 2000);
 });
 
+test("watching a run: the Watch row offers the saved milestones as they exist, then Newest", () => {
+  const m = (label, n) => ({ label, model: `run:r/0${n}_${label}` });
+  assert.deepEqual(watchChoices({ run: null }), []);
+  assert.deepEqual(watchChoices({ run: "r", milestones: [] }), [{ model: null, title: "Newest" }]);
+  const choices = watchChoices({ run: "r", milestones: [m("untrained", 0), m("stage_b", 1), m("stage_d1", 2), m("final", 3)] });
+  assert.deepEqual(choices.map((c) => c.title), ["Untrained", "Phase b", "Phase d1", "Newest"]);
+  assert.equal(choices[1].model, "run:r/01_stage_b");
+  assert.match(view, /watch\(p\.run, c\.model, c\.model \? c\.title : "newest model"\)/);
+  assert.ok(html.includes('id="drone-milestones"'));
+});
+
 test("watching a run: Start training switches to it, and the page holds the ladder, banner and counts", () => {
   assert.match(view, /if \(st\.progress && st\.progress\.running\) await watch\(st\.progress\.run\)/);
   assert.match(view, /await newSession\(\);\s*control\(\{ cmd: "play" \}\);/);
   for (const id of ["drone-watch", "drone-ladder", "drone-phase-text", "drone-banner", "drone-learner-attempts", "drone-watching",
     "drone-phase-success"]) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(html, /Watching the learner/);
-  assert.match(html, /flies a saved copy of the learner\. "Attempt" counts the learner's own training attempts, made in the background/);
+  assert.match(html, /flies a saved copy of the learner, with the same trial and error it practises with/);
+  assert.match(html, /"Attempt" counts the learner's own training attempts, made in the background at full speed/);
 });
 
 test("train a drone: the screen starts a run, polls it, stops it through the STOP route and then lists the new model", () => {

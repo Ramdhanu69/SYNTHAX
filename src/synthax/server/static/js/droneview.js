@@ -6,7 +6,7 @@
 import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView, newTrails, trailStep } from "./drone3d.js";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed,
-  newRate, rateStep, rateText, sessionRequest, speedLabel, statusLine, unlocked, watchDriver, watchView,
+  newRate, rateStep, rateText, sessionRequest, speedLabel, statusLine, unlocked, watchChoices, watchDriver, watchView,
 } from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
 import { RESTART_DELAY, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
@@ -34,7 +34,7 @@ export function startDrone(doc, win) {
     trails: newTrails(), // where the finished attempts flew (drone3d.js)
     rate: newRate(), // the playback rate really achieved
     duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
-    watch: null, progress: null, seen: null, ladderKey: "", bannerTimer: 0, bannerWaits: false, // watching a run
+    watch: null, progress: null, seen: null, ladderKey: "", choiceKey: "", bannerTimer: 0, bannerWaits: false, // watching a run
   };
   const TRAIN_POLL_MS = 1000;
   const TIMER_SLACK = 30; // ms: timers may fire a few ms early
@@ -87,8 +87,26 @@ export function startDrone(doc, win) {
     if (ms) st.bannerTimer = win.setTimeout(() => banner(""), ms);
   }
 
+  // The Watch row in the training block, rebuilt only when the run's saved models change.
+  function showChoices(p) {
+    const choices = watchChoices(p), key = `${p.run} ${choices.map((c) => c.model).join(" ")}`;
+    if (key === st.choiceKey) return;
+    st.choiceKey = key;
+    $("drone-milestones").replaceChildren(...choices.map((c) => {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.textContent = c.title;
+      b.dataset.model = c.model || "";
+      b.addEventListener("click", () => watch(p.run, c.model, c.model ? c.title : "newest model"));
+      return b;
+    }));
+  }
+
   function showWatch() {
     const p = st.progress;
+    for (const b of $("drone-milestones").children) {
+      b.setAttribute("aria-pressed", String(Boolean(st.watch) && p.run === st.watch.run && (st.watch.model || "") === b.dataset.model));
+    }
     const on = Boolean(st.watch && p && p.run === st.watch.run);
     $("drone-watch").hidden = !on;
     if (!on) return;
@@ -268,6 +286,7 @@ export function startDrone(doc, win) {
     $("drone-train-stop").hidden = !v.running;
     $("drone-train-stop").disabled = !v.canStop;
     $("drone-train-open").disabled = v.running;
+    showChoices(p);
   }
 
   async function pollTraining() {

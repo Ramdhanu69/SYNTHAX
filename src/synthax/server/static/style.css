@@ -276,6 +276,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 #drone-counter strong { font-size: 18px; }
 #drone-counter span { margin-left: 8px; color: #a9b4c6; }
 #drone-watch .watch-note { margin-top: 4px; font-size: 11.5px; color: #a9b4c6; }
+#drone-milestones { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; vertical-align: middle; }
+#drone-milestones button[aria-pressed="true"] { color: #fff; background: var(--accent-fill); border-color: var(--accent); }
 #drone-panel { width: 320px; overflow-y: auto; padding: 12px; border-left: 1px solid var(--line); background: var(--panel); }
 #drone-panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0 8px; }
 #drone-play { background: var(--accent-fill); border-color: var(--accent); color: #fff; }

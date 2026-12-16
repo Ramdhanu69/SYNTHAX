@@ -59,7 +59,7 @@
       <div id="drone-counter">
         <p><strong id="drone-learner-attempts">Attempt 0</strong> <span id="drone-watching">Watching attempt 1</span></p>
         <p id="drone-phase-success">Success in this phase -</p>
-        <p class="watch-note">The drone you see flies a saved copy of the learner. "Attempt" counts the learner's own training attempts, made in the background at full speed.</p>
+        <p class="watch-note">The drone you see flies a saved copy of the learner, with the same trial and error it practises with (a finished run's newest model flies without it). "Attempt" counts the learner's own training attempts, made in the background at full speed.</p>
       </div>
     </div>
   </section>
@@ -89,6 +89,7 @@
         <dt>Attempts</dt><dd id="drone-train-attempts">-</dd>
         <dt>Time left (estimate)</dt><dd id="drone-train-eta">-</dd>
       </dl>
+      <p class="watch-row">Watch <span id="drone-milestones" role="group" aria-label="Watch a saved model of this run"></span></p>
       <button id="drone-train-stop" type="button">Stop and keep what it learned</button>
     </section>
     <details id="drone-advanced">

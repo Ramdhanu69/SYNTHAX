@@ -152,6 +152,14 @@ export function watchView(p, frame, watch, attempt) {
   };
 }
 
+// The Watch row: the run's saved milestones as they exist, then its newest model (which the final one is).
+export function watchChoices(p) {
+  if (!p.run) return [];
+  const saved = (p.milestones || []).filter((m) => m.label !== "final")
+    .map((m) => ({ model: m.model, title: m.label === "untrained" ? "Untrained" : `Phase ${m.label.replace("stage_", "")}` }));
+  return [...saved, { model: null, title: "Newest" }];
+}
+
 // The banner's words when the run was promoted since the last look (`seen`: { run, number }), else "".
 export function unlocked(seen, p) {
   return seen && seen.run === p.run && seen.number && p.stage_number > seen.number ? `Phase ${p.stage} unlocked` : "";
