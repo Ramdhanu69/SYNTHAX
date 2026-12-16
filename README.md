@@ -32,9 +32,12 @@ was tuned after seeing them. Full tables: [docs/report.md](docs/report.md).
   random commands or a trained drone model (once one has been trained), in pseudo-3D with a flight readout;
   Keep trying (on for every pilot) starts the next flight on the next seed after each one ends.
 - **Train a drone**: on the Drone screen, trains the drone learner from nothing in phases (Quick try, Proper or
-  Long) with the phase ladder, the success in the current phase, attempts, time left and Stop; when it ends, the new
-  model is listed under Who flies? and becomes the pilot. The command line is an advanced option
-  ([docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md)).
+  Long) with the phase ladder, the success in the current phase, attempts, time left and Stop, and shows the learner
+  in the 3D view while it trains: attempt after attempt with their trails, a banner at each new phase, three speeds
+  and buttons for its untrained, phase and newest models. The 3D drone is a sample: it flies a saved copy of the
+  current policy, with the trial-and-error noise it practises with, while the real training attempts run headless in
+  the background (the counter shows their number). When a run ends its model is listed under Who flies?. The
+  command line is an advanced option ([docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md)).
 - **Custom**: a map editor (obstacles, start, goal, up to 4 extra bots), saved maps, and "Test it" with a path
   follower, a model or random.
 - **Train a bot**: trains a goal-only driver on a map or the junction (Quick try, Proper or Long) with a live

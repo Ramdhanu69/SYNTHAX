@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-16): submission-ready, tag `v1.0.4-submission` (earlier tags `v1.0-submission` to `v1.0.3-submission`)
+## Status (2026-12-16): submission-ready, tag `v1.0.5-submission` (earlier tags `v1.0-submission` to `v1.0.4-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -93,11 +93,24 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   current phase, attempts (curriculum episodes), time left (an estimate) and Stop and keep what it learned. The
   server launches `scripts/train_drone.py` as run kind `drone` (`/api/train/drone/start`, `/api/train/drone/progress`,
   stop through `/api/train/stop` and the run's STOP file; same one-run-at-a-time rule as the car; car runs start,
-  stop and report as before). When a run this page saw training ends with a model, Who flies? reloads, lists it
-  with its phase ("reached phase d1") and makes it the pilot, and the block says "Finished. Reached phase d1.".
+  stop and report as before). When a run this page saw training ends with a model, Who flies? reloads and lists it
+  with its phase ("reached phase d1"), and the block says "Finished. Reached phase d1."; the pilot is not switched
+  (a run stopped early exports a model that cannot take off yet; switching to it left the drone on the floor).
   Keep trying on the Drone screen now starts ticked for every pilot (autopilot, random, models); the Car screen
   keeps its per-driver default. App smoke run (real script, 108 s, then Stop): 133,376 steps, still in phase a,
   saved, exported and listed under Who flies?; no full training.
+- 13 watch it learn (2026-12-16): pressing Start training turns the Drone screen into "Watching the learner".
+  **The 3D drone is a sample of the current policy; the real training attempts run headless in the background**, and
+  the counter ("Attempt 1,257", from `progress.jsonl`) is theirs, not the screen's ("Watching attempt N"). The
+  watched drone flies the run's newest `latest.npz` (now rewritten every 16,384 steps) in the current phase's world,
+  with the exploration noise the learner practises with (`action_std` in the file): without it an early learner's
+  mean action never leaves the floor. A finished run's `latest.npz` has no noise. Over the view: the phase ladder,
+  a 2 s "Phase c unlocked" banner, success in the phase, trails of the last 40 attempts (green, red with a cross,
+  grey). Speed is Normal, Fast (4x) or Super fast (20x) with the rate measured (19x on the owner's laptop, also
+  while training). The training block has a Watch row (Untrained, Phase b ..., Newest); it exists for a run started
+  in this app session only. Early in a run the learner mostly stays on the floor (its own attempts were about 90%
+  timeouts from about 45 s to 3 minutes: it first learns that staying down cannot crash), and the screen shows
+  that. Browser check with a short real run and a stand-in run; no full training, and no trained drone is claimed.
 
 **Running or pending**
 - 12 drone learner: the full training (Train a drone, Long, on the Drone screen, or `docs/DRONE_TRAINING.md`), then its evaluation on seeds 60000 to 60099.
@@ -231,7 +244,9 @@ training runs, models and `worlds.json` results: do not touch it.
 - `evaljobs.py`: `EvalJobs`, `Job`, `parse_spec`, `run_episode`, `paired`, `exact_p`, `AutopilotModel` (the drone
   autopilot as the model `autopilot`).
 - `drone_session.py`: `DroneSession` (scene `drone`, `params` `{"scene"}`, seed = level seed), `drone_spec`,
-  `drone_driver`, `drone_frame`, `drone_status`.
+  `drone_driver`, `drone_frame`, `drone_status`; `FollowRun` (`model:run:<run>` and `model:run:<run>/NN_label`: the
+  model and the phase's world at every reset, `Waiting` before the first `latest.npz`, `Practising` when the file
+  carries `action_std`).
 - `training.py`: `TrainLauncher` (one subprocess at a time: `scripts/train_junction.py`, `scripts/train_goal.py`
   with `goal_request`'s whitelisted keys into `runs/app-<map slug>-<YYYYmmdd-HHMMSS>`, or `scripts/train_drone.py`
   (`start_drone`, `drone_request`: `total_timesteps`, `seed`) into `runs/app-drone-<YYYYmmdd-HHMMSS>` with
@@ -263,7 +278,8 @@ training runs, models and `worlds.json` results: do not touch it.
 - `scripts/benchmark_drone.py`: drone env steps per second, one env and SubprocVecEnv workers.
 - `scripts/train_drone.py`: drone learner training (`train_goal.py`'s files and STOP, plus `--max-hours`,
   `--start-stage`, `--init-from`, `--models-dir`), export to `models/<run>.npz` and `<run>.json` (`env_id`, `obs_dim`, `seed`,
-  `steps`, `stage`, `stage_success`, `start_stage`, `init_from`). Plan: `docs/DRONE_TRAINING.md`.
+  `steps`, `stage`, `stage_success`, `start_stage`, `init_from`). `latest.npz` is rewritten every 16,384 steps and
+  at checkpoints; it and the milestones carry `action_std` until the run ends. Plan: `docs/DRONE_TRAINING.md`.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
 - `custom_maps/`: saved custom maps (contents git-ignored by its own `.gitignore`).
@@ -458,6 +474,7 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 - `model:run:<run>` follows a training run: at every reset the newest `runs/<run>/latest.npz` is loaded, so a run that
   is still training improves between attempts. The run id is checked against the run folders (no path is built from
   it), only `latest.npz` is read, and a bad id or a run with no `latest.npz` yet is refused in plain words.
+  On the drone a run with no `latest.npz` yet is accepted and waits (nothing flies) until it appears.
 - Extra bots with a `model:` driver get their policy from the session at every reset; a model error stops that bot
   only (its status says so). Frames list them in `bots` (`id`, `driver`, `status`, `active`) and carry `driver` on
   their `vehicles` and `objects` entries.
@@ -503,7 +520,7 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 | GET `/api/train/progress` | the goal run's summary (`train/progress.py`), or `{"run": null}` |
 | GET `/api/train/milestones` | the run's milestones as `run:` model ids, `latest`, and the journey's `scene`, `seed` 50000, `params` |
 | POST `/api/train/drone/start` | start a drone run (`train_drone.py`): `total_timesteps` (10,000 to 20,000,000, default 900,000), `seed`; 202 |
-| GET `/api/train/drone/progress` | the drone run's summary (`train/progress.py`, kind `drone`) with `running`, `stopping`, `returncode`, `phases`, `model` (`npz:<run>` once ended and exported) and `reached` (its stage), or `{"run": null}` |
+| GET `/api/train/drone/progress` | the drone run's summary (`train/progress.py`, kind `drone`) with `running`, `stopping`, `returncode`, `phases`, `milestones` (as `run:<run>/NN_label`), `model` (`npz:<run>` once ended and exported) and `reached` (its stage), or `{"run": null}` |
 | POST `/api/train/stop` | stop: a goal or drone run at its next check by its STOP file, others at once |
 
 The `/api/train/*` routes answer 403 unless training is on: on in `python -m synthax.app` unless `--no-train`, off in
@@ -535,14 +552,16 @@ labels and a caption, and play) and `compare-done` (both sides finished). `style
 shell), `shell.js` (DOM glue: screens, home tiles, settings, the Car console, the Bots panel),
 `drone3d.js` (the drone in pseudo-3D: floating boxes with undersides, the drone with arms and spinning rotor discs and
 a floor shadow, the path as a glowing ribbon, the goal ring, see-through tunnel walls, height ticks on pillars, floor
-grid; the drone's chase, cockpit, top-down and free cameras; at most 1200 items), `droneconsole.js` (scene cards, Who
+grid; the drone's chase, cockpit, top-down and free cameras (chase and top-down follow without the car's look-ahead,
+in playback time); the trails of finished attempts (40 kept, 60 points each); at most 1200 items), `droneconsole.js`
+(the watching words and Watch row choices, the measured playback rate; scene cards, Who
 flies? options (`isDroneModel`: a model whose sidecar record says `Synthax-Drone-v0` and its `obs_dim`, labelled
 with the phase it reached), seed parsing, speeds, session request, status line with what comes next, readout,
 Train a drone's durations, request, phase ladder and training block words), `droneview.js` (DOM of `#/drone`: its
 own session and stream, controls, cameras, Keep trying through `keeptrying.js` with its own switch `#drone-keep`,
 on for every pilot, and line `#drone-tries` (next seed, then play), the Train a drone dialog and training block
-polled every second while the screen shows, the finished run's model made the pilot, drawing loop while the screen
-shows),
+polled every second while the screen shows, watching the learner (`watch`: the run's driver, the overlay
+`#drone-watch`, the Watch row), drawing loop while the screen shows),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
 plain words; the route is drawn only while the Route tool is in use, a waypoint is selected or has an error),
@@ -582,7 +601,8 @@ changes; Auto quality drops effects first, then 720p.
 - `.npz`: entries `manifest` (JSON text), `activation` (`tanh`|`relu`), `w0,b0 ... w{n-1},b{n-1}`; 1 to 16 layers, `w_i`
   shaped (inputs, outputs), last layer linear, output clipped to the bounds.
 - Manifest keys, exactly: `name`, `env_id`, `source`, `obs_dim`, `action_dim`, `action_low`, `action_high`, `obs_norm`
-  (null or `{mean, std, clip}`), `created` (ISO 8601).
+  (null or `{mean, std, clip}`), `created` (ISO 8601). Optional `action_std` (the training's exploration noise,
+  used only when a drone run is watched; `act` ignores it).
 - Adapter: subclass `ModelAdapter`, set `metadata` and `action_dim`, implement `act(obs)` and optionally `reset()`. A
   factory is `(env, seed) -> adapter`.
 - Registry ids: `oracle`, `random`, `zero`, `policy-file`, `npz:<stem>` (stem `[A-Za-z0-9_-]{1,64}`). Compatibility
@@ -814,6 +834,9 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
   shipped scenes; a model is offered on the Drone screen only by its sidecar; the training screen stays car only.
 - Drone training in the app (13): progress lives on the Drone screen, not on `#/train`, and uses its own routes, so
   the car's training screen, status and progress are unchanged; Keep trying is on for every drone pilot.
+- Watching (13 watch it learn): the viewer flies the learner as it practises, noise included, because that is what
+  the learner does and what its success figure counts; the world changes only between attempts. Sitting is not cut
+  short or hidden.
 - Drone (04): a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
   with an inner rate loop rather than four motor forces.
 - Keep trying is a client loop over the existing `seed` and `play` commands, not a server feature; following a run
@@ -821,4 +844,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-16, after 13 drone training in the app (tag v1.0.4-submission is before it).
+Last updated: 2026-12-16, after 13 watch it learn (tag v1.0.5-submission).

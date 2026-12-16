@@ -33,6 +33,26 @@ to a box minus its 0.17 m half diagonal, the body clearance on seed 60019 is 0.4
 (`field_dense`) and 0.21 m (`tunnel`). Seed 60090 also qualifies in all three. Many tunnel seeds pass much closer
 (the smallest is 0.05 m), which looks like a near miss on screen; seed 60000 gives 0.19, 0.25 and 0.18 m.
 
+## Faculty demo: watch the drone learn (about 3 minutes)
+
+Start the app, open **Drone bot**, close other programs. The drone in the 3D view is a saved copy of the learner,
+flown for you to watch; the real training attempts run in the background and the big counter is theirs. Times are
+from one laptop and vary; a new phase takes about 3 to 5 minutes, so press Start a few minutes before you begin if
+you want the unlock inside the talk.
+
+| Min | Do | On screen | Say |
+| --- | --- | --- | --- |
+| 0:00 | **Train a drone**, **Quick try**, start. | "Learning from nothing: waiting for its first checkpoint" for about half a minute, then "Watching the learner". | "Nothing about flying is programmed: it reads numbers from its sensors and sets the motors." |
+| 0:30 | Nothing; it retries by itself. | It flails, drops and hits the wall; red trails with crosses. | "Each crash is feedback. The counter is how many attempts it has really made." |
+| 1:00 | Speed: **Super fast**. | It mostly stays on the floor; grey trails. | "First it learns that staying down cannot crash. That is real; it gets past it by itself." |
+| 2:30 on | Nothing. | The banner "Phase b unlocked" and, at the next attempt, a far goal. | "It reached the near goal often enough, so the world gets harder." |
+| then | Speed: **Normal**. Under **Watch**: **Untrained**, then **Newest**. | The untrained drone flails and crashes; after the unlock, the newest one flies. | "The same drone before and after a few minutes of practice. It still fails often: this is a short run, not a finished pilot." |
+
+- No unlock yet: keep talking over the trails; **Newest** may still mostly stay on the floor.
+- Do not press **Stop** early in the talk: a run stopped in its first minutes leaves a model that cannot take off.
+- To show a clean flight whatever training does: pick **Autopilot** under Pilot, and say it is scripted, not learned.
+- The **Watch** row is there only for a run started in this session of the app.
+
 ## If something fails live
 1. Restart the app from the shortcut; settings reset on each start and that is fine.
 2. Window does not open: `python -m synthax.app --no-window`, open the printed address in Edge or Chrome.

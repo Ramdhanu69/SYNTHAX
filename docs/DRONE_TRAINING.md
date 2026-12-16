@@ -29,12 +29,13 @@ flies from point to point in open space by itself. ("Phase" in the app and "stag
 
    The times are estimates from the measured speed below; phases with obstacles may run a little slower.
 3. While it trains, the Drone screen shows the phase ladder (a, b, c, d1, d2, d3, e, f, the current one marked),
-   the success rate in the current phase, the number of attempts and the time left (an estimate). You can keep
-   flying the drone meanwhile.
+   the success rate in the current phase, the number of attempts and the time left (an estimate), and the 3D view
+   watches the learner: a saved copy of it flies attempt after attempt. Pick another pilot under **Who flies?** to
+   fly something else meanwhile.
 4. **Stop and keep what it learned** ends it cleanly at any time: it saves and exports the best model first.
-5. When it ends, the screen says what was reached ("Finished. Reached phase d1."), the new model appears under
-   **Who flies?** with its phase and becomes the pilot, and Keep trying flies it seed after seed. No restart is
-   needed. A partial result is a valid result.
+5. When it ends, the screen says what was reached ("Finished. Reached phase d1.") and the new model appears under
+   **Who flies?** with its phase. No restart is needed. A partial result is a valid result; a run stopped in its
+   first minutes gives a model that cannot take off yet.
 
 Only one training run (car or drone) runs at a time. The run's files are in `runs/app-drone-<date>-<time>/` and
 the model is `models/app-drone-<date>-<time>.npz` with its `.json`. To continue an app run for longer, or to train
