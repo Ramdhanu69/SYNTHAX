@@ -5,7 +5,8 @@
 // the floor below). Cameras: chase, cockpit, bird's-eye (top-down) and free orbit. Pure, no DOM.
 
 import { LAYER, boxFootprint, circleFootprint, elevatedBox, groundPoly, sortItems } from "./drawlist.js";
-import { horizonY, makeCamera, orbitCamera, projectPolygon, projectSegment, scaleAt, toCamera } from "./projection.js";
+import { horizonY, makeCamera, orbitCamera, project, projectPolygon, projectSegment, scaleAt, toCamera } from "./projection.js";
+import { outcomeOf } from "./keeptrying.js";
 import { applyFog, lightFactor, shade } from "./look.js";
 import { renderView } from "./renderer.js";
 
@@ -16,7 +17,12 @@ export const DRONE_LOOK = {
   pillar: "#8a93a6", wall: "#a3875f", block: "#b0705a", ring: "#e0a83c", tunnel: "#6f8fb3", tick: "#e8edf5", edge: "#0b0f16",
   path: "#4fd1ff", goal: "#7dff9a", pad: "#24553a",
   body: "#e3e8f0", canopy: "#c7a6ff", arm: "#4a5263", front: "#ff8a4c", back: "#d6ddea", blade: "#f4f7fb", shadow: "#000000",
+  trail: { success: "#4ade80", collision: "#ff5d5d", timeout: "#9aa4b5" },
 };
+
+export const TRAIL_COUNT = 40; // finished attempts kept
+export const TRAIL_POINTS = 60; // most points of one trail
+const TRAIL_CHUNK = 10; // segments per drawn line, so 40 trails stay far inside the item cap
 
 export const DRONE_ITEM_CAP = 1200;
 export const TUNNEL_ALPHA = 0.3;
@@ -173,6 +179,56 @@ export function goalItems(cam, goal, look, segments = 24) {
   return items.filter(Boolean);
 }
 
+export const newTrails = (key = "") => ({ key, seed: null, step: 0, points: [], filed: false, list: [] });
+
+const thin = (points) => points.length <= TRAIL_POINTS ? points
+  : Array.from({ length: TRAIL_POINTS }, (_, i) => points[Math.round((i * (points.length - 1)) / (TRAIL_POINTS - 1))]);
+
+// One frame into the trails: the attempt being flown is collected and, when it ends, filed with how
+// it ended. Another pilot, scene or phase is another world, so its trails start empty.
+export function trailStep(trails, frame) {
+  const key = `${frame.driver} ${frame.scene} ${frame.stage}`;
+  const t = key === trails.key ? trails : newTrails(key);
+  if (frame.waiting) return t;
+  const fresh = frame.seed !== t.seed || frame.step < t.step;
+  if (!fresh && (t.filed || frame.step === t.step)) return t;
+  const points = [...(fresh ? [] : t.points), frame.drone.position];
+  const outcome = outcomeOf(frame);
+  const list = outcome && points.length > 1 ? [...t.list, { points: thin(points), outcome }].slice(-TRAIL_COUNT) : t.list;
+  return { key, seed: frame.seed, step: frame.step, points, filed: Boolean(outcome), list };
+}
+
+// The finished attempts' flights, older ones fainter (all alike with reduced motion), and a cross
+// where one crashed.
+export function trailItems(cam, list, look, reduced = false) {
+  const items = [];
+  list.forEach(({ points, outcome }, i) => {
+    const age = list.length - 1 - i;
+    const style = { stroke: look.trail[outcome], width: 2, alpha: reduced ? 0.6 : 0.8 - (0.65 * age) / (TRAIL_COUNT - 1) };
+    let line = null;
+    const flush = () => {
+      if (line) items.push({ kind: "line", layer: LAYER.SOLID, depth: line.depth / line.count, order: 0, pts: line.pts, ...style });
+      line = null;
+    };
+    for (let k = 0; k + 1 < points.length; k++) {
+      const seg = projectSegment(cam, points[k], points[k + 1]);
+      const joins = seg && line && line.count < TRAIL_CHUNK && seg.pts[0].join() === line.pts.at(-1).join();
+      if (!joins) flush();
+      if (!seg) continue;
+      line ??= { pts: [seg.pts[0]], depth: 0, count: 0 };
+      line.pts.push(seg.pts[1]);
+      line.depth += seg.depth;
+      line.count += 1;
+    }
+    flush();
+    const at = outcome === "collision" && project(cam, points.at(-1));
+    if (!at) return;
+    const [x, y, depth] = at, r = Math.min(12, Math.max(4, 0.08 * scaleAt(cam, depth)));
+    for (const s of [1, -1]) items.push({ kind: "line", layer: LAYER.SOLID, depth, order: 0.1, pts: [[x - r, y - s * r], [x + r, y + s * r]], ...style, width: 3 });
+  });
+  return items;
+}
+
 // Keep the `cap` nearest items, in their order.
 export function capItems(items, cap = DRONE_ITEM_CAP) {
   if (items.length <= cap) return items;
@@ -181,11 +237,12 @@ export function capItems(items, cap = DRONE_ITEM_CAP) {
 }
 
 // The whole picture of a frame through a camera, fogged, sorted and capped.
-export function buildDroneItems(cam, frame, look, tier, t = 0) {
+export function buildDroneItems(cam, frame, look, tier, t = 0, trails = [], reduced = false) {
   const items = [
     ...floorItems(cam, frame.arena, look),
     ...frame.boxes.flatMap((b) => boxItems(cam, b, look)),
     ...pathItems(cam, frame.path, look),
+    ...trailItems(cam, trails, look, reduced),
     ...goalItems(cam, frame.goal, look),
     ...droneItems(cam, frame.drone, look, t, tier.sides),
   ];
@@ -247,8 +304,8 @@ export function droneCamera(kind, drone, follow, free, width, height, boxes = []
 }
 
 // Paint one viewport ({ x, y, width, height }) of a frame through a camera.
-export function drawDroneView(ctx, vp, cam, frame, look, tier, t = 0) {
-  const items = buildDroneItems(cam, frame, look, tier, t);
+export function drawDroneView(ctx, vp, cam, frame, look, tier, t = 0, trails = [], reduced = false) {
+  const items = buildDroneItems(cam, frame, look, tier, t, trails, reduced);
   renderView(ctx, { ...vp, horizon: horizonY(cam), sky: look.sky, glow: look.skyGlow, ground: look.horizonGround }, items, tier);
   return items.length;
 }

@@ -3,7 +3,7 @@
 // drone (its dialog, then the training block while it runs). DOM glue; the logic lives in
 // droneconsole.js and drone3d.js. startDrone returns the screen's enter and leave.
 
-import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView } from "./drone3d.js";
+import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView, newTrails, trailStep } from "./drone3d.js";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed,
   sessionRequest, speedLabel, statusLine, unlocked, watchDriver, watchView,
@@ -31,6 +31,7 @@ export function startDrone(doc, win) {
     active: false, raf: 0, last: 0, dirty: true, drew: false, follow: makeFollow(), mode: "chase", free: null, drag: null,
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
     loop: newLoop(true), loopDriver: null, timer: 0, // Keep trying (keeptrying.js): on for every pilot here
+    trails: newTrails(), // where the finished attempts flew (drone3d.js)
     duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
     watch: null, progress: null, seen: null, ladderKey: "", bannerTimer: 0, bannerWaits: false, // watching a run
   };
@@ -61,6 +62,7 @@ export function startDrone(doc, win) {
       st.loopDriver = frame.driver;
       st.loop = newLoop(true);
     }
+    st.trails = trailStep(st.trails, frame);
     keepTrying(observe(st.loop, frame, Date.now()));
     const hud = hudText(frame);
     $("drone-alt").textContent = hud.altitude;
@@ -417,7 +419,7 @@ export function startDrone(doc, win) {
       if (resized || st.dirty || moving) {
         const vp = { x: 0, y: 0, width: canvas.width, height: canvas.height };
         const cam = droneCamera(st.mode, d, st.follow, st.free, vp.width, vp.height, frame.boxes);
-        drawDroneView(ctx, vp, cam, frame, DRONE_LOOK, st.quality.effects, st.spin);
+        drawDroneView(ctx, vp, cam, frame, DRONE_LOOK, st.quality.effects, st.spin, st.trails.list, reduced);
         st.dirty = false;
         st.drew = true;
       }

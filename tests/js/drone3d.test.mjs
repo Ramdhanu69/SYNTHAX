@@ -6,8 +6,8 @@ import { LAYER, elevatedBox, boxFootprint } from "../../src/synthax/server/stati
 import { TIERS } from "../../src/synthax/server/static/js/renderer.js";
 import { followTarget } from "../../src/synthax/server/static/js/camera.js";
 import {
-  CAMERA_FLOOR, DRONE_ITEM_CAP, DRONE_LOOK, TUNNEL_ALPHA, boxItems, buildDroneItems, capItems, droneCamera, droneItems, floorItems,
-  goalItems, pathItems, pullOutOfBoxes, rotate, rotation,
+  CAMERA_FLOOR, DRONE_ITEM_CAP, DRONE_LOOK, TRAIL_COUNT, TRAIL_POINTS, TUNNEL_ALPHA, boxItems, buildDroneItems, capItems,
+  droneCamera, droneItems, floorItems, goalItems, newTrails, pathItems, pullOutOfBoxes, rotate, rotation, trailItems, trailStep,
 } from "../../src/synthax/server/static/js/drone3d.js";
 
 // Two autopilot flights as the server sends them: a dense obstacle field and a tunnel.
@@ -149,6 +149,51 @@ test("the build is sorted, capped, and keeps the nearest items", () => {
   const many = { ...frame, boxes: Array.from({ length: 120 }, (_, i) => ({ id: `p${i}`, kind: "pillar", center: [1 + (i % 15), 1 + Math.floor(i / 15) * 0.9], half: [0.2, 0.2], z0: 0, z1: 3 })) };
   const built = buildDroneItems(above(), many, DRONE_LOOK, TIERS.high, 0);
   assert.ok(built.length > 500 && built.length <= DRONE_ITEM_CAP, `${built.length} items`);
+});
+
+const flying = (seed, step, extra = {}) => ({
+  driver: "model:run:r", scene: "field_easy", stage: "a", seed, step, done: false,
+  drone: { position: [2 + step * 0.01, 4, 1] }, hud: {}, ...extra,
+});
+const fly = (trails, seed, steps, hud = {}) => {
+  for (let step = 0; step <= steps; step++) trails = trailStep(trails, flying(seed, step, step === steps ? { done: true, hud } : {}));
+  return trails;
+};
+
+test("trails: one per finished attempt with how it ended, at most 60 points and the last 40", () => {
+  let t = fly(newTrails(), 1, 200, { success: true });
+  t = trailStep(t, flying(1, 200, { done: true, hud: { success: true } })); // the end frame again
+  t = fly(t, 2, 5, { collided_with: "floor" });
+  t = fly(t, 3, 100);
+  assert.deepEqual(t.list.map((x) => x.outcome), ["success", "collision", "timeout"]);
+  assert.deepEqual(t.list.map((x) => x.points.length), [TRAIL_POINTS, 6, TRAIL_POINTS]);
+  assert.deepEqual([t.list[0].points[0], t.list[0].points.at(-1)], [[2, 4, 1], [4, 4, 1]]); // both ends kept
+  assert.equal(trailStep(t, flying(2, 5, { done: true })).list.length, 3); // a late frame of an earlier attempt adds nothing
+  assert.equal(trailStep(t, { ...flying(4, 0), waiting: true }).list.length, 3);
+  for (let seed = 4; seed < 60; seed++) t = fly(t, seed, 2);
+  assert.equal(t.list.length, TRAIL_COUNT);
+  // The same seed restarted is a new attempt; another phase's world starts with no trails.
+  assert.equal(fly(t, 59, 2).points.length, 3);
+  assert.equal(trailStep(t, flying(60, 0, { stage: "b" })).list.length, 0);
+});
+
+test("trails: green, red with a cross, grey; older ones fade, or not at all with reduced motion", () => {
+  const points = Array.from({ length: TRAIL_POINTS }, (_, i) => [6 + i * 0.05, 4, 1]);
+  const list = ["success", "collision", "timeout"].map((outcome) => ({ points, outcome }));
+  const items = trailItems(above(), list, DRONE_LOOK);
+  const of = (outcome) => items.filter((it) => it.stroke === DRONE_LOOK.trail[outcome]);
+  assert.equal(of("success").length, 6); // 59 segments in lines of 10
+  assert.equal(of("timeout").length, 6);
+  assert.equal(of("collision").length, 8); // and the two strokes of the cross
+  assert.equal(of("success")[0].pts.length, 11);
+  assert.ok(of("success")[0].alpha < of("collision")[0].alpha && of("collision")[0].alpha < of("timeout")[0].alpha);
+  const still = trailItems(above(), list, DRONE_LOOK, true);
+  assert.equal(new Set(still.map((it) => it.alpha)).size, 1);
+  // A full set stays well inside the cap, and the view draws it.
+  const full = Array.from({ length: TRAIL_COUNT }, () => ({ points, outcome: "collision" }));
+  assert.ok(trailItems(above(), full, DRONE_LOOK).length <= DRONE_ITEM_CAP / 3);
+  const bare = buildDroneItems(above(), FRAMES.field, DRONE_LOOK, TIERS.high, 0).length;
+  assert.equal(buildDroneItems(above(), FRAMES.field, DRONE_LOOK, TIERS.high, 0, list).length, Math.min(DRONE_ITEM_CAP, bare + items.length));
 });
 
 const MEDIAN_MS = 8, BUILDS = 200;
