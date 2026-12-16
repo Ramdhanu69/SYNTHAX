@@ -133,7 +133,8 @@ def test_stop_while_a_drone_run_starts_up_ends_it_now(tmp_path):
 def test_off_by_default(tmp_path):
     server = Live(scenes_dir="scenes", models_dir=tmp_path / "m")
     try:
-        assert server.call("POST", "/api/train/drone/start", {})[0] == 403
+        # No body: the 403 comes before the body is read, and an unread body can abort the connection on Windows.
+        assert server.call("POST", "/api/train/drone/start")[0] == 403
         assert server.call("GET", "/api/train/drone/progress")[0] == 403
     finally:
         server.close()

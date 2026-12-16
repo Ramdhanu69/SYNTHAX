@@ -30,7 +30,11 @@ was tuned after seeing them. Full tables: [docs/report.md](docs/report.md).
   status line, and Advanced panels for models, batch evaluation and A/B comparison.
 - **Drone bot**: a quadrotor in three scenes (easy field, dense field, tunnel) flown by a scripted autopilot,
   random commands or a trained drone model (once one has been trained), in pseudo-3D with a flight readout;
-  Keep trying starts the next flight on the next seed after each one ends.
+  Keep trying (on for every pilot) starts the next flight on the next seed after each one ends.
+- **Train a drone**: on the Drone screen, trains the drone learner from nothing in phases (Quick try, Proper or
+  Long) with the phase ladder, the success in the current phase, attempts, time left and Stop; when it ends, the new
+  model is listed under Who flies? and becomes the pilot. The command line is an advanced option
+  ([docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md)).
 - **Custom**: a map editor (obstacles, start, goal, up to 4 extra bots), saved maps, and "Test it" with a path
   follower, a model or random.
 - **Train a bot**: trains a goal-only driver on a map or the junction (Quick try, Proper or Long) with a live
@@ -91,14 +95,14 @@ A desktop shortcut can be made by pointing a shortcut at the Python of that envi
 | Scripted junction oracle, same seeds | 100% | uses privileged state |
 | Drone autopilot, three scenes | 100 of 100 on each | scripted, seeds 60000 to 60099 |
 | Drone, random commands | crashes 100 of 100 | |
-| Learned drone: trained in phases | not trained yet; plan and result in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md) | see Limitations |
+| Learned drone: trained in phases | not trained yet; train it from the Drone screen (Train a drone); plan in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md) | see Limitations |
 
 The learned drone starts knowing nothing and sees only its range rays, the goal's direction and distance and its
 own motion, never the autopilot's path. It is trained with PPO in phases (empty arena with a close goal, the full
 distance, random goal heights, then a third, two thirds and all of the easy field, the dense field, the tunnel)
 and moves on only after passing the phase before. Only a 3-minute smoke run has been done so far: it passed the
 three empty-arena phases and reached the first obstacle phase. The full training is a few hours on this laptop
-and has not been run; it may well stop short of the dense field or the tunnel, and that would be reported as it
+(Train a drone, Long, on the Drone screen) and has not been run; it may well stop short of the dense field or the tunnel, and that would be reported as it
 is.
 
 The goal-only learner sees no route: only its lidar, the goal direction and its own motion, and it outputs steer
@@ -138,8 +142,8 @@ goal-only and drone numbers: `scripts/evaluate_goal.py` and `scripts/evaluate_dr
 - The goal-only learner was trained on one map (and one junction), with a single training seed each; it does not
   generalise across maps.
 - HRP was a mild test world: both groups scored about as well in HRP as in D, so it tests robustness weakly.
-- The drone autopilot is scripted. The drone learner has had only a 3-minute smoke run; its full training is
-  described in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md) and has not been run.
+- The drone autopilot is scripted. The drone learner has had only short smoke runs; its full training (from the
+  app, or the commands in [docs/DRONE_TRAINING.md](docs/DRONE_TRAINING.md)) has not been run.
 - The car is a 2D physics model (bicycle-style steering and tyre forces on a plane), not a full vehicle simulator.
 - Model A seed 0 was the tuned configuration, which favours Model A slightly.
 

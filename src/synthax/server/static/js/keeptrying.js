@@ -9,7 +9,8 @@
 export const RESTART_DELAY = 1500; // ms the end banner stays before the next attempt
 export const MAX_SEED = 2 ** 31 - 1;
 
-// On for a learner (a trained model or a blank bot); off for the expert and the other drivers.
+// The Car screen's default: on for a learner (a trained model or a blank bot); off for the expert and
+// the other drivers. The Drone screen starts it on for every pilot.
 export function defaultOn(driver) {
   return driver === "blank" || (typeof driver === "string" && driver.startsWith("model:"));
 }

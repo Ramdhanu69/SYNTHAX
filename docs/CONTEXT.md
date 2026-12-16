@@ -9,7 +9,7 @@ parameters) against Model B (same, domain randomization). On top: a data-only sc
 and a live local dashboard in the browser. The engine is the product; the dashboard is an optional layer. See
 `SYNOPSIS.md`.
 
-## Status (2026-12-15): submission-ready, tag `v1.0.4-submission` (earlier tags `v1.0-submission` to `v1.0.3-submission`)
+## Status (2026-12-16): submission-ready, tag `v1.0.4-submission` (earlier tags `v1.0-submission` to `v1.0.3-submission`)
 **Done**
 - Phases 1 to 4: engine, `SynthaxEnv` and oracle, domain randomization, Model A. Held-out success 808/1000 = 80.8%
   (target 90% not met; accepted by the owner). `docs/model_a.md`.
@@ -86,9 +86,21 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   tally, as on the Car screen). The training screen stays car only (adding the drone there was more than a small
   change). 3-minute smoke run (seed 0, 4 workers): a -> b -> c -> d1 in 278,528 steps, with a hover phase (up to
   92% timeouts) between about 50,000 and 150,000 steps that it left by itself; the reward was not changed.
+- 13 drone training in the app (2026-12-16): the app is now the way to train the drone (the commands stay as an
+  advanced option). The Drone screen has **Train a drone** (dialog: Quick try about 10 minutes = 900,000 steps,
+  Proper about 1 hour = 5,500,000, Long a few hours = 15,000,000; estimates from the measured 1,550 steps/s) and,
+  while a run is known, a training block: the phase ladder a to f with the current one marked, success in the
+  current phase, attempts (curriculum episodes), time left (an estimate) and Stop and keep what it learned. The
+  server launches `scripts/train_drone.py` as run kind `drone` (`/api/train/drone/start`, `/api/train/drone/progress`,
+  stop through `/api/train/stop` and the run's STOP file; same one-run-at-a-time rule as the car; car runs start,
+  stop and report as before). When a run this page saw training ends with a model, Who flies? reloads, lists it
+  with its phase ("reached phase d1") and makes it the pilot, and the block says "Finished. Reached phase d1.".
+  Keep trying on the Drone screen now starts ticked for every pilot (autopilot, random, models); the Car screen
+  keeps its per-driver default. App smoke run (real script, 108 s, then Stop): 133,376 steps, still in phase a,
+  saved, exported and listed under Who flies?; no full training.
 
 **Running or pending**
-- 12 drone learner: the full training (`docs/DRONE_TRAINING.md`), then its evaluation on seeds 60000 to 60099.
+- 12 drone learner: the full training (Train a drone, Long, on the Drone screen, or `docs/DRONE_TRAINING.md`), then its evaluation on seeds 60000 to 60099.
 - 03a full trainings of the goal-only learner on Narrow gap and the junction (commands under "How to run"), or from
   the app's Train a bot.
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
@@ -104,7 +116,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
 5. 05 Phase 5 verdict, README, demo script (`docs/DEMO.md`), `scripts/final_check.py` (all checks and `pytest -q`
    passed on 2026-12-06): done. Freeze on 13 December.
 
-**Next ideas (not done)**: the drone on the training screen; a learner that generalises across maps; training several learners
+**Next ideas (not done)**: a learner that generalises across maps; training several learners
 together; Stage 7C.
 
 ## Frozen zone (lifted 2026-12-05)
@@ -220,9 +232,11 @@ training runs, models and `worlds.json` results: do not touch it.
   autopilot as the model `autopilot`).
 - `drone_session.py`: `DroneSession` (scene `drone`, `params` `{"scene"}`, seed = level seed), `drone_spec`,
   `drone_driver`, `drone_frame`, `drone_status`.
-- `training.py`: `TrainLauncher` (one subprocess at a time: `scripts/train_junction.py`, or `scripts/train_goal.py`
-  with `goal_request`'s whitelisted keys into `runs/app-<map slug>-<YYYYmmdd-HHMMSS>`; a goal run stops by its STOP
-  file), `goal_request`, `run_name`.
+- `training.py`: `TrainLauncher` (one subprocess at a time: `scripts/train_junction.py`, `scripts/train_goal.py`
+  with `goal_request`'s whitelisted keys into `runs/app-<map slug>-<YYYYmmdd-HHMMSS>`, or `scripts/train_drone.py`
+  (`start_drone`, `drone_request`: `total_timesteps`, `seed`) into `runs/app-drone-<YYYYmmdd-HHMMSS>` with
+  `--models-dir` the server's models folder; goal and drone runs stop by their STOP file, a drone run still starting
+  up (no run folder yet) is ended at once), `goal_request`, `drone_request`, `run_name`.
 - `static/`: the browser client (see "Client modules").
 
 ### Other folders
@@ -248,7 +262,7 @@ training runs, models and `worlds.json` results: do not touch it.
   d1, d2).
 - `scripts/benchmark_drone.py`: drone env steps per second, one env and SubprocVecEnv workers.
 - `scripts/train_drone.py`: drone learner training (`train_goal.py`'s files and STOP, plus `--max-hours`,
-  `--start-stage`, `--init-from`), export to `models/<run>.npz` and `<run>.json` (`env_id`, `obs_dim`, `seed`,
+  `--start-stage`, `--init-from`, `--models-dir`), export to `models/<run>.npz` and `<run>.json` (`env_id`, `obs_dim`, `seed`,
   `steps`, `stage`, `stage_success`, `start_stage`, `init_from`). Plan: `docs/DRONE_TRAINING.md`.
 - `scenes/`: `corridor.json`, `two_rooms.json`, `level_seed_7.json`, `demo/demo_playlist.json`.
 - `models/`: local `.npz` models and uploads (contents git-ignored).
@@ -488,7 +502,9 @@ actors) and `JunctionOracle` (car; phases approach, wait, go) read privileged st
 | GET `/api/train/status`, `/api/train/log` | status (`run`, `kind`, `map_name`, `running`, `stopping`, `returncode`) and log tail |
 | GET `/api/train/progress` | the goal run's summary (`train/progress.py`), or `{"run": null}` |
 | GET `/api/train/milestones` | the run's milestones as `run:` model ids, `latest`, and the journey's `scene`, `seed` 50000, `params` |
-| POST `/api/train/stop` | stop: a goal run at its next check by its STOP file, others at once |
+| POST `/api/train/drone/start` | start a drone run (`train_drone.py`): `total_timesteps` (10,000 to 20,000,000, default 900,000), `seed`; 202 |
+| GET `/api/train/drone/progress` | the drone run's summary (`train/progress.py`, kind `drone`) with `running`, `stopping`, `returncode`, `phases`, `model` (`npz:<run>` once ended and exported) and `reached` (its stage), or `{"run": null}` |
+| POST `/api/train/stop` | stop: a goal or drone run at its next check by its STOP file, others at once |
 
 The `/api/train/*` routes answer 403 unless training is on: on in `python -m synthax.app` unless `--no-train`, off in
 `python -m synthax.server` unless `--allow-train`.
@@ -521,9 +537,11 @@ shell), `shell.js` (DOM glue: screens, home tiles, settings, the Car console, th
 a floor shadow, the path as a glowing ribbon, the goal ring, see-through tunnel walls, height ticks on pillars, floor
 grid; the drone's chase, cockpit, top-down and free cameras; at most 1200 items), `droneconsole.js` (scene cards, Who
 flies? options (`isDroneModel`: a model whose sidecar record says `Synthax-Drone-v0` and its `obs_dim`, labelled
-with the stage it reached), seed parsing, speeds, session request, status line with what comes next, readout),
-`droneview.js` (DOM of `#/drone`: its own session and stream, controls, cameras, Keep trying through `keeptrying.js`
-with its own switch `#drone-keep` and line `#drone-tries` (next seed, then play), drawing loop while the screen
+with the phase it reached), seed parsing, speeds, session request, status line with what comes next, readout,
+Train a drone's durations, request, phase ladder and training block words), `droneview.js` (DOM of `#/drone`: its
+own session and stream, controls, cameras, Keep trying through `keeptrying.js` with its own switch `#drone-keep`,
+on for every pilot, and line `#drone-tries` (next seed, then play), the Train a drone dialog and training block
+polled every second while the screen shows, the finished run's model made the pilot, drawing loop while the screen
 shows),
 `editor.js` (map editor state: tools' edits, snapping to 0.25 m, undo and redo, documents), `editorview.js` (the
 `#/custom` screen: canvas view, pan and zoom, drawing, driver choice, Test it, Save / Open, Train a bot, errors in
@@ -638,8 +656,8 @@ succeeds 100/100 on `field_easy`, `field_dense` and `tunnel` (success [96%, 100%
 465, 488 and 599 steps; closest approach of the drone's centre to a box 0.30, 0.29 and 0.22 m, the drone's half
 diagonal being 0.17 m). Random crashes 100/100 in each (mean about 50 steps). The whole run takes about 4 minutes.
 
-**Drone learner (12)**: the owner runs the training; the commands, times and what counts as good enough are in
-`docs/DRONE_TRAINING.md`.
+**Drone learner (12, 13)**: train it from the app (Drone bot, **Train a drone**). The commands below are the
+advanced option; they, the times and what counts as good enough are in `docs/DRONE_TRAINING.md`.
 
 ```bash
 $PY scripts/benchmark_drone.py                # env steps/s: 1 env, then 4, 5 and 6 SubprocVecEnv workers
@@ -754,7 +772,8 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 - Flaky under load (seen once, 2026-12-15, during a full `pytest -q`): `test_server_custom.py::
   test_oversize_content_type_method_and_route` got `ConnectionAbortedError` (WinError 10053) reading the answer to an
   oversized body; it passes alone. Probably the server answering and closing before the client has sent the whole
-  body (not investigated).
+  body (not investigated). The same pattern (a 403 sent before a POST body is read) once aborted
+  `test_server_train_drone.py::test_off_by_default` (2026-12-16); that test now posts no body.
 
 **Evaluation caveats**
 - HRP is mild for the trained policies: in Stage E both groups score slightly higher in HRP than in D (the
@@ -793,6 +812,8 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 - Drone learner (12): the same PPO and curriculum pattern as the car, the reward unchanged (the smoke run left its
   hover phase by itself, so no flag was added); stages come from the shipped generators so d3, e and f are the
   shipped scenes; a model is offered on the Drone screen only by its sidecar; the training screen stays car only.
+- Drone training in the app (13): progress lives on the Drone screen, not on `#/train`, and uses its own routes, so
+  the car's training screen, status and progress are unchanged; Keep trying is on for every drone pilot.
 - Drone (04): a scripted autopilot only, no drone learning; drone code in its own package; physics thrust plus body rates
   with an inner rate loop rather than four motor forces.
 - Keep trying is a client loop over the existing `seed` and `play` commands, not a server feature; following a run
@@ -800,4 +821,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-15, after 12 drone learner (final check passed on 9a2389f), tag v1.0.4-submission.
+Last updated: 2026-12-16, after 13 drone training in the app (tag v1.0.4-submission is before it).

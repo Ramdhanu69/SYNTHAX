@@ -5,7 +5,7 @@ import {
   DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText,
   isDroneModel, parseSeed, phaseLadder, sessionRequest, speedLabel, statusLine,
 } from "../../src/synthax/server/static/js/droneconsole.js";
-import { RESTART_DELAY, defaultOn, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
+import { RESTART_DELAY, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
 import { estimateMinutes } from "../../src/synthax/server/static/js/training.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
@@ -79,10 +79,15 @@ test("the page has every element the Drone screen looks up, and the shell starts
   assert.ok(!html.includes("Coming soon"));
 });
 
-test("keep trying on the drone: on for a trained model, off for the autopilot, next seed then play", () => {
-  assert.equal(defaultOn("autopilot"), false);
-  assert.equal(defaultOn("random"), false);
-  assert.equal(defaultOn("model:npz:flyer"), true);
+test("keep trying on the drone: on for every pilot, next seed then play", () => {
+  // The Car screen's per-driver default (defaultOn) is not used here: each new session or pilot starts with it on.
+  assert.ok(!/defaultOn/.test(view));
+  assert.match(view, /loop: newLoop\(true\)/);
+  assert.match(view, /st\.loopDriver = frame\.driver;\s*st\.loop = newLoop\(true\);/);
+  const arrived = { done: true, running: false, step: 80, seed: 9, driver: "autopilot", hud: { collided_with: null, success: true } };
+  let first = observe(newLoop(true), { ...arrived, done: false, running: true, step: 79 }, 0);
+  first = observe(first.loop, arrived, 0);
+  assert.deepEqual(observe(first.loop, arrived, RESTART_DELAY).action, { type: "restart", seed: 10 });
   const crashed = { done: true, running: false, step: 40, seed: 5, driver: "model:npz:flyer", hud: { collided_with: "floor", success: false } };
   let out = observe(newLoop(true), { ...crashed, done: false, running: true, step: 39 }, 0);
   out = observe(out.loop, crashed, 1000);

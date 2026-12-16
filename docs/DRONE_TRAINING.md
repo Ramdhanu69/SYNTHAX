@@ -17,9 +17,35 @@ phase when 70 of its last 100 episodes in the current one reach the goal, and ne
 | f | the tunnel |
 
 A learned drone may not reach the later phases. Passing a to c alone is already a real result: a drone that
-flies from point to point in open space by itself.
+flies from point to point in open space by itself. ("Phase" in the app and "stage" in the files mean the same.)
 
-## Before you start
+## Train it from the app (the usual way)
+
+1. Start the app (`python -m synthax.app`, or the desktop shortcut) and open **Drone bot**.
+2. Press **Train a drone** (below the status line), pick how long, and press **Start training**:
+   - **Quick try**, about 10 minutes (900,000 steps);
+   - **Proper**, about 1 hour (5,500,000 steps);
+   - **Long**, a few hours (15,000,000 steps, about 2 h 40 min at the measured speed).
+
+   The times are estimates from the measured speed below; phases with obstacles may run a little slower.
+3. While it trains, the Drone screen shows the phase ladder (a, b, c, d1, d2, d3, e, f, the current one marked),
+   the success rate in the current phase, the number of attempts and the time left (an estimate). You can keep
+   flying the drone meanwhile.
+4. **Stop and keep what it learned** ends it cleanly at any time: it saves and exports the best model first.
+5. When it ends, the screen says what was reached ("Finished. Reached phase d1."), the new model appears under
+   **Who flies?** with its phase and becomes the pilot, and Keep trying flies it seed after seed. No restart is
+   needed. A partial result is a valid result.
+
+Only one training run (car or drone) runs at a time. The run's files are in `runs/app-drone-<date>-<time>/` and
+the model is `models/app-drone-<date>-<time>.npz` with its `.json`. To continue an app run for longer, or to train
+the tunnel separately, use the commands below.
+
+## Advanced: the commands
+
+The rest of this page is the command-line way: the same script, with resume, `--max-hours` and the separate
+tunnel run.
+
+### Before you start
 
 - Plug in the laptop and close other heavy apps (browsers with many tabs, games, video calls). Training uses
   5 processes (4 environment workers and the learner).
@@ -29,7 +55,7 @@ flies from point to point in open space by itself.
 $PY = "C:\Users\mukhe\AppData\Roaming\mamba\envs\.conda\python.exe"
 ```
 
-## Speed on this laptop (measured 2026-12-15)
+### Speed on this laptop (measured 2026-12-15)
 
 `scripts/benchmark_drone.py` (random actions on `field_easy`, resets included):
 
@@ -45,9 +71,9 @@ Beyond 4 workers there is almost no gain, so the training script uses 4 (`--n-en
 included, the 3-minute smoke run trained at about 1,550 steps per second (278,528 steps in 180 s). The times
 below assume that speed. Stages with obstacles may run a little slower (not measured).
 
-## The commands, in order
+### The commands, in order
 
-### 1. Phases a to c (about 1 hour)
+#### 1. Phases a to c (about 1 hour)
 
 ```powershell
 & $PY scripts/train_drone.py --out runs/drone_s0 --total-timesteps 15000000 --max-hours 1 --seed 0
@@ -59,7 +85,7 @@ below assume that speed. Stages with obstacles may run a little slower (not meas
   passes c sooner, the run simply goes on into d1 and d2.
 - Expected wall time: 1 hour.
 
-### 2. Continue into d1 to e (up to 3 more hours)
+#### 2. Continue into d1 to e (up to 3 more hours)
 
 ```powershell
 & $PY scripts/train_drone.py --out runs/drone_s0 --resume --total-timesteps 15000000 --max-hours 3
@@ -71,7 +97,7 @@ below assume that speed. Stages with obstacles may run a little slower (not meas
   `--total-timesteps 25000000 --max-hours 2`. The learning rate then rises again for the extra steps (a
   restart of the linear schedule); that is expected.
 
-### 3. The tunnel (optional, a separate run, about 1 hour)
+#### 3. The tunnel (optional, a separate run, about 1 hour)
 
 ```powershell
 & $PY scripts/train_drone.py --out runs/drone_tunnel --start-stage f --init-from runs/drone_s0/best_model.zip --total-timesteps 5000000 --max-hours 1.5 --seed 0
@@ -80,7 +106,7 @@ below assume that speed. Stages with obstacles may run a little slower (not meas
 - Starts a new run at stage f with the weights of the best model of `runs/drone_s0`, so the drone does not
   learn to fly again from nothing. 5,000,000 steps take about 55 minutes.
 
-### 4. Evaluate (about 10 minutes)
+#### 4. Evaluate (about 10 minutes)
 
 ```powershell
 & $PY scripts/evaluate_drone.py --model models/drone_s0.npz --out runs/drone_s0_eval.json
@@ -91,7 +117,7 @@ Held-out seeds 60000 to 60099 on `field_easy`, `field_dense` and `tunnel`, the l
 and random, with Wilson 95% intervals; and the learner alone on stages b (empty arena), d1 (a third) and d2
 (two thirds) on the same seeds. The seeds are fixed in advance; do not change them after seeing results.
 
-## Watching and stopping
+### Watching and stopping
 
 - Progress, one line every 4,096 steps (stage, rolling stage success, success, crash and timeout rates of the
   last 100 episodes, mean return):
@@ -110,17 +136,18 @@ New-Item runs\drone_s0\STOP
 - Closing the window instead loses everything since the last checkpoint (every 250,000 steps, about 3
   minutes); `--resume` continues from that checkpoint.
 - When a run ends it writes `models/drone_s0.npz` and `models/drone_s0.json`. The app's Drone screen then
-  offers it under Who flies? as "A trained model: drone drone_s0 (reached stage ...)". The live training
-  screen (`#/train`) does not train or follow the drone; it stays car only.
+  offers it under Who flies? as "A trained model: drone drone_s0 (reached phase ...)" (reopen the Drone
+  screen to refresh the list). The car's training screen (`#/train`) does not follow the drone; drone runs started
+  in the app show their progress on the Drone screen.
 
 ## What counts as good enough to show
 
-- **Reached stage d1** (passed c): flies from point to point in open space, at any height. A real result.
-- **Reached stage e** (passed d3): flies the `field_easy` layout on its own at 70% rolling success.
+- **Reached phase d1** (passed c): flies from point to point in open space, at any height. A real result.
+- **Reached phase e** (passed d3): flies the `field_easy` layout on its own at 70% rolling success.
 - **Passed e or the tunnel**: a strong result. The autopilot succeeds 100/100 in every scene for comparison.
 
 The sidecar (`models/<run>.json`) records the stage of the best model (`stage`), its rolling success there
-(`stage_success`), the seed and the steps. "Reached stage X" means it passed the stage before X.
+(`stage_success`), the seed and the steps. "Reached phase X" means it passed the phase before X.
 
 ## What the smoke run showed (2026-12-15, 3 minutes, 4 workers, seed 0)
 
@@ -146,3 +173,7 @@ Rates over the last 100 training episodes. Promotions: b at step 207,900, c at 2
   failures there were crashes, not looked into further), 7 of 10 on d1, 5 of 10 on d2.
 
 These numbers come from one short run of one seed. A longer run may go differently.
+
+An app smoke run (2026-12-16, started through the server's drone route with the real script, stopped after
+108 s): 133,376 steps, still in phase a (the hover phase), stopped by its STOP file, saved and exported, and then
+listed under Who flies? at once.

@@ -9,7 +9,7 @@ import {
   speedLabel, statusLine,
 } from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
-import { defaultOn, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
+import { failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
 import { CAMERAS, CAMERA_NAMES, keyCommand } from "./viewmode.js";
 import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
@@ -30,7 +30,7 @@ export function startDrone(doc, win) {
     scene: DRONE_SCENES[0].id, seed: 0, driver: "autopilot", speed: 1, id: null, frame: null, source: null,
     active: false, raf: 0, last: 0, dirty: true, drew: false, follow: makeFollow(), mode: "chase", free: null, drag: null,
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
-    loop: newLoop(false), loopDriver: null, timer: 0, // Keep trying (keeptrying.js), as on the Car screen
+    loop: newLoop(true), loopDriver: null, timer: 0, // Keep trying (keeptrying.js): on for every pilot here
     duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
   };
   const TRAIN_POLL_MS = 1000;
@@ -56,9 +56,9 @@ export function startDrone(doc, win) {
   function show(frame) {
     st.frame = frame;
     st.dirty = true;
-    if (frame.driver !== st.loopDriver) { // a new session or another pilot brings its own default
+    if (frame.driver !== st.loopDriver) { // a new session or another pilot starts with Keep trying on
       st.loopDriver = frame.driver;
-      st.loop = newLoop(defaultOn(frame.driver));
+      st.loop = newLoop(true);
     }
     keepTrying(observe(st.loop, frame, Date.now()));
     const hud = hudText(frame);
