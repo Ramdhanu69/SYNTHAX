@@ -1,5 +1,8 @@
 // The Drone screen's console in plain words: scene cards, who flies, speeds, the session request,
-// the seed box, the status line and the HUD readout. Pure; droneview.js does the DOM.
+// the seed box, the status line, the HUD readout and "Train a drone" (how long, the request, the
+// training block's words). Pure; droneview.js does the DOM.
+
+import { formatDuration, pctText } from "./training.js";
 
 export const DRONE_SCENES = [
   { id: "field_easy", title: "Obstacle field, easy", text: "A few pillars and walls between the start and the goal." },
@@ -25,13 +28,13 @@ export function isDroneModel(m) {
 
 // "Who flies?" options from GET /api/models?scene=drone: the autopilot, every trained drone model
 // (in the registry's order) with the curriculum stage it reached, else one disabled line saying
-// none is trained yet, then random.
+// none is trained yet, then random. "Reached phase X" means it passed the phase before X.
 export function driverOptions(models = []) {
   const fit = models.filter(isDroneModel);
   const trained = fit.length
     ? fit.map((m) => ({
       value: `model:${m.id}`,
-      label: `A trained model: ${m.name || m.id}${m.record.stage ? ` (reached stage ${m.record.stage})` : ""}`,
+      label: `A trained model: ${m.name || m.id}${m.record.stage ? ` (reached phase ${m.record.stage})` : ""}`,
     }))
     : [{ value: "", label: "A trained model (no drone model trained yet)", disabled: true }];
   return [{ value: "autopilot", label: "Autopilot" }, ...trained, { value: "random", label: "Random" }];
@@ -69,4 +72,51 @@ export function statusLine(frame, retrying = false) {
 export function hudText(frame) {
   const h = frame.hud;
   return { altitude: `${h.altitude.toFixed(1)} m`, speed: `${h.speed.toFixed(1)} m/s`, time: `${h.time.toFixed(1)} s` };
+}
+
+// "Train a drone": the measured training speed (docs/DRONE_TRAINING.md: about 1,550 steps a second
+// with 4 workers, PPO updates included). The durations are estimates from it.
+export const DRONE_TRAIN_SPEED = 1550;
+export const DRONE_DURATIONS = [
+  { id: "quick", title: "Quick try", text: "About 10 minutes", steps: 900_000 },
+  { id: "proper", title: "Proper", text: "About 1 hour", steps: 5_500_000 },
+  { id: "long", title: "Long", text: "A few hours", steps: 15_000_000 },
+];
+
+// The POST /api/train/drone/start body.
+export function droneTrainRequest(durationId) {
+  const d = DRONE_DURATIONS.find((x) => x.id === durationId) || DRONE_DURATIONS[0];
+  return { total_timesteps: d.steps };
+}
+
+// The phase ladder from GET /api/train/drone/progress: each phase "done", "current" or "todo".
+export function phaseLadder(p) {
+  const at = p && p.phases ? p.phases.indexOf(p.stage) : -1;
+  return ((p && p.phases) || []).map((name, i) => ({ name, state: i < at ? "done" : i === at ? "current" : "todo" }));
+}
+
+// The training block's words (GET /api/train/drone/progress); `show` is false before any run.
+export function droneTrainView(p) {
+  if (!p || !p.run) return { show: false };
+  const has = Boolean(p.series && p.series.length);
+  let line;
+  if (p.running) {
+    line = p.stopping ? "Stopping: saving what it has learned"
+      : !has ? "Starting up: the first results come after a few thousand steps."
+        : `Training: phase ${p.stage} (${p.stage_number} of ${p.stage_count})`;
+  } else if (p.model) {
+    line = p.reached ? `Finished. Reached phase ${p.reached}.` : "Finished.";
+  } else {
+    line = p.returncode ? `Training ended with an error (code ${p.returncode}); see train.log in runs/${p.run}.` : "Training ended without a model.";
+  }
+  return {
+    show: true,
+    running: Boolean(p.running),
+    line,
+    ladder: phaseLadder(p),
+    success: has ? pctText(p.stage_success) : "-",
+    attempts: has ? Math.round(p.episodes).toLocaleString("en-GB") : "-",
+    eta: p.running && !p.stopping && p.eta_seconds !== null && p.eta_seconds !== undefined ? `about ${formatDuration(p.eta_seconds)}` : "-",
+    canStop: Boolean(p.running && !p.stopping),
+  };
 }

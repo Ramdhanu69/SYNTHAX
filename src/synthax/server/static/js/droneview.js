@@ -1,9 +1,13 @@
 // The Drone screen (#/drone): its own drone session (POST /api/sessions with scene "drone"), the
-// frame stream, the console and the pseudo-3D view (drone3d.js) with the four cameras. DOM glue;
-// the logic lives in droneconsole.js and drone3d.js. startDrone returns the screen's enter and leave.
+// frame stream, the console, the pseudo-3D view (drone3d.js) with the four cameras, and Train a
+// drone (its dialog, then the training block while it runs). DOM glue; the logic lives in
+// droneconsole.js and drone3d.js. startDrone returns the screen's enter and leave.
 
 import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView } from "./drone3d.js";
-import { DRONE_SCENES, SPEEDS, driverOptions, hudText, parseSeed, sessionRequest, speedLabel, statusLine } from "./droneconsole.js";
+import {
+  DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed, sessionRequest,
+  speedLabel, statusLine,
+} from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
 import { defaultOn, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
 import { CAMERAS, CAMERA_NAMES, keyCommand } from "./viewmode.js";
@@ -14,6 +18,7 @@ async function api(win, method, path, body) {
   const init = body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const resp = await win.fetch(path, init);
   const data = await resp.json();
+  if (resp.status === 403 && path.startsWith("/api/train")) throw new Error("Training is off in this window (the app was started with --no-train).");
   if (!resp.ok) throw Object.assign(new Error(data.error || `${method} ${path} failed`), { status: resp.status });
   return data;
 }
@@ -26,7 +31,9 @@ export function startDrone(doc, win) {
     active: false, raf: 0, last: 0, dirty: true, drew: false, follow: makeFollow(), mode: "chase", free: null, drag: null,
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
     loop: newLoop(false), loopDriver: null, timer: 0, // Keep trying (keeptrying.js), as on the Car screen
+    duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
   };
+  const TRAIN_POLL_MS = 1000;
   const TIMER_SLACK = 30; // ms: timers may fire a few ms early
 
   const say = (text) => { if (status.textContent !== text) status.textContent = text; };
@@ -133,6 +140,91 @@ export function startDrone(doc, win) {
       return opt;
     }));
     driverSelect.value = [...driverSelect.options].some((o) => o.value === st.driver) ? st.driver : "autopilot";
+  }
+
+  // ----------------------------------------------------------- train a drone
+  const dialog = $("drone-train-dialog");
+  const dialogSay = (text) => { $("drone-train-dialog-info").textContent = text; };
+  for (const d of DRONE_DURATIONS) {
+    const b = doc.createElement("button"), title = doc.createElement("strong"), text = doc.createElement("span");
+    b.type = "button";
+    b.className = "card";
+    b.dataset.id = d.id;
+    title.textContent = d.title;
+    text.textContent = d.text;
+    b.append(title, text);
+    b.addEventListener("click", () => { st.duration = d.id; pressDuration(); });
+    $("drone-train-durations").appendChild(b);
+  }
+  function pressDuration() {
+    for (const b of $("drone-train-durations").children) b.setAttribute("aria-pressed", String(b.dataset.id === st.duration));
+  }
+  $("drone-train-open").addEventListener("click", () => {
+    dialogSay("");
+    pressDuration();
+    $("drone-train-start").disabled = false;
+    dialog.showModal();
+  });
+  $("drone-train-cancel").addEventListener("click", () => dialog.close());
+  $("drone-train-start").addEventListener("click", async () => {
+    $("drone-train-start").disabled = true;
+    try {
+      dialogSay("Starting");
+      await api(win, "POST", "/api/train/drone/start", droneTrainRequest(st.duration));
+      dialog.close();
+      await pollTraining();
+      $("drone-train").scrollIntoView({ block: "nearest" }); // the panel scrolls; the block sits below the controls
+    } catch (e) {
+      dialogSay(e.message);
+      $("drone-train-start").disabled = false;
+    }
+  });
+  $("drone-train-stop").addEventListener("click", async () => {
+    $("drone-train-stop").disabled = true;
+    try { await api(win, "POST", "/api/train/stop"); } catch (e) { showError(e); }
+    pollTraining();
+  });
+
+  // When the run this page saw training has ended with a model, Who flies? lists it and it becomes the pilot.
+  async function adopt(p) {
+    st.adopted = p.run;
+    await loadModels();
+    const driver = "model:" + p.model;
+    if (![...driverSelect.options].some((o) => o.value === driver)) return;
+    st.driver = driver;
+    driverSelect.value = driver;
+    control({ cmd: "driver", name: driver });
+  }
+
+  function showTraining(p) {
+    const v = droneTrainView(p);
+    $("drone-train").hidden = !v.show;
+    if (!v.show) return;
+    $("drone-phases").replaceChildren(...v.ladder.map((ph) => {
+      const li = doc.createElement("li");
+      li.textContent = ph.name;
+      li.className = ph.state;
+      if (ph.state === "current") li.setAttribute("aria-current", "step");
+      return li;
+    }));
+    $("drone-train-line").textContent = v.line;
+    $("drone-train-success").textContent = v.success;
+    $("drone-train-attempts").textContent = v.attempts;
+    $("drone-train-eta").textContent = v.eta;
+    $("drone-train-stop").hidden = !v.running;
+    $("drone-train-stop").disabled = !v.canStop;
+    $("drone-train-open").disabled = v.running;
+  }
+
+  async function pollTraining() {
+    win.clearTimeout(st.trainTimer);
+    st.trainTimer = 0;
+    let p;
+    try { p = await api(win, "GET", "/api/train/drone/progress"); } catch { return; } // training off: no block
+    showTraining(p);
+    if (p.running) st.trainRun = p.run;
+    else if (p.run === st.trainRun && p.model && st.adopted !== p.run) adopt(p);
+    if (p.running && st.active) st.trainTimer = win.setTimeout(pollTraining, TRAIN_POLL_MS);
   }
 
   // ----------------------------------------------------------------- console
@@ -287,11 +379,13 @@ export function startDrone(doc, win) {
       st.active = true;
       place();
       loadModels();
+      pollTraining();
       if (st.id) openStream(); else newSession();
       if (!st.raf) st.raf = win.requestAnimationFrame(tick);
     },
     leave() {
       st.active = false;
+      win.clearTimeout(st.trainTimer);
       control({ cmd: "pause" });
       closeStream();
     },

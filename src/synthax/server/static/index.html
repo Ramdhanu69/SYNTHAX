@@ -55,7 +55,7 @@
     <div id="drone-scenes" class="cards"></div>
     <h3>Who flies?</h3>
     <label>Pilot <select id="drone-driver"></select></label>
-    <p class="hint">The autopilot plans a path and flies it. A trained model learned to fly by trial; it is listed here once a drone training run has finished (docs/DRONE_TRAINING.md).</p>
+    <p class="hint">The autopilot plans a path and flies it. A trained model learned to fly by trial; it is listed here once a drone training run has finished (Train a drone, below).</p>
     <div class="big-buttons">
       <button id="drone-play" type="button">Play</button>
       <button id="drone-pause" type="button">Pause</button>
@@ -65,6 +65,18 @@
     <p id="drone-tries" class="hint" hidden></p>
     <label>Speed <select id="drone-speed-pick"></select></label>
     <p id="drone-status" class="plain-status" role="status">Getting ready</p>
+    <button id="drone-train-open" type="button">Train a drone</button>
+    <section id="drone-train" aria-labelledby="drone-train-title" hidden>
+      <h3 id="drone-train-title">Training</h3>
+      <ol id="drone-phases" aria-label="Phases, the current one marked"></ol>
+      <p id="drone-train-line" role="status"></p>
+      <dl class="train-facts">
+        <dt>Success in this phase</dt><dd id="drone-train-success">-</dd>
+        <dt>Attempts</dt><dd id="drone-train-attempts">-</dd>
+        <dt>Time left (estimate)</dt><dd id="drone-train-eta">-</dd>
+      </dl>
+      <button id="drone-train-stop" type="button">Stop and keep what it learned</button>
+    </section>
     <details id="drone-advanced">
       <summary>Advanced</summary>
       <label>Seed <input id="drone-seed" type="text" inputmode="numeric" maxlength="10"></label>
@@ -373,6 +385,18 @@
   <div class="buttons two">
     <button id="train-dialog-cancel" type="button">Cancel</button>
     <button id="train-dialog-start" class="primary" type="button">Start training</button>
+  </div>
+</dialog>
+<dialog id="drone-train-dialog" aria-labelledby="drone-train-dialog-title">
+  <h2 id="drone-train-dialog-title">Train a drone</h2>
+  <p>The drone learns to fly by trial and error, in phases, starting from nothing: first a goal close by in an empty arena, then farther goals, then more and more obstacles. A partial result is a real result.</p>
+  <h3>How long?</h3>
+  <div id="drone-train-durations" class="cards"></div>
+  <p class="hint">Times are estimates from this laptop's measured speed (about 1,550 steps a second); phases with obstacles may run a little slower. You can stop at any time and keep what it learned.</p>
+  <p id="drone-train-dialog-info" role="status"></p>
+  <div class="buttons two">
+    <button id="drone-train-cancel" type="button">Cancel</button>
+    <button id="drone-train-start" class="primary" type="button">Start training</button>
   </div>
 </dialog>
 <script src="/static/app.js"></script>

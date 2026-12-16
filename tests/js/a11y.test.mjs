@@ -84,5 +84,5 @@ test("tiles are links and cards are buttons, so the keyboard reaches and works t
       assert.match(source, new RegExp(`\\b${m[1]} = doc\\.createElement\\("button"\\)`), `${file}: the card ${m[1]} is a button`);
     }
   }
-  assert.equal(cards, 4, "the four places that make cards");
+  assert.equal(cards, 5, "the five places that make cards");
 });

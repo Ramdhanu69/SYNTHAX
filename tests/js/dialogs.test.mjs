@@ -12,8 +12,8 @@ const scripts = Object.fromEntries(files.map((f) => [f, readFileSync(new URL(f, 
 const all = Object.values(scripts).join("\n");
 const dialogs = [...html.matchAll(/<dialog id="([\w-]+)"[^>]*>([\s\S]*?)<\/dialog>/g)].map((m) => ({ id: m[1], body: m[2] }));
 
-test("there are two dialogs and each is opened as a modal", () => {
-  assert.deepEqual(dialogs.map((d) => d.id), ["settings", "train-dialog"]);
+test("there are three dialogs and each is opened as a modal", () => {
+  assert.deepEqual(dialogs.map((d) => d.id), ["settings", "train-dialog", "drone-train-dialog"]);
   for (const { id } of dialogs) {
     const file = Object.keys(scripts).find((f) => scripts[f].includes(`$("${id}")`));
     assert.ok(file, `${id} is opened by a script`);

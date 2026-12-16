@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DRONE_SCENES, MAX_SEED, SPEEDS, driverOptions, hudText, isDroneModel, parseSeed, sessionRequest, speedLabel, statusLine,
+  DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText,
+  isDroneModel, parseSeed, phaseLadder, sessionRequest, speedLabel, statusLine,
 } from "../../src/synthax/server/static/js/droneconsole.js";
 import { RESTART_DELAY, defaultOn, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
+import { estimateMinutes } from "../../src/synthax/server/static/js/training.js";
 
 const STATIC = new URL("../../src/synthax/server/static/", import.meta.url);
 const html = readFileSync(new URL("index.html", STATIC), "utf8");
@@ -22,7 +24,7 @@ test("who flies: the autopilot, trained drone models with their stage, then rand
     { value: "", label: "A trained model (no drone model trained yet)", disabled: true },
     { value: "random", label: "Random" },
   ]);
-  assert.ok(html.includes("listed here once a drone training run has finished (docs/DRONE_TRAINING.md)"));
+  assert.ok(html.includes("listed here once a drone training run has finished (Train a drone, below)"));
   const drone = { env_id: "Synthax-Drone-v0", obs_dim: 33, stage: "d2" };
   const models = [
     { id: "random", kind: "builtin", compatible: true },
@@ -36,7 +38,7 @@ test("who flies: the autopilot, trained drone models with their stage, then rand
   ];
   const options = driverOptions(models);
   assert.deepEqual(options.map((o) => o.value), ["autopilot", "model:npz:flyer", "model:npz:nostage", "random"]);
-  assert.equal(options[1].label, "A trained model: flyer (reached stage d2)");
+  assert.equal(options[1].label, "A trained model: flyer (reached phase d2)");
   assert.equal(options[2].label, "A trained model: nostage");
   assert.ok(isDroneModel(models[2]) && !isDroneModel(models[4]) && !isDroneModel({}));
 });
@@ -96,4 +98,54 @@ test("keep trying on the drone: on for a trained model, off for the autopilot, n
 
 test("a closed or reloaded page deletes its drone session", () => {
   assert.match(view, /addEventListener\("pagehide"[\s\S]{0,120}method: "DELETE", keepalive: true/);
+});
+
+test("train a drone: three lengths whose times follow the measured speed, and the request", () => {
+  assert.deepEqual(DRONE_DURATIONS.map((d) => [d.title, d.text]), [
+    ["Quick try", "About 10 minutes"], ["Proper", "About 1 hour"], ["Long", "A few hours"]]);
+  const [quick, proper, long] = DRONE_DURATIONS.map((d) => estimateMinutes(d.steps, DRONE_TRAIN_SPEED));
+  assert.ok(quick > 8 && quick < 12, String(quick));
+  assert.ok(proper > 50 && proper < 70, String(proper));
+  assert.ok(long > 120 && long < 300, String(long));
+  assert.deepEqual(droneTrainRequest("proper"), { total_timesteps: 5_500_000 });
+  assert.deepEqual(droneTrainRequest("nope"), { total_timesteps: 900_000 });
+  assert.match(html, /<dialog id="drone-train-dialog"[\s\S]*?<h2 id="drone-train-dialog-title">Train a drone<\/h2>[\s\S]*?trial and error, in phases, starting from nothing[\s\S]*?How long\?[\s\S]*?estimates/);
+});
+
+const PHASES = ["a", "b", "c", "d1", "d2", "d3", "e", "f"];
+
+test("train a drone: the phase ladder marks the current phase", () => {
+  assert.deepEqual(phaseLadder({ phases: PHASES, stage: "d1" }).map((p) => p.state),
+    ["done", "done", "done", "current", "todo", "todo", "todo", "todo"]);
+  assert.deepEqual(phaseLadder({ phases: PHASES, stage: null }).map((p) => p.state), Array(8).fill("todo"));
+  assert.deepEqual(phaseLadder({ run: null }), []);
+});
+
+test("train a drone: the block's words while it trains, stops and ends", () => {
+  assert.deepEqual(droneTrainView({ run: null }), { show: false });
+  const base = { run: "app-drone-1", phases: PHASES, series: [{}], stage: "c", stage_number: 3, stage_count: 8, stage_success: 0.42,
+    episodes: 1234, eta_seconds: 600, model: null, reached: null, returncode: null };
+  let v = droneTrainView({ ...base, running: true, stopping: false });
+  assert.equal(v.line, "Training: phase c (3 of 8)");
+  assert.deepEqual([v.success, v.attempts, v.eta, v.canStop], ["42%", "1,234", "about 10 min", true]);
+  assert.equal(droneTrainView({ ...base, running: true, series: [] }).line, "Starting up: the first results come after a few thousand steps.");
+  v = droneTrainView({ ...base, running: true, stopping: true });
+  assert.equal(v.line, "Stopping: saving what it has learned");
+  assert.deepEqual([v.eta, v.canStop], ["-", false]);
+  v = droneTrainView({ ...base, running: false, stopping: false, returncode: 0, model: "npz:app-drone-1", reached: "d1" });
+  assert.deepEqual([v.line, v.eta, v.canStop, v.running], ["Finished. Reached phase d1.", "-", false, false]);
+  assert.match(droneTrainView({ ...base, running: false, returncode: 1 }).line, /ended with an error \(code 1\).*runs\/app-drone-1/);
+});
+
+test("train a drone: the screen starts a run, polls it, stops it through the STOP route and then flies the new model", () => {
+  for (const id of ["drone-train-open", "drone-train", "drone-phases", "drone-train-line", "drone-train-success", "drone-train-attempts",
+    "drone-train-eta", "drone-train-stop", "drone-train-durations", "drone-train-dialog-info", "drone-train-cancel", "drone-train-start"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(view, /"POST", "\/api\/train\/drone\/start", droneTrainRequest\(st\.duration\)/);
+  assert.match(view, /"GET", "\/api\/train\/drone\/progress"/);
+  assert.match(view, /"POST", "\/api\/train\/stop"/);
+  // A run this page saw training that has ended with a model: reload Who flies?, then make it the pilot.
+  assert.match(view, /p\.run === st\.trainRun && p\.model && st\.adopted !== p\.run\) adopt\(p\)/);
+  assert.match(view, /await loadModels\(\);[\s\S]{0,200}st\.driver = driver;[\s\S]{0,80}control\(\{ cmd: "driver", name: driver \}\)/);
 });
