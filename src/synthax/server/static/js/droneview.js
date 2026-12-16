@@ -152,6 +152,7 @@ export function startDrone(doc, win) {
     $("drone-tries").hidden = !t;
     $("drone-tries").textContent = t ? `${t.attempt} · ${t.tally}` : "";
     if (st.frame) say(statusLine(st.frame, trying(st.loop)));
+    showWatch(); // its "Watching attempt N" follows the loop
   }
 
   // The end banner is shorter the faster the playback.
