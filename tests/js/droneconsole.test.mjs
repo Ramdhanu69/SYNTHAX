@@ -142,7 +142,7 @@ test("train a drone: the block's words while it trains, stops and ends", () => {
   assert.match(droneTrainView({ ...base, running: false, returncode: 1 }).line, /ended with an error \(code 1\).*runs\/app-drone-1/);
 });
 
-test("train a drone: the screen starts a run, polls it, stops it through the STOP route and then flies the new model", () => {
+test("train a drone: the screen starts a run, polls it, stops it through the STOP route and then lists the new model", () => {
   for (const id of ["drone-train-open", "drone-train", "drone-phases", "drone-train-line", "drone-train-success", "drone-train-attempts",
     "drone-train-eta", "drone-train-stop", "drone-train-durations", "drone-train-dialog-info", "drone-train-cancel", "drone-train-start"]) {
     assert.ok(html.includes(`id="${id}"`), id);
@@ -150,7 +150,10 @@ test("train a drone: the screen starts a run, polls it, stops it through the STO
   assert.match(view, /"POST", "\/api\/train\/drone\/start", droneTrainRequest\(st\.duration\)/);
   assert.match(view, /"GET", "\/api\/train\/drone\/progress"/);
   assert.match(view, /"POST", "\/api\/train\/stop"/);
-  // A run this page saw training that has ended with a model: reload Who flies?, then make it the pilot.
+  // A run this page saw training that has ended with a model: reload Who flies? and leave the pilot
+  // alone (a run stopped after a minute exports a model that sits on the floor).
   assert.match(view, /p\.run === st\.trainRun && p\.model && st\.adopted !== p\.run\) adopt\(p\)/);
-  assert.match(view, /await loadModels\(\);[\s\S]{0,200}st\.driver = driver;[\s\S]{0,80}control\(\{ cmd: "driver", name: driver \}\)/);
+  const adopt = view.slice(view.indexOf("async function adopt"), view.indexOf("function showTraining"));
+  assert.match(adopt, /await loadModels\(\);/);
+  assert.ok(!/st\.driver\s*=|cmd: "driver"/.test(adopt));
 });

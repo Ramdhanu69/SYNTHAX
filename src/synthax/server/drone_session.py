@@ -36,6 +36,7 @@ from .session import DriverFactory, SimSession, zero_driver
 DRONE_SCENE_ID = "drone"
 DRIVERS = ("autopilot", "random", "zero")
 PATH_STEP = 3  # resampled points (0.1 m apart) per frame point
+ON_FLOOR_STEPS = 30  # control steps (1 s) still resting on the floor before the status says so
 _CRASH_WORDS = {FLOOR: "crashed into the floor", ARENA: "crashed into the arena wall"}
 
 
@@ -155,7 +156,7 @@ class DroneSession(SimSession):
 
 
 def drone_status(session: DroneSession) -> str:
-    """Plain words: the end of the episode, else what the autopilot is doing (other drivers say nothing)."""
+    """Plain words: the end of the episode, else what the autopilot is doing, else that the drone has not taken off."""
     info = session.info
     if session.driver_error:
         return f"model error: {session.driver_error}"
@@ -163,9 +164,13 @@ def drone_status(session: DroneSession) -> str:
         return "arrived"
     if info.get("collided_with"):
         return _CRASH_WORDS.get(info["collided_with"], "crashed into an obstacle")
+    airborne = session.env.world.airborne
     if session.done:
-        return "out of time"
-    return getattr(session.policy, "status", "")
+        return "out of time" if airborne else "out of time without leaving the floor"
+    status = getattr(session.policy, "status", "")
+    if not status and not airborne and session.steps >= ON_FLOOR_STEPS:
+        return "sitting on the floor: it has not taken off"
+    return status
 
 
 def drone_frame(session: DroneSession) -> dict[str, Any]:

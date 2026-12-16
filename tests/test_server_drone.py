@@ -152,3 +152,16 @@ def test_the_drone_modules_are_served_as_javascript(live, name):
 )
 def test_traversal_to_the_drone_modules_is_refused(live, path):
     assert live.request("GET", path)[0] == 404
+
+
+def test_a_model_that_never_takes_off_is_said_to_be_on_the_floor_not_flying(live):
+    # All-zero weights: zero thrust offset is exact hover, so the drone rests on its start, as a barely trained model does.
+    status, body = live.call("POST", "/api/sessions", {**FIELD, "driver": "model:npz:fits"})
+    assert status == 201
+    sid = body["id"]
+    frame = control(live, sid, cmd="step", n=90)[1]["frame"]
+    assert frame["drone"]["altitude"] < 0.1 and not frame["done"]
+    assert frame["driver_status"] == "sitting on the floor: it has not taken off"
+    while not frame["done"]:
+        frame = control(live, sid, cmd="step", n=900)[1]["frame"]
+    assert frame["driver_status"] == "out of time without leaving the floor"

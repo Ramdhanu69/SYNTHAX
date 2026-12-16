@@ -185,15 +185,11 @@ export function startDrone(doc, win) {
     pollTraining();
   });
 
-  // When the run this page saw training has ended with a model, Who flies? lists it and it becomes the pilot.
+  // When the run this page saw training has ended with a model, Who flies? lists it. The pilot is not
+  // switched: a run stopped early exports a model that cannot take off yet.
   async function adopt(p) {
     st.adopted = p.run;
     await loadModels();
-    const driver = "model:" + p.model;
-    if (![...driverSelect.options].some((o) => o.value === driver)) return;
-    st.driver = driver;
-    driverSelect.value = driver;
-    control({ cmd: "driver", name: driver });
   }
 
   function showTraining(p) {
