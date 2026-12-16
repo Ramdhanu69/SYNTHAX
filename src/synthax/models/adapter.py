@@ -15,6 +15,8 @@ Key             Value
                 observations become ``clip((obs - mean) / std, -clip, clip)``
 ``created``     an ISO 8601 time
 ``source``      where it came from (``numpy``, ``sb3-ppo``, ...), 1 to 200 characters
+``action_std``  optional: ``action_dim`` numbers of 0 to 10, the exploration noise the learner
+                practised with. ``act`` never uses it; watching a training run does
 =============== ==========================================================================
 
 ``validate_manifest`` accepts exactly this and nothing else (booleans are not numbers).
@@ -60,7 +62,7 @@ def validate_manifest(m: Any) -> dict[str, Any]:
     missing = [k for k in KEYS if k not in m]
     if missing:
         raise ModelError(f"manifest: {missing[0]}: required")
-    unknown = sorted(set(m) - set(KEYS))
+    unknown = sorted(set(m) - set(KEYS) - {"action_std"})
     if unknown:
         raise ModelError(f"manifest: {unknown[0]}: unknown key")
     for key, limit in _TEXT.items():
@@ -91,7 +93,12 @@ def validate_manifest(m: Any) -> dict[str, Any]:
         datetime.datetime.fromisoformat(m["created"])
     except ValueError:
         raise ModelError("manifest: created: expected an ISO 8601 time") from None
-    return {**{k: m[k] for k in KEYS}, "action_low": low, "action_high": high, "obs_norm": norm}
+    extra = {}
+    if "action_std" in m:
+        extra["action_std"] = _vector(m, "action_std", m["action_dim"])
+        if not all(0 <= s <= 10 for s in extra["action_std"]):
+            raise ModelError("manifest: action_std: every value must be 0 to 10")
+    return {**{k: m[k] for k in KEYS}, "action_low": low, "action_high": high, "obs_norm": norm, **extra}
 
 
 def now_iso() -> str:

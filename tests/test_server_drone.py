@@ -15,11 +15,11 @@ from synthax.models.numpy_mlp import NumpyMLP
 FIELD = {"scene": "drone", "params": {"scene": "field_easy"}, "seed": 2, "driver": "autopilot"}
 
 
-def mlp_bytes(obs_dim, action_dim, env_id="Synthax-Drone-v0", name="tiny"):
+def mlp_bytes(obs_dim, action_dim, env_id="Synthax-Drone-v0", name="tiny", **extra):
     manifest = {
         "name": name, "env_id": env_id, "obs_dim": obs_dim, "action_dim": action_dim,
         "action_low": [-1.0] * action_dim, "action_high": [1.0] * action_dim, "obs_norm": None,
-        "created": "2026-12-06T10:00:00+00:00", "source": "numpy",
+        "created": "2026-12-06T10:00:00+00:00", "source": "numpy", **extra,
     }
     layers = [(np.zeros((obs_dim, 4)), np.zeros(4)), (np.zeros((4, action_dim)), np.zeros(action_dim))]
     with tempfile.TemporaryDirectory() as d:

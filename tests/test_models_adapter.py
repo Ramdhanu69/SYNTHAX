@@ -58,6 +58,14 @@ def test_bad_manifests_name_the_key(over, needle):
         validate_manifest(manifest(**over))
 
 
+def test_the_exploration_noise_is_optional_and_checked():
+    assert "action_std" not in validate_manifest(manifest())
+    assert validate_manifest(manifest(action_std=[1, 0.5]))["action_std"] == [1.0, 0.5]
+    for bad in ([1.0], [1.0, -0.1], [1.0, 11.0], [1.0, float("inf")], None):
+        with pytest.raises(ModelError, match="action_std"):
+            validate_manifest(manifest(action_std=bad))
+
+
 def test_missing_keys_and_non_objects():
     m = manifest()
     del m["source"]

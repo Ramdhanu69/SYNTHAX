@@ -9,7 +9,8 @@ observation (``DroneEnv``, 33 values, 4 actions) is refused with the registry's 
 
 ``model:run:<run>`` watches a training run: every reset loads the run's newest ``latest.npz`` and builds the
 world of the phase the run is in now (its ``progress.jsonl``); ``model:run:<run>/NN_label`` flies one of its
-milestones in that milestone's phase. Before the first ``latest.npz`` the session flies nothing and takes the
+milestones in that milestone's phase. A file that carries ``action_std`` (a run still training, and its
+milestones) flies with that exploration noise, as the learner practises; a finished run's model does not. Before the first ``latest.npz`` the session flies nothing and takes the
 checkpoint as soon as it appears.
 
 A drone frame: ``kind`` ``"drone"``, ``step``, ``time``, ``done``, ``running``, ``speed``, ``driver``,
@@ -106,6 +107,21 @@ class Waiting:
         raise ModelError(WAITING)
 
 
+class Practising:
+    """A watched run's model flying as the learner does in training: its mean action plus the exploration
+    noise saved with it, seeded by the attempt. Early on, the mean action alone never leaves the floor."""
+
+    def __init__(self, adapter: Any, seed: int) -> None:
+        self.adapter = adapter
+        self.low, self.high = adapter.manifest["action_low"], adapter.manifest["action_high"]
+        self.std = adapter.manifest["action_std"]
+        self.rng = np.random.default_rng(seed)
+
+    def __call__(self, observation: np.ndarray) -> np.ndarray:
+        noisy = self.adapter(observation) + self.rng.normal(0.0, self.std)
+        return np.clip(noisy, self.low, self.high).astype(np.float32)
+
+
 class FollowRun:
     """The driver factory of ``model:run:<run>`` (the newest model) and ``model:run:<run>/NN_label`` (a
     milestone). Only ``.npz`` files found in the run's listings are read. ``pending`` is the run the server
@@ -144,7 +160,8 @@ class FollowRun:
 
     def __call__(self, env: Any, seed: int) -> Callable[[np.ndarray], np.ndarray]:
         try:
-            return self.registry.factory(self.model_id)(env, seed)
+            model = self.registry.factory(self.model_id)(env, seed)
+            return Practising(model, seed) if "action_std" in getattr(model, "manifest", {}) else model
         except UnknownModelError:
             return Waiting()
         except (ModelError, OSError) as e:  # a model that does not fit or cannot be read: the session says so

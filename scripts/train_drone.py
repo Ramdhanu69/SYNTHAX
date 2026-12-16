@@ -104,12 +104,16 @@ def write_npz(mlp: NumpyMLP, path: Path) -> None:
     os.replace(tmp, path)
 
 
-def export_npz(model_zip: Path, name: str) -> NumpyMLP:
+def export_npz(model_zip: Path, name: str, std: list[float] | None = None) -> NumpyMLP:
     # The run's VecNormalize normalises rewards only (norm_obs=False), so the policy needs no statistics.
-    return export_ppo(model_zip, None, name[:100], ENV_ID)
+    mlp = export_ppo(model_zip, None, name[:100], ENV_ID)
+    if std is not None:  # a viewer of the run flies it with the learner's own exploration noise
+        mlp.manifest["action_std"] = std
+    return mlp
 
 
-def add_milestone(run_dir: Path, model_zip: Path, label: str, step: int, stage: str, rate: float | None) -> dict:
+def add_milestone(run_dir: Path, model_zip: Path, label: str, step: int, stage: str, rate: float | None,
+                  std: list[float] | None = None) -> dict:
     """Export ``model_zip`` as milestones/NN_label.npz and add it to milestones.json."""
     index = run_dir / "milestones.json"
     entries = json.loads(index.read_text()) if index.exists() else []
@@ -122,7 +126,7 @@ def add_milestone(run_dir: Path, model_zip: Path, label: str, step: int, stage: 
     entry = {"index": n, "label": label, "file": f"{n:02d}_{label}.npz", "step": step, "stage": stage,
              "stage_success": rate}
     (run_dir / MILESTONES).mkdir(exist_ok=True)
-    write_npz(export_npz(model_zip, f"drone {run_dir.name} {label}"), run_dir / MILESTONES / entry["file"])
+    write_npz(export_npz(model_zip, f"drone {run_dir.name} {label}", std), run_dir / MILESTONES / entry["file"])
     tmp = index.with_name(".milestones.tmp.json")
     tmp.write_text(json.dumps(entries + [entry], indent=1))
     os.replace(tmp, index)
@@ -195,15 +199,18 @@ class CurriculumProgress(BaseCallback):
 
     def _on_training_end(self) -> None:
         self._progress()
-        last = self._checkpoint()
+        last = self._checkpoint(finished=True)
         add_milestone(self.run_dir, last, "final", self.num_timesteps, self.curriculum.stage["name"],
                       self.curriculum.success_rate())
+
+    def _std(self) -> list[float]:
+        return self.model.policy.log_std.detach().exp().tolist()
 
     def _milestone(self, label: str, stage: str, rate: float | None) -> None:
         tmp = self.run_dir / ".milestone.zip"
         self.model.save(tmp)
         try:
-            add_milestone(self.run_dir, tmp, label, self.num_timesteps, stage, rate)
+            add_milestone(self.run_dir, tmp, label, self.num_timesteps, stage, rate, self._std())
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -211,7 +218,7 @@ class CurriculumProgress(BaseCallback):
         tmp = self.run_dir / ".latest.zip"
         self.model.save(tmp)
         try:
-            write_npz(export_npz(tmp, f"drone {self.run_dir.name} latest"), self.run_dir / LATEST)
+            write_npz(export_npz(tmp, f"drone {self.run_dir.name} latest", self._std()), self.run_dir / LATEST)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -238,12 +245,14 @@ class CurriculumProgress(BaseCallback):
             best = {"step": self.num_timesteps, "stage": c.stage["name"], "stage_success": rate}
             (self.run_dir / "best.json").write_text(json.dumps(best))
 
-    def _checkpoint(self) -> Path:
+    def _checkpoint(self, finished: bool = False) -> Path:
         n, d = self.num_timesteps, self.run_dir / "checkpoints"
         self.model.save(d / f"model_{n}_steps")
         self.model.get_vec_normalize_env().save(str(d / f"model_vecnormalize_{n}_steps.pkl"))
         self.curriculum.save(d / f"curriculum_{n}_steps.json")
-        write_npz(export_npz(d / f"model_{n}_steps.zip", f"drone {self.run_dir.name} latest"), self.run_dir / LATEST)
+        # A finished run's latest.npz is flown as it is; while it practises, with its exploration noise.
+        std = None if finished else self._std()
+        write_npz(export_npz(d / f"model_{n}_steps.zip", f"drone {self.run_dir.name} latest", std), self.run_dir / LATEST)
         return d / f"model_{n}_steps.zip"
 
 

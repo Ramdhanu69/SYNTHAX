@@ -115,6 +115,30 @@ def test_only_latest_npz_is_read_and_a_car_model_stops_with_its_reason(tmp_path,
         s.close()
 
 
+def test_a_practising_model_flies_with_its_own_exploration_and_a_finished_one_without(tmp_path, run_dir):
+    """The zero network alone only hovers on the floor; with its saved noise it takes off, as in training."""
+    (run_dir / "latest.npz").write_bytes(mlp_bytes(OBS_SIZE, 4, action_std=[1.0] * 4))
+    s = session(tmp_path)
+    try:
+        def flight(seed):
+            s.reset(seed=seed)
+            s.step(60)
+            return drone_frame(s)["drone"]["position"]
+
+        first = flight(3)
+        assert s.driver_error is None and abs(first[0] - 0.0) > 1e-3
+        assert flight(3) == first, "the same attempt flies the same way again"
+        assert flight(4) != first
+        noisy = drone_frame(s)["drone"]["action"]
+        assert any(abs(a) > 0.05 for a in noisy) and all(-1.0 <= a <= 1.0 for a in noisy)
+        (run_dir / "latest.npz").write_bytes(mlp_bytes(OBS_SIZE, 4))  # the run has finished
+        s.reset(seed=3)
+        s.step(60)
+        assert all(abs(a) < 1e-6 for a in drone_frame(s)["drone"]["action"])
+    finally:
+        s.close()
+
+
 def test_the_server_watches_the_run_it_just_started_and_lists_its_milestones(tmp_path):
     sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
     live = Live(models_dir=tmp_path / "models", runs_dir=tmp_path / "runs", allow_train=True, drone_train_command=sleeper)

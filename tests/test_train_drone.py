@@ -92,16 +92,19 @@ def test_latest_npz_is_refreshed_between_checkpoints(tmp_path):
     code = (
         "import sys; sys.path.insert(0, sys.argv[1]); import train_drone as t; t.LATEST_EVERY = 128; "
         "real, seen = t.write_npz, []; "
-        "t.write_npz = lambda mlp, path: (seen.append(path.name), real(mlp, path)); "
+        "t.write_npz = lambda mlp, path: (seen.append((path.name, 'action_std' in mlp.manifest)), real(mlp, path)); "
         "t.main(['--out', sys.argv[2], '--total-timesteps', '300', '--n-envs', '1', '--checkpoint-freq', '100000']); "
-        "print('latest writes', seen.count('latest.npz'))"
+        "print('noisy', [int(n) for f, n in seen if f == 'latest.npz']); "
+        "print('untrained noisy', ('00_untrained.npz', True) in seen)"
     )
     run = tmp_path / "run"
     result = subprocess.run([sys.executable, "-c", code, str(SCRIPT.parent), str(run)], cwd=tmp_path,
                             capture_output=True, text=True, timeout=180)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
-    writes = int(result.stdout.split("latest writes")[1].split()[0])
-    assert writes >= 4, result.stdout[-500:]  # at 128, 256, 384 and 512 steps, then the final checkpoint
+    noisy = result.stdout.split("noisy [")[1].split("]")[0].split(", ")
+    assert len(noisy) >= 4, result.stdout[-500:]  # at 128, 256, 384 and 512 steps, then the final checkpoint
+    assert set(noisy[:-1]) == {"1"} and noisy[-1] == "0", "it carries the exploration noise while training only"
+    assert "untrained noisy True" in result.stdout
     assert not (run / ".latest.zip").exists()
 
 
