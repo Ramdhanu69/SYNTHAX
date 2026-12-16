@@ -1,4 +1,5 @@
-"""The optional training launcher: ``scripts/train_junction.py`` or ``scripts/train_goal.py`` as a subprocess.
+"""The optional training launcher: ``scripts/train_junction.py``, ``scripts/train_goal.py`` or
+``scripts/train_drone.py`` as a subprocess.
 
 Off unless the server starts with ``--allow-train`` (the app turns it on unless ``--no-train``).
 
@@ -9,6 +10,13 @@ default 800000), ``n_envs`` (1 to ``MAX_ENVS``, default 4) and ``seed`` (default
 folder is ``<runs_dir>/app-<map slug or junction>-<YYYYmmdd-HHMMSS>``; ``--checkpoint-freq``
 is fixed at ``GOAL_CHECKPOINT_FREQ`` so ``latest.npz`` stays fresh. ``request_stop`` writes the
 run's STOP file, so it ends cleanly and exports its model.
+
+**Drone runs** (``start_drone``, request checked by ``drone_request``): a JSON object with
+optional ``total_timesteps`` (``MIN_GOAL_TIMESTEPS`` to ``MAX_GOAL_TIMESTEPS``, default
+``DRONE_TIMESTEPS``) and ``seed`` (default 0). The run folder is
+``<runs_dir>/app-drone-<YYYYmmdd-HHMMSS>``; the script exports the best model to
+``<models_dir>/<run>.npz`` with its ``.json`` record when it ends. ``request_stop`` writes the
+run's STOP file, as for a goal-only run.
 
 **Junction runs** (``start``): a request (``train_args``) is a JSON
 object with ``run_name`` (letters, digits, ``_`` and ``-``, at most 64, not starting with
@@ -39,6 +47,8 @@ MAX_TIMESTEPS = 5_000_000
 LOG_LINES = 400
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "train_junction.py"
 GOAL_SCRIPT = SCRIPT.with_name("train_goal.py")
+DRONE_SCRIPT = SCRIPT.with_name("train_drone.py")
+DRONE_TIMESTEPS = 900_000  # the app's Quick try: about 10 minutes at the measured 1,550 steps/s
 MIN_GOAL_TIMESTEPS, MAX_GOAL_TIMESTEPS = 10_000, 20_000_000
 MAX_ENVS = 8
 GOAL_CHECKPOINT_FREQ = 100_000  # steps between latest.npz updates
@@ -95,24 +105,41 @@ def goal_request(body: Any) -> dict[str, Any]:
     }
 
 
-def run_name(map_file: str | None, now: float | None = None) -> str:
-    """``app-<slug>-<YYYYmmdd-HHMMSS>``: the map file's name without its hash, or ``junction``."""
-    slug = "junction" if map_file is None else re.sub(r"-[0-9a-f]{8}$", "", map_file[: -len(".json")])[:20].strip("-")
+def drone_request(body: Any) -> dict[str, Any]:
+    """A checked drone training request: ``total_timesteps`` and ``seed``."""
+    if not isinstance(body, dict):
+        raise JobError("body: expected a JSON object")
+    unknown = sorted(set(body) - {"total_timesteps", "seed"})
+    if unknown:
+        raise JobError(f"{unknown[0]}: unknown key")
+    return {
+        "total_timesteps": _int(body, "total_timesteps", MIN_GOAL_TIMESTEPS, MAX_GOAL_TIMESTEPS, DRONE_TIMESTEPS),
+        "seed": _int(body, "seed", 0, MAX_SEED, 0),
+    }
+
+
+def run_name(map_file: str | None, now: float | None = None, slug: str | None = None) -> str:
+    """``app-<slug>-<YYYYmmdd-HHMMSS>``: the map file's name without its hash, ``junction``, or the given slug."""
+    slug = slug if slug is not None else "junction" if map_file is None else re.sub(r"-[0-9a-f]{8}$", "", map_file[: -len(".json")])[:20].strip("-")
     return f"app-{slug or 'map'}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
 
 
 class TrainLauncher:
-    """``command`` and ``goal_command`` are the programs before the flags (default: this Python
-    and the script). ``goal`` describes the current or last goal-only run (None before one)."""
+    """``command``, ``goal_command`` and ``drone_command`` are the programs before the flags
+    (default: this Python and the script). ``goal`` describes the current or last goal-only run,
+    ``drone`` the current or last drone run (None before one)."""
 
-    def __init__(self, command: list[str] | None = None, goal_command: list[str] | None = None) -> None:
+    def __init__(self, command: list[str] | None = None, goal_command: list[str] | None = None,
+                 drone_command: list[str] | None = None) -> None:
         self.command = command or [sys.executable, str(SCRIPT)]
         self.goal_command = goal_command or [sys.executable, str(GOAL_SCRIPT)]
+        self.drone_command = drone_command or [sys.executable, str(DRONE_SCRIPT)]
         self.proc: subprocess.Popen | None = None
         self.reader: threading.Thread | None = None
         self.args: list[str] = []
         self.goal: dict[str, Any] | None = None
-        self.kind: str | None = None  # "junction" (train_junction.py) or "goal"
+        self.drone: dict[str, Any] | None = None
+        self.kind: str | None = None  # "junction" (train_junction.py), "goal" or "drone"
         self.stopping = False
         self.lines: deque[str] = deque(maxlen=LOG_LINES)
         self.lock = threading.Lock()
@@ -155,8 +182,21 @@ class TrainLauncher:
         }
         return self._launch(self.goal_command, args, busy, "goal", goal)
 
+    def start_drone(self, body: Any, busy: Callable[[], bool], runs_dir: Path, models_dir: Path) -> dict[str, Any]:
+        req = drone_request(body)
+        if self.drone_command[-1] == str(DRONE_SCRIPT) and not DRONE_SCRIPT.is_file():
+            raise JobError(f"training needs the repository's scripts folder ({DRONE_SCRIPT} is missing)", 503)
+        now = time.time()
+        while (runs_dir / (name := run_name(None, now, "drone"))).exists():
+            now += 1
+        run_dir = runs_dir / name
+        args = ["--out", str(run_dir), "--total-timesteps", str(req["total_timesteps"]), "--seed", str(req["seed"]),
+                "--models-dir", str(models_dir)]
+        drone = {"run": name, "run_dir": run_dir, "models_dir": models_dir, "total_timesteps": req["total_timesteps"]}
+        return self._launch(self.drone_command, args, busy, "drone", drone=drone)
+
     def _launch(self, command: list[str], args: list[str], busy: Callable[[], bool], kind: str,
-                goal: dict[str, Any] | None = None) -> dict[str, Any]:
+                goal: dict[str, Any] | None = None, drone: dict[str, Any] | None = None) -> dict[str, Any]:
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
                 raise JobError("busy: a training run is already running; stop it first", 409)
@@ -166,6 +206,8 @@ class TrainLauncher:
             self.args, self.kind, self.stopping = args, kind, False
             if goal is not None:
                 self.goal = goal
+            if drone is not None:
+                self.drone = drone
             self.proc = subprocess.Popen(
                 command + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
@@ -182,11 +224,14 @@ class TrainLauncher:
         proc.stdout.close()
 
     def request_stop(self) -> dict[str, Any]:
-        """A goal-only run gets its STOP file (it ends cleanly, then exports); a junction run is stopped now."""
+        """A goal-only or drone run gets its STOP file (it ends cleanly, then exports); a junction run is stopped now."""
         with self.lock:
-            goal_running = self.kind == "goal" and self.proc is not None and self.proc.poll() is None
+            goal_running = self.kind in ("goal", "drone") and self.proc is not None and self.proc.poll() is None
+            run = self.goal if self.kind == "goal" else self.drone
+            if goal_running and self.kind == "drone" and not run["run_dir"].is_dir():  # type: ignore[index]
+                goal_running = False  # still starting up, nothing to save: end it now
             if goal_running:
-                (self.goal["run_dir"] / "STOP").write_text("")  # type: ignore[index]
+                (run["run_dir"] / "STOP").write_text("")  # type: ignore[index]
                 self.stopping = True
         return self.view() if goal_running else self.stop()
 

@@ -26,7 +26,7 @@ before their next reset. Writes RUN_DIR/:
 
 The run ends at --total-timesteps, after --max-hours of wall time in this invocation, or when a
 file named STOP appears in RUN_DIR (the file is removed); each way it saves, checkpoints and
-exports. At the end the best model is exported to models/<run>.npz with models/<run>.json
+exports. At the end the best model is exported to models/<run>.npz (--models-dir) with its .json
 recording the env id, observation size, seed, steps and the stage reached. --resume continues
 from the newest checkpoint with the run's saved settings; pass the new --total-timesteps.
 --init-from starts a new run from the weights of another run's model zip (the learning rate
@@ -258,6 +258,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--init-from", type=Path, help="a model zip (another run's best_model.zip) to take the weights from")
     p.add_argument("--resume", action="store_true", help="continue from the newest checkpoint")
     p.add_argument("--checkpoint-freq", type=int, default=d.checkpoint_freq)
+    p.add_argument("--models-dir", type=Path, default=Path("models"), help="where the best model is exported")
     args = p.parse_args(argv)
     if args.resume and (args.init_from or args.start_stage != STAGE_NAMES[0]):
         p.error("--resume takes the stage and weights from the run; not with --start-stage or --init-from")
@@ -348,7 +349,7 @@ def main(argv: list[str] | None = None) -> None:
     vec.save(str(run_dir / "vecnormalize.pkl"))
     vec.close()
     curriculum.save(run_dir / "curriculum.json")
-    out = export_best(run_dir, drone, cfg.seed)
+    out = export_best(run_dir, drone, cfg.seed, args.models_dir)
     print(f"done: {model.num_timesteps} steps, stage {curriculum.stage['name']}; best model exported to {out}",
           flush=True)
 

@@ -52,6 +52,15 @@ Route                                       Answer
                                             "params", "seed", "latest", "milestones"}``: model
                                             ids (``run:<run>/<file>``) of the run's milestones,
                                             the scene to watch them on, and its seed
+``POST /api/train/drone/start``             202 the launcher view: starts a drone run of
+                                            ``scripts/train_drone.py`` (``training.drone_request``;
+                                            409 while a training run or evaluation job runs)
+``GET /api/train/drone/progress``           the drone run's ``progress.summarize`` with ``run``,
+                                            ``running``, ``stopping``, ``returncode``, ``phases``
+                                            (the curriculum's stage names), ``model`` (its
+                                            exported model's id once it has ended, else None)
+                                            and ``reached`` (that model's stage); ``{"run": null}``
+                                            before one
 ``POST /api/train/stop``                    the launcher view after asking the run to stop
                                             (a goal-only run gets its STOP file; a junction
                                             run is ended); the ``/api/train`` routes answer
@@ -105,9 +114,10 @@ from synthax.drone.env import DroneEnv
 from synthax.models.adapter import ModelError, UnknownModelError
 from synthax.models.numpy_mlp import MAX_FILE as MAX_MODEL_FILE
 from synthax.models.policy_file import PolicyFile
-from synthax.models.registry import ModelRegistry, env_dims
+from synthax.models.registry import NPZ_PREFIX, ModelRegistry, env_dims, read_record
 from synthax.scene import scene_hash
 from synthax.scene.custom import CustomError, build_scene, check_document
+from synthax.train.curriculum import STAGES
 from synthax.train.progress import summarize
 
 from .controls import MAX_SEED, apply_command, parse_command
@@ -151,6 +161,7 @@ JOURNEY_TRAFFIC = 1  # light traffic when a junction run's milestones are watche
 TRAIN_ROUTES = {
     "/api/train": "POST", "/api/train/log": "GET", "/api/train/stop": "POST", "/api/train/start": "POST",
     "/api/train/status": "GET", "/api/train/progress": "GET", "/api/train/milestones": "GET",
+    "/api/train/drone/start": "POST", "/api/train/drone/progress": "GET",
 }
 
 
@@ -194,6 +205,7 @@ class SimServer(ThreadingHTTPServer):
         allow_train: bool = False,
         train_command: list[str] | None = None,
         goal_train_command: list[str] | None = None,
+        drone_train_command: list[str] | None = None,
         custom_dir: str | Path = "custom_maps",
         runs_dir: str | Path = "runs",
     ) -> None:
@@ -202,7 +214,7 @@ class SimServer(ThreadingHTTPServer):
         self.runs_dir = Path(runs_dir)
         self.models = ModelRegistry(models_dir, policy_file, self.runs_dir)
         self.allow_train = allow_train
-        self.training = TrainLauncher(train_command, goal_train_command)
+        self.training = TrainLauncher(train_command, goal_train_command, drone_train_command)
         self.evaljobs = EvalJobs(
             self.library, self.models.factory, lambda: "a training run is running" if self.training.running() else None,
             self.custom_maps,
@@ -266,6 +278,25 @@ class SimServer(ThreadingHTTPServer):
         info = {"run": goal["run"], "running": view["running"] and view["kind"] == "goal", "kind": goal["kind"],
                 "map_name": goal["map_name"]}
         return {**info, **summarize(goal["run_dir"] / "progress.jsonl", goal["kind"], goal["total_timesteps"])}
+
+    def drone_progress(self) -> dict[str, Any]:
+        """Where the drone run is; once it has ended, its exported model (listed under Who flies?) and the stage reached."""
+        drone, view = self.training.drone, self.training.view()
+        if drone is None:
+            return {"run": None}
+        mine = view["kind"] == "drone"
+        running = view["running"] and mine
+        model = reached = None
+        npz = drone["models_dir"] / f"{drone['run']}.npz"
+        if not running and npz.is_file():
+            model = NPZ_PREFIX + npz.stem
+            reached = (read_record(npz.with_suffix(".json")) or {}).get("stage")
+        return {
+            "run": drone["run"], "running": running, "stopping": running and view["stopping"],
+            "returncode": view["returncode"] if mine else None, "phases": [s["name"] for s in STAGES["drone"]],
+            "model": model, "reached": reached,
+            **summarize(drone["run_dir"] / "progress.jsonl", "drone", drone["total_timesteps"]),
+        }
 
     def train_milestones(self) -> dict[str, Any]:
         """The goal-only run's milestone models, its latest model, and the scene to watch them on."""
@@ -570,10 +601,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, server.train_progress())
             if path == "/api/train/milestones":
                 return self.send_json(200, server.train_milestones())
+            if path == "/api/train/drone/progress":
+                return self.send_json(200, server.drone_progress())
             busy = lambda: server.evaljobs.running() is not None  # noqa: E731
             try:
                 if path == "/api/train/start":
                     view = server.training.start_goal(self.read_json(), busy, server.custom_maps, server.runs_dir)
+                    return self.send_json(202, view)
+                if path == "/api/train/drone/start":
+                    view = server.training.start_drone(self.read_json(), busy, server.runs_dir, server.models.models_dir)
                     return self.send_json(202, view)
                 return self.send_json(202, server.training.start(self.read_json(), busy))
             except JobError as e:
