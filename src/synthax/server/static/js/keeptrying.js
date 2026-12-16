@@ -40,7 +40,8 @@ export const trying = (loop) => loop.on && !loop.halted;
 
 // One frame (or a timer's look at the latest one) at `now` ms: { loop, action, wait }. `action` is
 // null or { type: "restart", seed }; `wait` is null or the ms until the loop should look again.
-export function observe(loop, frame, now) {
+// `delay` is how long the end banner stays.
+export function observe(loop, frame, now, delay = RESTART_DELAY) {
   const idle = (l) => ({ loop: l, action: null, wait: null });
   if (!frame) return idle(loop);
   if (loop.pending) {
@@ -56,7 +57,7 @@ export function observe(loop, frame, now) {
     l = { ...l, endedAt: now, tally: { ...l.tally, [outcome]: l.tally[outcome] + 1 } };
   }
   if (l.halted) return idle(l);
-  const left = RESTART_DELAY - (now - l.endedAt);
+  const left = delay - (now - l.endedAt);
   if (left > 0) return { loop: l, action: null, wait: left };
   return { loop: { ...l, pending: true, attempt: l.attempt + 1, endedAt: null }, action: { type: "restart", seed: nextSeed(frame.seed) }, wait: null };
 }

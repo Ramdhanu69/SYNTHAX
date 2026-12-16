@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, DRONE_TRAIN_SPEED, MAX_SEED, PHASE_TEXT, SPEEDS, driverOptions, droneTrainRequest,
-  droneTrainView, hudText, isDroneModel, parseSeed, phaseLadder, sessionRequest, speedLabel, statusLine, unlocked, watchDriver,
-  watchView,
+  droneTrainView, hudText, isDroneModel, newRate, parseSeed, phaseLadder, rateStep, rateText, sessionRequest, speedLabel,
+  statusLine, unlocked, watchDriver, watchView,
 } from "../../src/synthax/server/static/js/droneconsole.js";
 import { RESTART_DELAY, newLoop, observe, triesText } from "../../src/synthax/server/static/js/keeptrying.js";
 import { estimateMinutes } from "../../src/synthax/server/static/js/training.js";
@@ -53,7 +53,26 @@ test("the seed box takes whole numbers from 0 to the largest seed", () => {
 
 test("a session request for the server, speeds and their labels", () => {
   assert.deepEqual(sessionRequest("tunnel", 4, "autopilot"), { scene: "drone", params: { scene: "tunnel" }, seed: 4, driver: "autopilot" });
-  assert.deepEqual(SPEEDS.map(speedLabel), ["Half speed", "Real time", "2x faster", "4x faster"]);
+  assert.deepEqual(SPEEDS, [1, 4, 20]);
+  assert.deepEqual(SPEEDS.map(speedLabel), ["Normal", "Fast", "Super fast"]);
+});
+
+test("the speed label shows the rate really achieved, measured from the frames of a flight", () => {
+  const frame = (time, extra = {}) => ({ time, speed: 20, running: true, done: false, ...extra });
+  let rate = newRate();
+  assert.equal(rateText(rateStep(rate, frame(0), 0)), "Super fast");
+  for (let i = 0; i <= 100; i++) rate = rateStep(rate, frame(i * 0.35), i * 50); // 7 s of flight per second
+  assert.equal(rateText(rate), "Super fast (running at 7x)");
+  assert.ok(rate.spans.length <= 41, `${rate.spans.length} spans in the window`);
+  rate = rateStep(rate, frame(35.35, { done: true, running: false }), 5050); // the flight's last frame counts
+  rate = rateStep(rate, frame(0, { running: false }), 9000); // the next attempt: the wait is not flying
+  rate = rateStep(rate, frame(0), 9100);
+  rate = rateStep(rate, frame(0.35), 9150);
+  assert.equal(rateText(rate), "Super fast (running at 7x)");
+  rate = rateStep(rate, frame(0.4, { speed: 1 }), 9200); // another speed is measured afresh
+  assert.equal(rateText(rate), "Normal");
+  for (let i = 1; i <= 20; i++) rate = rateStep(rate, frame(0.4 + i * 0.033, { speed: 1 }), 9200 + i * 33);
+  assert.equal(rateText(rate), "Normal (running at 1x)");
 });
 
 test("the status line and the readout in plain words", () => {

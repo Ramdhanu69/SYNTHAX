@@ -10,11 +10,36 @@ export const DRONE_SCENES = [
   { id: "tunnel", title: "Tunnel", text: "A bending tunnel with rings and blocks to slip through." },
 ];
 
-export const SPEEDS = [0.5, 1, 2, 4];
+export const SPEEDS = [1, 4, 20]; // playback asked of the server: Normal, Fast, Super fast (the server's most)
 export const MAX_SEED = 2 ** 31 - 1;
 
 export function speedLabel(v) {
-  return v === 0.5 ? "Half speed" : v === 1 ? "Real time" : `${v}x faster`;
+  return ["Normal", "Fast", "Super fast"][SPEEDS.indexOf(v)];
+}
+
+export const RATE_WINDOW = 2; // s of flying the measured rate covers
+export const newRate = () => ({ speed: null, last: null, spans: [] });
+
+// The rate really achieved: sim seconds against wall seconds between consecutive frames of one
+// flight. The pause between attempts is not flying, so it is not counted.
+export function rateStep(rate, frame, now) {
+  const same = frame.speed === rate.speed;
+  let spans = same ? rate.spans : [];
+  if (same && rate.last && frame.time > rate.last.time) spans = [...spans, [frame.time - rate.last.time, (now - rate.last.now) / 1000]];
+  let wall = spans.reduce((sum, [, w]) => sum + w, 0);
+  while (spans.length > 1 && wall > RATE_WINDOW) {
+    wall -= spans[0][1];
+    spans = spans.slice(1);
+  }
+  return { speed: frame.speed, last: frame.running && !frame.done ? { time: frame.time, now } : null, spans };
+}
+
+export function rateText(rate) {
+  const [sim, wall] = rate.spans.reduce(([s, w], span) => [s + span[0], w + span[1]], [0, 0]);
+  const name = speedLabel(rate.speed) || "Normal";
+  if (wall < 0.25) return name;
+  const x = sim / wall;
+  return `${name} (running at ${x < 10 ? Math.round(x * 10) / 10 : Math.round(x)}x)`;
 }
 
 export const DRONE_ENV_ID = "Synthax-Drone-v0";

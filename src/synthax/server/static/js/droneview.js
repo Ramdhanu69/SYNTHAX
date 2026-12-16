@@ -6,10 +6,10 @@
 import { DRONE_FREE_DIST, DRONE_LOOK, droneCamera, drawDroneView, newTrails, trailStep } from "./drone3d.js";
 import {
   BANNER_MS, DRONE_DURATIONS, DRONE_SCENES, SPEEDS, driverOptions, droneTrainRequest, droneTrainView, hudText, parseSeed,
-  sessionRequest, speedLabel, statusLine, unlocked, watchDriver, watchView,
+  newRate, rateStep, rateText, sessionRequest, speedLabel, statusLine, unlocked, watchDriver, watchView,
 } from "./droneconsole.js";
 import { followStep, freeRotate, freeZoom, makeFollow } from "./camera.js";
-import { failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
+import { RESTART_DELAY, failed, halt, newLoop, observe, setOn, triesText, trying } from "./keeptrying.js";
 import { CAMERAS, CAMERA_NAMES, keyCommand } from "./viewmode.js";
 import { fitFixed, letterbox, loadQuality, makeQuality } from "./renderer.js";
 import { prefersReducedMotion } from "./theme.js";
@@ -32,11 +32,13 @@ export function startDrone(doc, win) {
     quality: makeQuality(loadQuality(win)), spin: 0, busy: false,
     loop: newLoop(true), loopDriver: null, timer: 0, // Keep trying (keeptrying.js): on for every pilot here
     trails: newTrails(), // where the finished attempts flew (drone3d.js)
+    rate: newRate(), // the playback rate really achieved
     duration: DRONE_DURATIONS[0].id, trainTimer: 0, trainRun: null, adopted: null, // Train a drone
     watch: null, progress: null, seen: null, ladderKey: "", bannerTimer: 0, bannerWaits: false, // watching a run
   };
   const TRAIN_POLL_MS = 1000;
   const TIMER_SLACK = 30; // ms: timers may fire a few ms early
+  const MIN_RESTART_MS = 250;
 
   const say = (text) => { if (status.textContent !== text) status.textContent = text; };
   const showError = (e) => say(`Something went wrong: ${e.message}`);
@@ -63,7 +65,9 @@ export function startDrone(doc, win) {
       st.loop = newLoop(true);
     }
     st.trails = trailStep(st.trails, frame);
-    keepTrying(observe(st.loop, frame, Date.now()));
+    st.rate = rateStep(st.rate, frame, win.performance.now());
+    $("drone-rate").textContent = rateText(st.rate);
+    keepTrying(look(st.loop, frame));
     const hud = hudText(frame);
     $("drone-alt").textContent = hud.altitude;
     $("drone-speed").textContent = hud.speed;
@@ -132,10 +136,13 @@ export function startDrone(doc, win) {
     if (st.frame) say(statusLine(st.frame, trying(st.loop)));
   }
 
+  // The end banner is shorter the faster the playback.
+  const look = (loop, frame) => observe(loop, frame, Date.now(), Math.max(MIN_RESTART_MS, RESTART_DELAY / st.speed));
+
   function keepTrying(out) {
     st.loop = out.loop;
     win.clearTimeout(st.timer);
-    st.timer = out.wait === null ? 0 : win.setTimeout(() => keepTrying(observe(st.loop, st.frame, Date.now())), out.wait + TIMER_SLACK);
+    st.timer = out.wait === null ? 0 : win.setTimeout(() => keepTrying(look(st.loop, st.frame)), out.wait + TIMER_SLACK);
     if (out.action) attempt(out.action.seed);
     showTries();
   }
@@ -319,7 +326,7 @@ export function startDrone(doc, win) {
   $("drone-pause").addEventListener("click", () => { stopTrying(); control({ cmd: "pause" }); });
   $("drone-keep").addEventListener("change", () => {
     st.loop = setOn(st.loop, $("drone-keep").checked);
-    keepTrying(st.frame ? observe(st.loop, st.frame, Date.now()) : { loop: st.loop, action: null, wait: null });
+    keepTrying(st.frame ? look(st.loop, st.frame) : { loop: st.loop, action: null, wait: null });
   });
   $("drone-restart").addEventListener("click", () => control({ cmd: "reset" }));
   $("drone-seed").value = String(st.seed);
