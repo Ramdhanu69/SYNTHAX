@@ -70,6 +70,7 @@ PROGRESS_EVERY = 4096  # steps between progress lines
 RECENT = 100  # episodes in the progress rates
 STOP_CHECK = 16  # control steps of the vector env between looks for the STOP file and the clock
 LATEST = "latest.npz"
+LATEST_EVERY = 16_384  # steps between latest.npz refreshes, so a viewer watching the run sees it get better
 MILESTONES = "milestones"  # folder; its index is milestones.json
 STAGE_NAMES = [s["name"] for s in STAGES["drone"]]
 
@@ -95,6 +96,11 @@ def make_vec_env(stage: dict, n_envs: int):
 def write_npz(mlp: NumpyMLP, path: Path) -> None:
     tmp = path.with_name(f".{path.stem}.tmp.npz")
     mlp.save(tmp)
+    for _ in range(20):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:  # Windows: a viewer has the old file open for the moment it reads it
+            time.sleep(0.05)
     os.replace(tmp, path)
 
 
@@ -147,6 +153,7 @@ class CurriculumProgress(BaseCallback):
         n = self.num_timesteps
         self.next_progress = (n // PROGRESS_EVERY + 1) * PROGRESS_EVERY
         self.next_checkpoint = (n // self.checkpoint_freq + 1) * self.checkpoint_freq
+        self.next_latest = (n // LATEST_EVERY + 1) * LATEST_EVERY
         if not (self.run_dir / "milestones.json").exists():
             self._milestone("untrained", self.curriculum.stage["name"], None)
 
@@ -172,6 +179,9 @@ class CurriculumProgress(BaseCallback):
         if self.num_timesteps >= self.next_checkpoint:
             self.next_checkpoint += self.checkpoint_freq
             self._checkpoint()
+        if self.num_timesteps >= self.next_latest:
+            self.next_latest += LATEST_EVERY
+            self._latest()
         if self.n_calls % STOP_CHECK == 0:
             stop = self.run_dir / "STOP"
             if stop.exists():
@@ -194,6 +204,14 @@ class CurriculumProgress(BaseCallback):
         self.model.save(tmp)
         try:
             add_milestone(self.run_dir, tmp, label, self.num_timesteps, stage, rate)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _latest(self) -> None:
+        tmp = self.run_dir / ".latest.zip"
+        self.model.save(tmp)
+        try:
+            write_npz(export_npz(tmp, f"drone {self.run_dir.name} latest"), self.run_dir / LATEST)
         finally:
             tmp.unlink(missing_ok=True)
 

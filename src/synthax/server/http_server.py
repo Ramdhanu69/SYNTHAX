@@ -172,6 +172,20 @@ def clip(text: str) -> str:
     return text if len(text) <= MAX_ERROR_TEXT else text[: MAX_ERROR_TEXT - 1] + "…"
 
 
+def read_milestones(run_dir: Path, run: str) -> list[dict[str, Any]]:
+    """A run's ``milestones.json`` entries whose file is a plain milestone ``.npz``, as ``run:`` model ids."""
+    try:
+        index = json.loads((run_dir / "milestones.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        index = []
+    return [
+        {"label": e["label"], "step": e["step"], "stage": e.get("stage"), "stage_success": e.get("stage_success"),
+         "model": f"run:{run}/{e['file'][: -len('.npz')]}"}
+        for e in (index if isinstance(index, list) else [])
+        if isinstance(e, dict) and isinstance(e.get("file"), str) and _MILESTONE_FILE.fullmatch(e["file"])
+    ]
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -279,8 +293,12 @@ class SimServer(ThreadingHTTPServer):
                 "map_name": goal["map_name"]}
         return {**info, **summarize(goal["run_dir"] / "progress.jsonl", goal["kind"], goal["total_timesteps"])}
 
+    def drone_run(self) -> str | None:
+        """The drone run this server started, watchable before its folder exists."""
+        return None if self.training.drone is None else self.training.drone["run"]
+
     def drone_progress(self) -> dict[str, Any]:
-        """Where the drone run is; once it has ended, its exported model (listed under Who flies?) and the stage reached."""
+        """Where the drone run is, its milestones and, once it has ended, its exported model and the stage reached."""
         drone, view = self.training.drone, self.training.view()
         if drone is None:
             return {"run": None}
@@ -294,7 +312,7 @@ class SimServer(ThreadingHTTPServer):
         return {
             "run": drone["run"], "running": running, "stopping": running and view["stopping"],
             "returncode": view["returncode"] if mine else None, "phases": [s["name"] for s in STAGES["drone"]],
-            "model": model, "reached": reached,
+            "model": model, "reached": reached, "milestones": read_milestones(drone["run_dir"], drone["run"]),
             **summarize(drone["run_dir"] / "progress.jsonl", "drone", drone["total_timesteps"]),
         }
 
@@ -304,16 +322,7 @@ class SimServer(ThreadingHTTPServer):
         if goal is None:
             return {"run": None, "milestones": [], "latest": None}
         run_dir, run = goal["run_dir"], goal["run"]
-        try:
-            index = json.loads((run_dir / "milestones.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            index = []
-        milestones = [
-            {"label": e["label"], "step": e["step"], "stage": e.get("stage"), "stage_success": e.get("stage_success"),
-             "model": f"run:{run}/{e['file'][: -len('.npz')]}"}
-            for e in (index if isinstance(index, list) else [])
-            if isinstance(e, dict) and isinstance(e.get("file"), str) and _MILESTONE_FILE.fullmatch(e["file"])
-        ]
+        milestones = read_milestones(run_dir, run)
         if goal["document"] is None:
             scene, params = "junction", {"seed": JOURNEY_SEED, "traffic_level": JOURNEY_TRAFFIC}
         else:
@@ -360,7 +369,7 @@ class SimServer(ThreadingHTTPServer):
                 raise full
         try:
             if body["scene"] == DRONE_SCENE_ID:
-                factory = drone_driver(driver, self.models)
+                factory = drone_driver(driver, self.models, self.drone_run())
                 session = DroneSession(drone_spec(params), seed=seed, driver=factory, driver_name=driver)
             else:
                 source = self.library.resolve(body["scene"], params)
@@ -643,7 +652,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(200, data, "application/json; charset=utf-8", disposition)
         command = self.read_json()
         if isinstance(session, DroneSession):
-            resolve = lambda name: drone_driver(name, server.models)  # noqa: E731
+            resolve = lambda name: drone_driver(name, server.models, server.drone_run())  # noqa: E731
         else:
             resolve = server.resolve_driver
         try:

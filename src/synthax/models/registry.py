@@ -134,6 +134,14 @@ class ModelRegistry:
             return None
         return {p.name: p for p in self.runs_dir.iterdir() if p.is_dir()}.get(name)
 
+    def has_run(self, run: Any) -> bool:
+        return isinstance(run, str) and bool(_RUN_NAME.fullmatch(run)) and self._run_dir(run) is not None
+
+    def run_file(self, run: str, name: str) -> Path | None:
+        """The file ``name`` in a training run's own folder, found in the listings, or None."""
+        folder = self._run_dir(run)
+        return None if folder is None else {p.name: p for p in folder.iterdir() if p.is_file()}.get(name)
+
     def _run_file(self, model_id: str) -> Path | None:
         m = _RUN_ID.fullmatch(model_id)
         if m is None:
