@@ -118,7 +118,7 @@ and a live local dashboard in the browser. The engine is the product; the dashbo
   the app's Train a bot.
 - Phase 7 Stage 7C: train `car_a_v1` and evaluate it. Not done; needs an idle CPU after Phase 5.
 - After Stage E: register `Synthax-Scene-v0` in `src/synthax/__init__.py`, add README, ROADMAP and PROGRESS entries
-  (Phase 6 consolidation, `docs/PHASE6_STATUS.md`).
+  (Phase 6 consolidation).
 
 **Plan to the 15 December submission**
 1. 01 app shell: done.
@@ -289,8 +289,8 @@ training runs, models and `worlds.json` results: do not touch it.
   `drone_frame.json` (a dense field and a tunnel in flight).
 - `docs/`: `app.md` (the desktop app), `evaluation.md` (approved Phase 5 definitions), `seeds.md`, `seeds_scenes.md`, `scene_format.md`,
   `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
-  `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `HANDOFF.md`, `PROGRESS.md`, `PHASE6_STATUS.md`,
-  `PHASE7_STATUS.md`, `NEXT_STAGE_PROMPT.md` (old, Phase 2).
+  `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `PROGRESS.md`,
+  `DEMO.md` (demo script), `DRONE_TRAINING.md` (drone training plan).
 - Root: `README.md`, `ROADMAP.md`, `SYNOPSIS.md`, `pyproject.toml`, `.github/workflows/ci.yml`.
 
 ## Environments
@@ -661,7 +661,7 @@ scripts from the repository root; several defaults are relative.
 
 In bash, `PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe`. Rebuild the environment: `micromamba create
 -n .conda -c conda-forge python=3.11 pybullet gymnasium numpy pytest`, then `$PY -m pip install -e . --no-deps`.
-`.venv/` is empty and unused.
+There is no `.venv/`; use the conda environment.
 
 **Drone (04)**
 
@@ -701,7 +701,7 @@ $PY scripts/phase5_report.py
 ```
 
 Then write the conclusion under `## Conclusion` in `docs/report.md` (kept on regeneration), log the runs in
-`docs/training_log.md` and update ROADMAP, PROGRESS and HANDOFF. Phase 5 configuration: 5,000,000 steps, 8 envs,
+`docs/training_log.md` and update ROADMAP and PROGRESS. Phase 5 configuration: 5,000,000 steps, 8 envs,
 `--vec-normalize --lr-schedule linear --eval-episodes 100 --eval-freq 250000`, `--randomization on` for Model B. Model A
 seed 0 is `model_a_v4`.
 
@@ -807,7 +807,7 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 **Older docs that lag the code** (this file and the code win)
 
-- `HANDOFF.md` and `ROADMAP.md` contain superseded status text.
+- `ROADMAP.md` contains superseded status text.
 - `scene_format.md` and `scene_platform.md` still say `car` is not simulated.
 - `seeds.md` says the parameter stream is `spawn(1)[0]` and omits the hidden-effects child.
 - `README.md` does not cover the server, client or models.
@@ -844,4 +844,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-16, after 13 watch it learn (tag v1.0.5-submission).
+Last updated: 2026-12-17, after removing the stale handoff docs and the unused `.venv/` (tag v1.0.5-submission).

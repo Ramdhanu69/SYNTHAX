@@ -1,6 +1,6 @@
 # Progress log
 
-Newest first. Details of decisions and numbers are in `docs/HANDOFF.md`.
+Newest first. Decisions are in `docs/CONTEXT.md`, run numbers in `docs/training_log.md`.
 
 ## 2026-12-06, Phases 6 to 8 (scene platform, junction, live app, goal learner, drone)
 
@@ -39,7 +39,7 @@ Done:
 - Pedestrians skipped by the owner's decision.
 
 Not done: Stage 7C (train `car_a_v1` and evaluate it), which needs Phase 5 finished. See
-`docs/PHASE7_STATUS.md`.
+`docs/junction.md`.
 
 ## 2026-11-21, Phase 6 (scene platform)
 
@@ -52,7 +52,7 @@ Done:
 - Full suite 454 passed, 1 skipped.
 
 Not done: registering `Synthax-Scene-v0` in `src/synthax/__init__.py` (waits for Phase 5 Stage E).
-See `docs/PHASE6_STATUS.md`.
+See `docs/scene_platform.md`.
 
 ## 2026-11-21, Phase 5, Stage S (pipeline)
 
@@ -179,7 +179,7 @@ Done:
 - Tests: 32 pass (12 engine, 11 solvability, 9 environment).
 - Benchmark extended with environment and physics steps per second, recorded on a laptop.
 
-Not done (see HANDOFF.md): force-based actuation (A1), scripted oracle (A4), 99% solvability
+Not done: force-based actuation (A1), scripted oracle (A4), 99% solvability
 report on held-out seeds (A5). Success criterion 2 is therefore not yet measured.
 
 ## 2026-11-02, Phase 1

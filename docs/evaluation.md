@@ -2,7 +2,7 @@
 
 Approved by the owner on 2026-11-21. These definitions, the primary metric and the world
 strengths are fixed before any Model B or new Model A is evaluated. Any later change is
-recorded in `docs/HANDOFF.md` with its reason and stated in the report.
+recorded in `docs/CONTEXT.md` with its reason and stated in the report.
 
 ## Models and seeds
 

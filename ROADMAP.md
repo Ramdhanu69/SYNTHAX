@@ -50,7 +50,7 @@ Goal: a standard RL environment, and a scripted policy that proves the levels ar
 
 Goal: parameters that change per episode, under explicit bounds.
 
-**Status (2026-11-09): done, not committed.** 93 tests pass. Corner sweep: no NaN, no rejected corner. Oracle on held-out seeds 10000 to 10999: 100.0% nominal (6 and 12 obstacles) and 100.0% randomized at k = 1. See `docs/HANDOFF.md`.
+**Status (2026-11-09): done, not committed.** 93 tests pass. Corner sweep: no NaN, no rejected corner. Oracle on held-out seeds 10000 to 10999: 100.0% nominal (6 and 12 obstacles) and 100.0% randomized at k = 1.
 
 - [x] Parameter registry: each entry has a name, a sampling distribution, bounds, and a unit. Physical entries: mass, friction, wheel radius. Actuator entries: command delay and backlash. Sensor entries: LiDAR noise standard deviation and dropout rate. (`src/synthax/randomization/registry.py`; each entry also has a nominal value, a training range and hard limits, and the ranges scale with `k`. *Deviation:* delay is in control steps of 33.3 ms, not ms.)
 - [x] Sampler that draws one set of parameters per episode and records it in the episode info (for reproducibility). (`ParamSampler`, `info["domain_params"]`; `reset(options={"params": ...})` forces a set.)
@@ -86,7 +86,7 @@ Goal: the comparison that defines the project.
 ## Phase 6: Scene platform
 
 Goal: describe an arena as data and run it, with vehicles and scripted actors. Stages 6A, 6B and 6C
-are done. Details: `docs/PHASE6_STATUS.md`, `docs/scene_format.md`, `docs/scene_platform.md`.
+are done. Details: `docs/scene_format.md`, `docs/scene_platform.md`.
 
 - [x] Scene format and loader with strict validation, canonical form and hash, converter to and from levels, CLI (`python -m synthax.scene`). 23 invalid-scene cases rejected, each message naming its JSON path; level round trip equal for seeds 0 to 99.
 - [x] Vehicle interface and `SceneWorld`/`SceneEnv` (`Synthax-Scene-v0`). Parity with `SynthaxEnv` is exactly equal (observation, reward, flags, shared `info` keys) for level seeds 0, 1, 2, 3, 5, 17, 99 in worlds D, R, HRP and R+hidden over 120 steps. Throughput 1540 (`SynthaxEnv`) against 1594 (`SceneEnv`) control steps/s, measured while training ran.
@@ -97,7 +97,7 @@ are done. Details: `docs/PHASE6_STATUS.md`, `docs/scene_format.md`, `docs/scene_
 ## Phase 7: Junction
 
 Goal: a car at a road junction with traffic. Stages 7A and 7B are done; 7C is not done. Details:
-`docs/PHASE7_STATUS.md`, `docs/junction.md`, `docs/junction_oracle.md`.
+`docs/junction.md`, `docs/junction_oracle.md`.
 
 - [x] 7A: `CarVehicle`, `generate_junction` (path kind `route`), traffic bots, `JunctionOracle`, `scripts/run_junction_oracle.py`. Oracle, level seeds 40000 to 40099, world D: 300 of 300 successes at traffic levels 0, 1 and 2, and 100 of 100 at level 3, with no collisions or timeouts.
 - [x] 7B: `JunctionEnv` (`Synthax-Junction-v0`), `scripts/train_junction.py`, `scripts/evaluate_junction.py`. Full suite at the end of 7B: 523 passed, 1 skipped.

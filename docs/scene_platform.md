@@ -158,7 +158,7 @@ and friction 0.05 and 1.5 (`tests/test_sim_tyre.py`).
 ## Throughput
 
 Measured while a training job was running (other Python processes active), so the absolute numbers
-are low and noisy; no gate. Same machine and software as in `docs/PHASE6_STATUS.md` (Ryzen 5 5600H,
+are low and noisy; no gate. Same machine and software (Ryzen 5 5600H,
 Windows 11, Python 3.11.18, numpy 2.4.6, gymnasium 1.3.0, pybullet 3.2.5). World D, random actions,
 4 s per environment, reset on episode end:
 
