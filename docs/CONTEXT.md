@@ -291,7 +291,8 @@ training runs, models and `worlds.json` results: do not touch it.
   `scene_platform.md`, `junction.md`, `junction_oracle.md`, `training_log.md`, `model_a.md`/`.json`, `solvability*.md`,
   `benchmarks.md`, `report.md`/`.json` (Phase 5 result), `PROGRESS.md`,
   `DEMO.md` (demo script), `DRONE_TRAINING.md` (drone training plan).
-- Root: `README.md`, `ROADMAP.md`, `SYNOPSIS.md`, `pyproject.toml`, `.github/workflows/ci.yml`.
+- Root: `README.md`, `ROADMAP.md`, `SYNOPSIS.md`, `run.bat` (double-click launcher), `tasks.ps1`, `pyproject.toml`,
+  `.github/workflows/ci.yml`.
 
 ## Environments
 | Id | Registered by | Class | Episode limit |
@@ -663,6 +664,12 @@ In bash, `PY=/c/Users/mukhe/AppData/Roaming/mamba/envs/.conda/python.exe`. Rebui
 -n .conda -c conda-forge python=3.11 pybullet gymnasium numpy pytest`, then `$PY -m pip install -e . --no-deps`.
 There is no `.venv/`; use the conda environment.
 
+**One-click start (Windows)**: `run.bat` picks a Python (`SYNTHAX_PYTHON`, `.mamba\envs\synthax`, the conda
+environment above, then `python` on PATH), checks that it imports numpy, pybullet and gymnasium, sets `PYTHONPATH=src`
+(no `pip install -e` needed) and runs `python -m synthax.app`; arguments pass through. If the check fails it offers
+(asks first) to build `.mamba\envs\synthax` with micromamba from `.tools\Library\bin` or PATH (about 265 MB from
+conda-forge, git-ignored); it never installs without a yes. `tests/test_run_bat.py` starts it with `--no-window`.
+
 **Drone (04)**
 
 ```bash
@@ -844,4 +851,4 @@ traffic levels 2 and 3 step about 2 to 3 times slower than level 0.
 
 ---
 
-Last updated: 2026-12-17, after removing the stale handoff docs and the unused `.venv/` (tag v1.0.5-submission).
+Last updated: 2026-12-17, after removing the stale handoff docs and the unused `.venv/` and adding `run.bat` (tag v1.0.5-submission).

@@ -6,5 +6,6 @@ runs/
 checkpoints/
 *.zip
 .tools/
+.mamba/
 CLAUDE.md
 prompts/

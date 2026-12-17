@@ -76,6 +76,9 @@ Taken from the running app at 1360 x 820.
 
 ## Quick start
 
+On Windows, double-click `run.bat`. It finds a Python that has numpy, pybullet and gymnasium and starts the app.
+If none is found it offers to install them into `.mamba/` inside this folder (about 265 MB, needs internet).
+
 ```bash
 pip install -e .            # see Setup below for the conda route on Windows (PyBullet needs it)
 pip install pywebview       # optional: a native window; without it Edge or Chrome opens in app mode
